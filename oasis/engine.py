@@ -175,8 +175,50 @@ def _find_tag_in_internal_agents(agents: list[dict], session_id: str) -> str:
             return a.get("meta", {}).get("tag", "")
     return ""
 
-# Regex for parsing selector node output: [oasis reply choose N]
-_OASIS_REPLY_CHOOSE_RE = re.compile(r"\[oasis\s+reply\s+choose\s+(\d+)\]", re.IGNORECASE)
+def _extract_selector_choice(content: str) -> int | None:
+    """Extract the selector choice number from a post's content.
+
+    Parses teamclaw_type JSON: {"teamclaw_type": "oasis choose", "choose": N, ...}
+    Reads the 'choose' field which can be:
+      - int: used directly
+      - str: converted to int if numeric
+      - dict: reads 'option' or 'choice' key
+
+    Returns the choice number (int), or None if no valid choice found.
+    """
+    # Scan for top-level { ... } candidates using brace-depth tracking
+    depth = 0
+    start_idx = -1
+    candidates = []
+    for i, ch in enumerate(content):
+        if ch == '{':
+            if depth == 0:
+                start_idx = i
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0 and start_idx >= 0:
+                candidates.append(content[start_idx:i + 1])
+                start_idx = -1
+
+    for candidate in candidates:
+        try:
+            obj = json.loads(candidate)
+            if isinstance(obj, dict) and obj.get("teamclaw_type") == "oasis choose":
+                choose_val = obj.get("choose")
+                if isinstance(choose_val, int):
+                    return choose_val
+                if isinstance(choose_val, str) and choose_val.strip().isdigit():
+                    return int(choose_val.strip())
+                if isinstance(choose_val, dict):
+                    # e.g. {"option": 1} or {"option": "2"}
+                    opt = choose_val.get("option", choose_val.get("choice"))
+                    if opt is not None:
+                        return int(opt)
+        except (json.JSONDecodeError, ValueError, TypeError):
+            continue
+
+    return None
 
 # 加载总结 prompt 模板（模块级别，导入时执行一次）
 _prompts_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "prompts")
@@ -693,13 +735,10 @@ class DiscussionEngine:
                         if p.author in node_author_names:
                             selector_output = p.content
                             break
-                    # Parse [oasis reply choose N] — take the LAST occurrence
-                    # because the agent's reasoning may contain multiple
-                    # [oasis choose ...] mentions before settling on a final answer.
+                    # Extract choice number from teamclaw_type JSON ("oasis choose")
                     print(f"  [OASIS] 🔍 Selector '{nid}' raw output (first 200 chars): {selector_output[:200]!r}")
-                    all_matches = _OASIS_REPLY_CHOOSE_RE.findall(selector_output)
-                    if all_matches:
-                        choice_num = int(all_matches[-1])  # last match is the final decision
+                    choice_num = _extract_selector_choice(selector_output)
+                    if choice_num is not None:
                         target = se.choices.get(choice_num, "")
                         print(f"  [OASIS] 🎯 Selector '{nid}' chose [{choice_num}] → {target or 'invalid'}")
                         self.forum.log_event("selector", detail=f"chose [{choice_num}] → {target}")
@@ -719,7 +758,7 @@ class DiscussionEngine:
                         if se.choices:
                             first_key = min(se.choices.keys())
                             target = se.choices[first_key]
-                            print(f"  [OASIS] ⚠️ Selector '{nid}' no valid [oasis reply choose N] found in output, defaulting to [{first_key}] → {target}")
+                            print(f"  [OASIS] ⚠️ Selector '{nid}' no valid choice found in output, defaulting to [{first_key}] → {target}")
                             self.forum.log_event("selector_default", detail=f"default [{first_key}] → {target}")
                             if target and target != END:
                                 target_in = sched.in_sources.get(target, set())
@@ -873,20 +912,23 @@ class DiscussionEngine:
                             target_id = se.choices[num]
                             target_node = self.schedule.node_map.get(target_id)
                             target_name = target_node.expert_names[0] if target_node and target_node.expert_names else target_id
-                            choices_desc.append(f"  [oasis reply choose {num}] → {target_name} ({target_id})")
+                            choices_desc.append(f"  选择 {num} → {target_name} ({target_id})")
                         selector_instr = (
                             "\n\n⚠️ SELECTOR INSTRUCTION:\n"
                             "你需要根据上下文选择下一步操作。可选路径如下：\n"
                             + "\n".join(choices_desc) +
-                            "\n\n🔴 关键格式要求（必须严格遵守）：\n"
-                            "你可以先进行分析和推理，但在回复的**最后**必须输出你的最终选择，"
-                            "格式如下（完全匹配，包含方括号）：\n"
-                            "[oasis reply choose 1]\n"
-                            "[oasis reply choose 2]\n"
-                            "... 等等（仅选一个）。\n\n"
-                            "⚠️ 重要：如果你的思考过程中提到了多个选项，系统只会提取你回复中**最后一个** "
-                            "[oasis reply choose N] 作为最终决定。因此请确保最终选择放在回复末尾。\n"
-                            "这是系统识别你选择的唯一方式，不输出此格式将导致默认选择第一项。"
+                            '\n\n🔴 关键格式要求（必须严格遵守）：\n'
+                            '你可以先进行分析和推理，但在回复中必须包含一个 JSON 对象来表达你的最终选择，'
+                            '格式如下（不要包含 markdown 代码块标记，不要包含注释）：\n'
+                            '{"teamclaw_type": "oasis choose", "choose": N, "content": "选择理由"}\n\n'
+                            '其中 N 是你选择的编号（数字），例如：\n'
+                            '{"teamclaw_type": "oasis choose", "choose": 1, "content": "选择路径1，因为..."}\n'
+                            '{"teamclaw_type": "oasis choose", "choose": 2, "content": "选择路径2，因为..."}\n\n'
+                            '⚠️ 重要：\n'
+                            '- JSON 前后可以有其他文字（分析推理等），系统会自动提取 JSON 部分\n'
+                            '- "teamclaw_type" 必须为 "oasis choose"\n'
+                            '- "choose" 必须是一个数字，对应上面的选择编号\n'
+                            '- 不输出此格式将导致默认选择第一项\n'
                         )
                 combined_instr = (instr + selector_instr) if instr else selector_instr
                 print(f"  [OASIS] 🎤 {agents[0].name} speaks" + (f" (instruction: {combined_instr[:60]}...)" if combined_instr else "") + (" [SELECTOR]" if step.is_selector else ""))

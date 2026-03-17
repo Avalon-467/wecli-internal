@@ -392,6 +392,48 @@ uv run scripts/cli.py teams members --team-name demo_team
 ## 8. Summary
 
 The core workflow for building a TeamClaw team using CLI is:
-**Create Team → Add Members (Internal/OpenClaw/External) → Add Personas → Verify**.
+**Create Team → Add Members (Internal/OpenClaw/External) → Add Personas → Verify
+**.
 
-All operations are based on `scripts/cli.py`, ensure execution under `uv run` environment.
+All operations are based on `scripts/cli.py`, ensure execution under `uv run` en
+vironment.
+
+---
+
+## 9. Agent设置和Expert设置经验总结
+
+### 9.1 Agent设置最佳实践
+
+**OpenClaw Agent配置要点：**
+- **全局唯一标识**：`global_name`必须全局唯一，避免命名冲突
+- **Session管理**：相同session共享上下文，不同session保持独立
+- **配置同步**：添加agent后必须执行`openclaw snapshot export`同步后端配置到JSON
+
+**Internal Agent配置要点：**
+- **Session ID唯一性**：每个Internal Agent需要唯一的session ID
+- **Tag匹配**：tag必须与persona的tag完全匹配（如`creative`、`critical`）
+- **人设复用**：同一persona可被多个agent使用，但session需不同
+
+### 9.2 Expert设置经验
+
+**Persona（人设）配置规则：**
+- **Expert字段格式**：必须使用`tag#ext#id`格式（如：`openclaw#ext#my_new_agent`）
+- **Model字段格式**：支持session扩展，如`agent:main:default`或`agent:my_new_agent`
+- **温度设置**：根据persona类型设置合适的temperature（创意类0.7-0.9，分析类0.3-0.5）
+
+**工作流行为控制：**
+- **禁止自动重复开启**：即使工作流看似无结果，也不得自动重复开启
+- **子agent行为限制**：子agent除非收到点名要求，否则不得自行开启子工作流
+- **状态检查**：使用`topics show`进行非阻塞状态检查，避免阻塞等待
+
+### 9.3 常见问题解决
+
+**工作流重复启动问题：**
+- 使用`topics list`查看所有活跃工作流
+- 使用`topics show --topic-id <ID>`检查具体状态
+- 确认失败后再决定是否重试，避免重复启动
+
+**多级讨论控制：**
+- 在OASIS提示词中明确禁止子agent自动开启子工作流
+- 保持单级讨论原则，防止嵌套失控
+- 明确点名机制，只有被点名时才开启子讨论

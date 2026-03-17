@@ -737,9 +737,9 @@ plan:
 selector_edges:
   - source: router
     choices:
-      1: branch_a                  # [oasis reply choose 1] → branch_a
-      2: branch_b                  # [oasis reply choose 2] → branch_b
-      3: __end__                   # [oasis reply choose 3] → end
+      1: branch_a                  # {"teamclaw_type": "oasis choose", "choose": 1} → branch_a
+      2: branch_b                  # {"teamclaw_type": "oasis choose", "choose": 2} → branch_b
+      3: __end__                   # {"teamclaw_type": "oasis choose", "choose": 3} → end
 ```
 
 ### Parallel Groups (within plan):

@@ -131,7 +131,8 @@ class SelectorEdge:
     """A selector edge: LLM-powered routing.
 
     The source node (must have is_selector=True) will be prompted with
-    the available choices and asked to output [oasis reply choose N].
+    the available choices and asked to output a JSON object:
+    {"teamclaw_type": "oasis choose", "choose": N, "content": "reason"}.
     The engine parses N and activates the corresponding target node.
     """
     source: str

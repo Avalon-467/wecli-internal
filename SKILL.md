@@ -242,6 +242,8 @@ This returns the current status (`discussing` / `concluded` / `error`), round pr
 7. If the user did not specify `LLM_MODEL`, do not auto-select and do not ask the user to choose one first.
 8. When `LLM_MODEL` is missing, print all available models only, let the caller or agent read the output and decide, then run `configure LLM_MODEL <model>`.
 9. If the user wants OpenAI audio features, prefer `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, and `STT_MODEL=whisper-1` unless the user explicitly asks for different audio models.
+10. **禁止自动重复开启工作流**：即使工作流看似没有结果或出现错误，也**不得**自动重复开启相同的工作流。必须使用 `topics show` 检查工作流状态，确认确实失败后再决定是否重试。
+11. **禁止子agent自动开启子工作流**：子agent除非收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流，防止出现不受控的多级讨论。
 
 ### Required Reading (Docs)
 

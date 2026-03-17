@@ -323,6 +323,15 @@ except FileNotFoundError:
     _DISCUSS_PROMPT_TPL = ""
 
 
+# Common behavior rules injected into all expert prompts (discussion & execute mode)
+_BEHAVIOR_RULES = (
+    '\n\n**重要行为规则：**\n'
+    '1. **禁止自动开启子工作流**：除非明确收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流\n'
+    '2. **单级讨论原则**：保持当前讨论层级，不创建多级嵌套讨论\n'
+    '3. **任务专注**：专注于当前论坛主题，不偏离到其他无关话题\n'
+)
+
+
 def _get_llm(temperature: float = 0.7):
     """Create an LLM instance (reuses the same env config & vendor routing as main agent)."""
     return create_chat_model(temperature=temperature, max_tokens=1024)
@@ -365,6 +374,10 @@ def _build_discuss_prompt(
         "在接下来的讨论中，你将收到论坛的新增内容，需要以 JSON 格式回复你的观点和投票。",
         "你拥有工具调用能力，如需搜索资料、分析数据来支撑你的观点，可以使用可用的工具。",
         "注意：后续轮次只会发送新增帖子，之前的帖子请参考你的对话记忆。",
+        "**重要行为规则：**\n"
+        "1. **禁止自动开启子工作流**：除非明确收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流\n"
+        "2. **单级讨论原则**：保持当前讨论层级，不创建多级嵌套讨论\n"
+        "3. **任务专注**：专注于当前论坛主题，不偏离到其他无关话题",
     ] if p]
     system_prompt = "\n".join(sys_parts)
 
@@ -372,18 +385,15 @@ def _build_discuss_prompt(
     user_prompt = (
         f"讨论主题: {question}\n\n"
         f"当前论坛内容:\n{posts_text}\n\n"
-        "请以严格的 JSON 格式回复（有时需要包裹zai（不要包含 markdown 代码块标记，不要包含注释）:\n"
-        "{\n"
-        '  "reply_to": 2,\n'
-        '  "content": "你的观点（200字以内，观点鲜明）",\n'
-        '  "votes": [\n'
-        '    {"post_id": 1, "direction": "up"}\n'
-        "  ]\n"
-        "}\n\n"
+        "请在回复中包含一个 JSON 对象（不要包含 markdown 代码块标记，不要包含注释）：\n"
+        '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点（200字以内，观点鲜明）", '
+        '"votes": [{"post_id": 1, "direction": "up"}]}\n\n'
         "说明:\n"
+        "- teamclaw_type: 必须为 \"oasis reply\"\n"
         "- reply_to: 如果论坛中已有其他人的帖子，你**必须**选择一个帖子ID进行回复；只有在论坛为空时才填 null\n"
         "- content: 你的发言内容，要有独到见解，可以赞同、反驳或补充你所回复的帖子\n"
         '- votes: 对其他帖子的投票列表，direction 只能是 "up" 或 "down"。如果没有要投票的帖子，填空列表 []\n'
+        "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
     )
 
     if split:
@@ -436,9 +446,8 @@ def _parse_expert_response(raw: str):
         raw = raw.rsplit("```", 1)[0]
     raw = raw.strip()
 
-    # Strip [oasis reply start/end] tags (flexible matching)
-    raw = re.sub(r"\[/?oasis\s+reply\s+/?start\]", "", raw, flags=re.IGNORECASE).strip()
-    raw = re.sub(r"\[/?oasis\s+reply\s+/?end\]", "", raw, flags=re.IGNORECASE).strip()
+    # Strip [end padding] lines
+    raw = re.sub(r"\[end\s*padding\]", "", raw, flags=re.IGNORECASE).strip()
 
     # Attempt 1: direct parse
     try:
@@ -446,7 +455,27 @@ def _parse_expert_response(raw: str):
     except json.JSONDecodeError:
         pass
 
-    # Attempt 2: extract first JSON object {...} from the text
+    # Attempt 2: tolerant extraction — find all top-level { ... } candidates
+    candidates = []
+    depth = 0
+    start_idx = -1
+    for i, ch in enumerate(raw):
+        if ch == '{':
+            if depth == 0:
+                start_idx = i
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0 and start_idx >= 0:
+                candidates.append(raw[start_idx:i + 1])
+                start_idx = -1
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+
+    # Attempt 3: regex fallback for nested/malformed cases
     m = re.search(r"\{[\s\S]*\}", raw)
     if m:
         try:
@@ -464,7 +493,41 @@ async def _apply_response(
     forum: DiscussionForum,
     others: list,
 ):
-    """Apply the parsed JSON response: publish post + cast votes."""
+    """Apply the parsed JSON response: publish post + cast votes.
+
+    Supports two teamclaw_type values:
+      - "oasis reply": publish post + cast votes
+      - "oasis choose": publish choice as a post
+    """
+    resp_type = result.get("teamclaw_type", "oasis reply")
+
+    if resp_type == "oasis choose":
+        # Choice mode: publish the choice info as a post.
+        # We embed the full JSON in the post content so that engine.py's
+        # _extract_selector_choice() can parse it back for selector branching.
+        choose = result.get("choose", {})
+        content = result.get("content", "")
+
+        # Build the published text: embed the original JSON for machine parsing,
+        # followed by a human-readable summary.
+        json_str = json.dumps(result, ensure_ascii=False)
+        if content:
+            choice_text = f"{json_str}\n{content}"
+        else:
+            choice_text = json_str
+
+        reply_to = None
+        if others:
+            reply_to = others[-1].id
+        await forum.publish(
+            author=expert_name,
+            content=choice_text,
+            reply_to=reply_to,
+        )
+        print(f"  [OASIS] ✅ {expert_name} 选择完成 (choose={choose})")
+        return
+
+    # Default: "oasis reply"
     reply_to = result.get("reply_to")
     if reply_to is None and others:
         reply_to = others[-1].id
@@ -531,7 +594,14 @@ class ExpertAgent:
         )
 
         if not discussion:
-            # ── Execute mode: just run the task, no discussion format ──
+            # ── Execute mode (requires teamclaw_type JSON protocol, retry=1 for internal agent) ──
+            _EXEC_JSON_HINT = (
+                '\n\n请将你的执行结果用以下 JSON 格式返回'
+                '（不要包含 markdown 代码块标记，不要包含注释）：\n'
+                '{"teamclaw_type": "oasis reply", "reply_to": null, '
+                '"content": "你的执行结果", "votes": []}\n'
+                'JSON 前后可以有其他文字，系统会自动提取 JSON 部分。\n'
+            )
             task_prompt = _build_identity_prompt(self.title, self.persona)
             task_prompt += f"任务主题: {forum.question}\n"
             if instruction:
@@ -539,12 +609,20 @@ class ExpertAgent:
             if others:
                 task_prompt += f"\n前序 agent 的执行结果:\n{_format_posts(others)}\n"
             task_prompt += "\n请直接执行任务并返回结果。"
+            task_prompt += _EXEC_JSON_HINT
+            task_prompt += _BEHAVIOR_RULES
 
             try:
                 resp = await self.llm.ainvoke([HumanMessage(content=task_prompt)])
                 text = extract_text(resp.content)
-                await forum.publish(author=self.name, content=text.strip()[:2000])
-                print(f"  [OASIS] ✅ {self.name} 执行完成")
+                result = _parse_expert_response(text)
+                await _apply_response(result, self.name, forum, others)
+            except json.JSONDecodeError as e:
+                print(f"  [OASIS] ⚠️ {self.name} JSON parse error: {e}")
+                try:
+                    await forum.publish(author=self.name, content=extract_text(resp.content).strip()[:2000])
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"  [OASIS] ❌ {self.name} error: {e}")
             return
@@ -655,9 +733,17 @@ class SessionExpert:
         )
 
         if not discussion:
-            # ── Execute mode: send task directly, no JSON format requirement ──
+            # ── Execute mode (requires teamclaw_type JSON protocol, retry=1 for internal agent) ──
             new_posts = [p for p in others if p.id not in self._seen_post_ids]
             self._seen_post_ids.update(p.id for p in others)
+
+            _EXEC_JSON_HINT = (
+                '\n\n请将你的执行结果用以下 JSON 格式返回'
+                '（不要包含 markdown 代码块标记，不要包含注释）：\n'
+                '{"teamclaw_type": "oasis reply", "reply_to": null, '
+                '"content": "你的执行结果", "votes": []}\n'
+                'JSON 前后可以有其他文字，系统会自动提取 JSON 部分。\n'
+            )
 
             messages = []
             if not self._initialized:
@@ -671,6 +757,8 @@ class SessionExpert:
                 if others:
                     task_parts.append(f"\n前序 agent 的执行结果:\n{_format_posts(others)}")
                 task_parts.append("\n请直接执行任务并返回结果。")
+                task_parts.append(_EXEC_JSON_HINT)
+                task_parts.append(_BEHAVIOR_RULES)
                 messages.append({"role": "user", "content": "\n".join(task_parts)})
                 self._initialized = True
             else:
@@ -681,6 +769,8 @@ class SessionExpert:
                 if new_posts:
                     ctx_parts.append(f"其他 agent 的新结果:\n{_format_posts(new_posts)}")
                 ctx_parts.append("请继续执行任务并返回结果。")
+                ctx_parts.append(_EXEC_JSON_HINT)
+                ctx_parts.append(_BEHAVIOR_RULES)
                 messages.append({"role": "user", "content": "\n".join(ctx_parts)})
 
             body: dict = {
@@ -702,8 +792,14 @@ class SessionExpert:
                     return
                 data = resp.json()
                 raw_content = data["choices"][0]["message"]["content"]
-                await forum.publish(author=self.name, content=raw_content.strip()[:2000])
-                print(f"  [OASIS] ✅ {self.name} 执行完成")
+                result = _parse_expert_response(raw_content)
+                await _apply_response(result, self.name, forum, others)
+            except json.JSONDecodeError as e:
+                print(f"  [OASIS] ⚠️ {self.name} JSON parse error: {e}")
+                try:
+                    await forum.publish(author=self.name, content=raw_content.strip()[:2000])
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"  [OASIS] ❌ {self.name} error: {e}")
             return
@@ -733,18 +829,15 @@ class SessionExpert:
                     f"你被邀请参加一场 OASIS 论坛多专家讨论。\n\n"
                     f"讨论主题: {forum.question}\n\n"
                     f"当前论坛内容:\n{posts_text}\n\n"
-                    "请以你自身的专业视角参与讨论。以严格的 JSON 格式回复（不要包含 markdown 代码块标记）:\n"
-                    "{\n"
-                    '  "reply_to": 2,\n'
-                    '  "content": "你的观点（200字以内，观点鲜明）",\n'
-                    '  "votes": [\n'
-                    '    {"post_id": 1, "direction": "up"}\n'
-                    "  ]\n"
-                    "}\n\n"
+                    "请以你自身的专业视角参与讨论。在回复中包含一个 JSON 对象（不要包含 markdown 代码块标记，不要包含注释）:\n"
+                    '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点（200字以内，观点鲜明）", '
+                    '"votes": [{"post_id": 1, "direction": "up"}]}\n\n'
                     "说明:\n"
+                    "- teamclaw_type: 必须为 \"oasis reply\"\n"
                     "- reply_to: 如果论坛中已有其他人的帖子，你**必须**选择一个帖子ID进行回复；只有在论坛为空时才填 null\n"
                     "- content: 你的发言内容，要有独到见解\n"
                     '- votes: 对其他帖子的投票列表，direction 只能是 "up" 或 "down"。如果没有要投票的帖子，填空列表 []\n'
+                    "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
                     "- 你拥有工具调用能力，如需搜索资料、分析数据来支撑你的观点，可以使用可用的工具。\n"
                     "- 后续轮次只会发送新增帖子，之前的帖子请参考你的对话记忆。"
                 )
@@ -758,23 +851,20 @@ class SessionExpert:
                     f"【第 {forum.current_round} 轮讨论更新】\n"
                     f"以下是自你上次发言后的 {len(new_posts)} 条新帖子：\n\n"
                     f"{new_text}\n\n"
-                    "请基于这些新观点以及你之前看到的讨论内容，以 JSON 格式回复：\n"
-                    "{\n"
-                    '  "reply_to": <某个帖子ID>,\n'
-                    '  "content": "你的观点（200字以内）",\n'
-                    '  "votes": [{"post_id": <ID>, "direction": "up或down"}]\n'
-                    "}"
+                    "请基于这些新观点以及你之前看到的讨论内容，在回复中包含一个 JSON 对象"
+                    "（不要包含 markdown 代码块标记，不要包含注释）：\n"
+                    '{"teamclaw_type": "oasis reply", "reply_to": <某个帖子ID>, '
+                    '"content": "你的观点（200字以内，观点鲜明）", '
+                    '"votes": [{"post_id": <ID>, "direction": "up或down"}]}\n\n'
+                    "JSON 前后可以有其他文字，系统会自动提取 JSON 部分。"
                 )
             else:
                 prompt = (
                     f"【第 {forum.current_round} 轮讨论更新】\n"
                     "本轮没有新的帖子。如果你有新的想法或补充，可以继续发言；"
                     "如果没有，回复一个空 content 即可。\n"
-                    "{\n"
-                    '  "reply_to": null,\n'
-                    '  "content": "",\n'
-                    '  "votes": []\n'
-                    "}"
+                    '{"teamclaw_type": "oasis reply", "reply_to": null, "content": "", "votes": []}\n\n'
+                    "JSON 前后可以有其他文字，系统会自动提取 JSON 部分。"
                 )
             messages.append({"role": "user", "content": prompt})
 
@@ -895,7 +985,7 @@ class ExternalExpert:
       - Non-agent externals: direct HTTP API call
       - Incremental context (first call = full, subsequent = delta only)
       - Identity injection via system prompt on first call (persona from presets)
-      - Works in both discussion mode (JSON reply/vote) and execute mode
+    - Works in both discussion mode and execute mode (both require teamclaw_type JSON)
       - Supports custom headers via YAML for service-specific needs
 
     The external service does NOT need to support session_id or any
@@ -907,28 +997,36 @@ class ExternalExpert:
     # Group 2 (optional) = session suffix (defaults to team name if omitted)
     _AGENT_MODEL_RE = re.compile(r"^agent:([^:]+)(?::(.+))?$")
 
-    # Oasis reply protocol: require agent to wrap reply with start/end tags
-    _OASIS_REPLY_START = "[oasis reply start]"
-    _OASIS_REPLY_END = "[oasis reply end]"
+    # Oasis reply protocol: require agent to reply with JSON containing "teamclaw_type" field
+    # Supported types: "oasis reply" (discussion), "oasis choose" (choice/vote)
+    # Works in both discussion mode (JSON reply/vote) and execute mode
     _OASIS_REPLY_INSTRUCTION = (
-        "\n\n⚠️ IMPORTANT — [oasis reply] protocol:\n"
-        "当你需要发布任何给其他 agent 或公开的信息时，必须用标签包裹：\n"
-        "   [oasis reply start]\n"
-        "   你要发布的内容……\n"
-        "   [oasis reply end]\n"
-        "注意：一轮只能发布一次，没有被标签包裹的内容不会被发布。\n\n"
-        "例如，讨论模式下的回复格式：\n"
-        "[oasis reply start]\n"
-        "{\n"
+        "\n\n⚠️ IMPORTANT — OASIS JSON reply protocol:\n"
+        "当你需要发布给其他 agent 或公开的信息时，必须在回复中包含一个 JSON 对象。\n"
+        "JSON 的 \"teamclaw_type\" 字段决定回复类型：\n\n"
+        "1. 讨论发言（teamclaw_type=\"oasis reply\"）：\n"
+        '{\n'
+        '  "teamclaw_type": "oasis reply",\n'
         '  "reply_to": 2,\n'
         '  "content": "你的观点（200字以内，观点鲜明）",\n'
-        '  "votes": [\n'
-        '    {"post_id": 1, "direction": "up"}\n'
-        "  ]\n"
-        "}\n"
-        "[oasis reply end]"
+        '  "votes": [{"post_id": 1, "direction": "up"}]\n'
+        '}\n\n'
+        "2. 选择/投票（teamclaw_type=\"oasis choose\"）：\n"
+        '{\n'
+        '  "teamclaw_type": "oasis choose",\n'
+        '  "choose": {"option": "A", "reason": "理由"},\n'
+        '  "content": "补充说明（可选）"\n'
+        '}\n\n'
+        "注意：\n"
+        "- 一轮只能回复一次 JSON，teamclaw_type 字段区分于其他协议的 type 字段\n"
+        "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
+        "- 没有合规 JSON 的回复不会被发布\n"
+        "- 回复最后必须添加三行 end padding 防止传输截断：\n"
+        "[end padding]\n"
+        "[end padding]\n"
+        "[end padding]\n"
     )
-    _OASIS_REPLY_MAX_RETRIES = 10
+    _OASIS_REPLY_MAX_RETRIES = 3
 
     # Known ACP-capable tool tags: the tag in YAML (e.g. "openclaw", "codex")
     # maps to the CLI binary name used for ACP subprocess.
@@ -1205,7 +1303,7 @@ class ExternalExpert:
             raise RuntimeError(f"API call failed for {self.name}: {api_err}")
 
     def _inject_oasis_reply_instruction(self, messages: list[dict]) -> None:
-        """Append [oasis reply] instruction to the last user message (ACP agent only)."""
+        """Append OASIS JSON reply instruction to the last user message (ACP agent only)."""
         if not self._is_acp_agent:
             return
         for msg in reversed(messages):
@@ -1213,37 +1311,69 @@ class ExternalExpert:
                 msg["content"] = msg["content"] + self._OASIS_REPLY_INSTRUCTION
                 return
 
-    # Flexible regex patterns for oasis reply tags (accept variants like [/oasis reply end])
-    _OASIS_START_RE = re.compile(r"\[/?oasis\s+reply\s+/?start\]", re.IGNORECASE)
-    _OASIS_END_RE = re.compile(r"\[/?oasis\s+reply\s+/?end\]", re.IGNORECASE)
+    # Regex to strip [end padding] lines (may be partially truncated)
+    _END_PADDING_RE = re.compile(r"\[end\s*padding\]", re.IGNORECASE)
 
     @staticmethod
-    def _extract_oasis_reply(text: str, start_tag: str, end_tag: str) -> tuple[str, str | None]:
-        """Parse a single reply for [oasis reply start/end] tags.
+    def _extract_oasis_json(text: str) -> tuple[str, dict | None]:
+        """Try to extract a valid OASIS JSON object from agent reply text.
 
-        Returns (status, content):
-          - ("complete", final_text)  — both start and end found
-          - ("started", after_start)  — start found but no end, returns content after start
-          - ("missing", None)         — no start tag found
+        Tolerant parsing: the JSON can appear anywhere in the text surrounded
+        by arbitrary prose.  We look for the first '{' ... '}' that contains
+        a recognised "teamclaw_type" field ("oasis reply" or "oasis choose").
+
+        Returns (status, parsed_dict):
+          - ("found", dict)   — valid JSON with recognised teamclaw_type extracted
+          - ("missing", None) — no valid JSON found
         """
-        sm = ExternalExpert._OASIS_START_RE.search(text)
-        if sm is None:
-            return ("missing", None)
-        after = text[sm.end():]
-        em = ExternalExpert._OASIS_END_RE.search(after)
-        if em is not None:
-            return ("complete", after[:em.start()].strip())
-        return ("started", after.strip())
+        # Strip [end padding] lines first (they are anti-truncation padding)
+        cleaned = ExternalExpert._END_PADDING_RE.sub("", text).strip()
 
-    async def _call_api_with_oasis_check(self, messages: list[dict], **kwargs) -> str:
+        # Strategy 1: find all top-level { ... } candidates
+        # We use a simple brace-depth scanner for robustness
+        candidates = []
+        depth = 0
+        start_idx = -1
+        for i, ch in enumerate(cleaned):
+            if ch == '{':
+                if depth == 0:
+                    start_idx = i
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0 and start_idx >= 0:
+                    candidates.append(cleaned[start_idx:i + 1])
+                    start_idx = -1
+
+        # Also try regex fallback for nested/malformed cases
+        if not candidates:
+            m = re.search(r"\{[\s\S]*\}", cleaned)
+            if m:
+                candidates.append(m.group(0))
+
+        for candidate in candidates:
+            try:
+                obj = json.loads(candidate)
+                if isinstance(obj, dict) and obj.get("teamclaw_type") in ("oasis reply", "oasis choose"):
+                    return ("found", obj)
+            except (json.JSONDecodeError, ValueError):
+                continue
+
+        return ("missing", None)
+
+    async def _call_api_with_oasis_check(self, messages: list[dict], **kwargs) -> str | dict:
         """Call API up to _OASIS_REPLY_MAX_RETRIES times within one participate turn.
 
-        Within a single turn, call the API repeatedly (up to 3 times):
-          - If a complete [oasis reply start]...[oasis reply end] is found → return content
-          - If start is found without end → buffer and call again
-          - If neither tag is found → buffer raw reply and call again
-          - After 3 calls without complete → return all buffered content joined together
+        For ACP agents, inject the OASIS JSON protocol instruction, then:
+          1. Strict extraction: look for JSON with recognised "teamclaw_type" → return dict
+          2. Tolerant extraction: try _parse_expert_response (any valid JSON) → return dict
+          3. Both failed → ask agent to retry with correct format
+          4. After all retries exhausted → return raw text of the LAST reply
 
+        This "tolerant-first" strategy avoids wasting retries when the agent
+        returns valid JSON that simply lacks the teamclaw_type field.
+
+        No cross-reply buffering: each retry is independent.
         Each participate() call is independent; no state carries across rounds.
         """
         if not self._is_acp_agent:
@@ -1251,40 +1381,49 @@ class ExternalExpert:
 
         self._inject_oasis_reply_instruction(messages)
 
-        buf: list[str] = []
-        start_tag = self._OASIS_REPLY_START
-        end_tag = self._OASIS_REPLY_END
-
+        last_raw = ""
         for attempt in range(1, self._OASIS_REPLY_MAX_RETRIES + 1):
             raw_reply = await self._call_api(messages, **kwargs)
-            status, content = self._extract_oasis_reply(raw_reply, start_tag, end_tag)
+            last_raw = raw_reply
 
-            if status == "complete":
-                # If we had buffered content before this, prepend it
-                if buf:
-                    buf.append(content)
-                    return "\n\n".join(seg for seg in buf if seg)
-                return content
+            # Step 1: strict extraction — look for teamclaw_type JSON
+            status, parsed = self._extract_oasis_json(raw_reply)
+            if status == "found":
+                print(f"  [OASIS] ✅ {self.name} valid OASIS JSON extracted "
+                      f"(teamclaw_type={parsed.get('teamclaw_type')}, attempt {attempt}/{self._OASIS_REPLY_MAX_RETRIES})")
+                return parsed
 
-            if status == "started":
-                # Start tag found but no end — buffer content after start
-                buf.append(content)
-                print(f"  [OASIS] 📝 {self.name} [oasis reply start] found, no end yet "
-                      f"(call {attempt}/{self._OASIS_REPLY_MAX_RETRIES})")
-            else:
-                # "missing" — no tags, expert still thinking
-                buf.append(raw_reply.strip())
-                print(f"  [OASIS] 💭 {self.name} thinking, no oasis reply tags "
-                      f"(call {attempt}/{self._OASIS_REPLY_MAX_RETRIES})")
+            # Step 2: tolerant extraction — accept any valid JSON
+            try:
+                tolerant_result = _parse_expert_response(raw_reply)
+                if isinstance(tolerant_result, dict):
+                    print(f"  [OASIS] ✅ {self.name} tolerant JSON extracted "
+                          f"(no teamclaw_type, attempt {attempt}/{self._OASIS_REPLY_MAX_RETRIES})")
+                    return tolerant_result
+            except json.JSONDecodeError:
+                pass
 
-            # Feed reply back into conversation for next attempt
+            # Step 3: no valid JSON at all — ask agent to retry
+            print(f"  [OASIS] 💭 {self.name} no valid JSON found "
+                  f"(attempt {attempt}/{self._OASIS_REPLY_MAX_RETRIES})")
+
+            # Feed reply back and ask for correct format
             messages.append({"role": "assistant", "content": raw_reply})
-            messages.append({"role": "user", "content": "请继续。如果你已经结束发言，请添加 [oasis reply end] 标签。如果你已回复，请重新按照格式严格回复。"})
+            messages.append({"role": "user", "content": (
+                "你的回复中没有检测到合规的 OASIS JSON。请严格按照以下格式重新回复：\n\n"
+                "在你的回复中包含一个 JSON 对象，其中 \"teamclaw_type\" 字段为 \"oasis reply\" 或 \"oasis choose\"。\n"
+                "例如：\n"
+                '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点", "votes": []}\n\n'
+                "JSON 前后可以有其他文字。回复最后必须添加：\n"
+                "[end padding]\n"
+                "[end padding]\n"
+                "[end padding]\n"
+            )})
 
-        # All attempts exhausted — return everything we collected
-        print(f"  [OASIS] ⚠️ {self.name} {self._OASIS_REPLY_MAX_RETRIES} calls without "
-              f"[oasis reply end], publishing collected content")
-        return "\n\n".join(seg for seg in buf if seg)
+        # All attempts exhausted — return raw text of the last reply
+        print(f"  [OASIS] ⚠️ {self.name} {self._OASIS_REPLY_MAX_RETRIES} retries without "
+              f"valid JSON, returning last raw reply")
+        return last_raw.strip()
 
     async def participate(
         self,
@@ -1302,9 +1441,20 @@ class ExternalExpert:
         )
 
         if not discussion:
-            # ── Execute mode ──
+            # ── Execute mode (also requires teamclaw_type JSON protocol) ──
             new_posts = [p for p in others if p.id not in self._seen_post_ids]
             self._seen_post_ids.update(p.id for p in others)
+
+            _EXEC_JSON_HINT = (
+                '\n\n请将你的执行结果用以下 JSON 格式返回'
+                '（不要包含 markdown 代码块标记，不要包含注释）：\n'
+                '{"teamclaw_type": "oasis reply", "reply_to": null, '
+                '"content": "你的执行结果", "votes": []}\n'
+                'JSON 前后可以有其他文字。回复最后请添加：\n'
+                '[end padding]\n'
+                '[end padding]\n'
+                '[end padding]\n'
+            )
 
             messages: list[dict] = []
             if not self._initialized:
@@ -1316,6 +1466,8 @@ class ExternalExpert:
                 if others:
                     task_parts.append(f"\n前序 agent 的执行结果:\n{_format_posts(others)}")
                 task_parts.append("\n请直接执行任务并返回结果。")
+                task_parts.append(_EXEC_JSON_HINT)
+                task_parts.append(_BEHAVIOR_RULES)
                 messages.append({"role": "user", "content": "\n".join(task_parts)})
                 self._initialized = True
             else:
@@ -1325,15 +1477,24 @@ class ExternalExpert:
                 if new_posts:
                     ctx_parts.append(f"其他 agent 的新结果:\n{_format_posts(new_posts)}")
                 ctx_parts.append("请继续执行任务并返回结果。")
+                ctx_parts.append(_EXEC_JSON_HINT)
+                ctx_parts.append(_BEHAVIOR_RULES)
                 messages.append({"role": "user", "content": "\n".join(ctx_parts)})
 
             try:
                 reply = await self._call_api_with_oasis_check(messages, timeout_override=None)
-                if reply is None:
-                    print(f"  [OASIS] 📝 {self.name} (external) collecting oasis reply, skipping publish")
+                if isinstance(reply, dict):
+                    result = reply
                 else:
-                    await forum.publish(author=self.name, content=reply.strip()[:2000])
-                    print(f"  [OASIS] ✅ {self.name} (external) 执行完成")
+                    result = _parse_expert_response(reply)
+                await _apply_response(result, self.name, forum, others)
+            except json.JSONDecodeError as e:
+                print(f"  [OASIS] ⚠️ {self.name} (external execute) JSON parse error: {e}")
+                raw_content = reply if isinstance(reply, str) else str(reply)
+                try:
+                    await forum.publish(author=self.name, content=raw_content.strip()[:2048])
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"  [OASIS] ❌ {self.name} (external) error: {e}")
             return
@@ -1360,41 +1521,41 @@ class ExternalExpert:
                     f"【第 {forum.current_round} 轮讨论更新】\n"
                     f"以下是自你上次发言后的 {len(new_posts)} 条新帖子：\n\n"
                     f"{new_text}\n\n"
-                    "请基于这些新观点以及你之前看到的讨论内容，以严格的 JSON 格式回复"
+                    "请基于这些新观点以及你之前看到的讨论内容，在回复中包含一个 JSON 对象"
                     "（不要包含 markdown 代码块标记，不要包含注释）：\n"
-                    "[oasis reply start]\n"
-                    "{\n"
-                    '  "reply_to": <某个帖子ID>,\n'
-                    '  "content": "你的观点（200字以内，观点鲜明）",\n'
-                    '  "votes": [{"post_id": <ID>, "direction": "up或down"}]\n'
-                    "}\n"
-                    "[oasis reply end]"
+                    '{"teamclaw_type": "oasis reply", "reply_to": <某个帖子ID>, '                    '"content": "你的观点（200字以内，观点鲜明）", '
+                    '"votes": [{"post_id": <ID>, "direction": "up或down"}]}\n\n'                    "JSON 前后可以有其他文字。回复最后请添加：\n"
+                    "[end padding]\n"
+                    "[end padding]\n"
+                    "[end padding]\n"
                 )
             else:
                 prompt = (
                     f"【第 {forum.current_round} 轮讨论更新】\n"
                     "本轮没有新的帖子。如果你有新的想法或补充，可以继续发言；"
                     "如果没有，回复一个空 content 即可。\n"
-                    "[oasis reply start]\n"
-                    "{\n"
-                    '  "reply_to": null,\n'
-                    '  "content": "",\n'
-                    '  "votes": []\n'
-                    "}\n"
-                    "[oasis reply end]"
+                    '{"teamclaw_type": "oasis reply", "reply_to": null, "content": "", "votes": []}\n\n'
+                    "回复最后请添加：\n"                    "[end padding]\n"
+                    "[end padding]\n"
+                    "[end padding]\n"
                 )
             if instruction:
-                prompt += f"\n\n📋 本轮你的专项指令：{instruction}\n请在回复中重点关注和执行这个指令。"
+                prompt += f"\n📋 本轮你的专项指令：{instruction}\n请在回复中重点关注和执行这个指令。"
             messages.append({"role": "user", "content": prompt})
 
         try:
             reply = await self._call_api_with_oasis_check(messages)
-            result = _parse_expert_response(reply)
+            # If _call_api_with_oasis_check already returned a parsed dict, use it directly
+            if isinstance(reply, dict):
+                result = reply
+            else:
+                result = _parse_expert_response(reply)
             await _apply_response(result, self.name, forum, others)
         except json.JSONDecodeError as e:
             print(f"  [OASIS] ⚠️ {self.name} (external) JSON parse error: {e}")
+            raw_content = reply if isinstance(reply, str) else str(reply)
             try:
-                await forum.publish(author=self.name, content=reply.strip()[:2048])
+                await forum.publish(author=self.name, content=raw_content.strip()[:2048])
             except Exception:
                 pass
         except Exception as e:
