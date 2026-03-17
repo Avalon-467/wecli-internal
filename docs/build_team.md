@@ -97,6 +97,12 @@ uv run scripts/cli.py internal-agents delete \
 
 OpenClaw Agent 是运行在 OASIS 后端的真实 Agent 实例。添加到 Team 需要**先确保后端有真实配置**，再同步到 JSON。
 
+> ⚠️ **前置必要步骤**：在将 OpenClaw agent 加入 Team 之前，**必须**先执行以下命令检查已有的 OpenClaw agent：
+> ```bash
+> uv run scripts/cli.py -u <username> openclaw sessions
+> ```
+> 确认目标 agent 的名称存在于返回的列表中。如果不存在，需要先用 `openclaw sessions add` 创建，或选择列表中已有的 agent。**禁止**在未确认 agent 存在的情况下直接将 `global_name` 写入 `external_agents.json`。
+
 #### 完整流程
 
 ```

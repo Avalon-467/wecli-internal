@@ -150,7 +150,13 @@ uv run scripts/cli.py teams members --team-name <TEAM>
 
 **OpenClaw Agent (3-Step Workflow, 4th Optional):**
 
+> ⚠️ **前置必要步骤**：在将 OpenClaw agent 加入 Team 之前，**必须**先用 `openclaw sessions` 检查已有的 OpenClaw agent 列表，确认目标 agent 确实存在。如果 agent 不存在，需要先创建或使用已有的 agent。**禁止**在未确认 agent 存在的情况下直接将 `global_name` 写入 `external_agents.json`。
+
 ```bash
+# Step 0 (REQUIRED): Check existing OpenClaw Agents BEFORE adding to team
+uv run scripts/cli.py -u <user> openclaw sessions                    # List ALL existing agents
+# ⚠️ Verify the target agent name exists in the output before proceeding!
+
 # Step 1: Find existing or create new OpenClaw Agent
 uv run scripts/cli.py -u <user> openclaw sessions                    # List existing
 uv run scripts/cli.py -u <user> openclaw sessions add \
@@ -244,6 +250,7 @@ This returns the current status (`discussing` / `concluded` / `error`), round pr
 9. If the user wants OpenAI audio features, prefer `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, and `STT_MODEL=whisper-1` unless the user explicitly asks for different audio models.
 10. **禁止自动重复开启工作流**：即使工作流看似没有结果或出现错误，也**不得**自动重复开启相同的工作流。必须使用 `topics show` 检查工作流状态，确认确实失败后再决定是否重试。
 11. **禁止子agent自动开启子工作流**：子agent除非收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流，防止出现不受控的多级讨论。
+12. **OpenClaw Agent 前置检查**：在将 OpenClaw agent 加入 Team（写入 `external_agents.json`）之前，**必须**先执行 `openclaw sessions` 命令检查已有的 OpenClaw agent 列表，确认目标 agent 的 `global_name` 确实存在。如果不存在，需要先用 `openclaw sessions add` 创建，或选择已有的 agent。
 
 ### Required Reading (Docs)
 

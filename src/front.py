@@ -1763,7 +1763,11 @@ def create_team():
     
     try:
         os.makedirs(team_dir, exist_ok=True)
-        return jsonify({"success": True, "message": f"Team '{team}' created"})
+        return jsonify({
+            "success": True,
+            "message": f"Team '{team}' created",
+            "hint": "Before adding OpenClaw agents to this team, run 'openclaw sessions' to verify the agent exists."
+        })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
