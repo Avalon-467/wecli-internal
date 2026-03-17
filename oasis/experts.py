@@ -326,6 +326,7 @@ except FileNotFoundError:
 # Common behavior rules injected into all expert prompts (discussion & execute mode)
 _BEHAVIOR_RULES = (
     '\n\n**重要行为规则：**\n'
+    '0. **子 Agent 身份**：你是被上级调度系统（OASIS 工作流引擎）调用的子 Agent，你的职责是按照指令完成当前任务并返回结果，不要试图接管整个讨论流程或代替其他专家发言\n'
     '1. **禁止自动开启子工作流**：除非明确收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流\n'
     '2. **单级讨论原则**：保持当前讨论层级，不创建多级嵌套讨论\n'
     '3. **任务专注**：专注于当前论坛主题，不偏离到其他无关话题\n'
@@ -375,6 +376,7 @@ def _build_discuss_prompt(
         "你拥有工具调用能力，如需搜索资料、分析数据来支撑你的观点，可以使用可用的工具。",
         "注意：后续轮次只会发送新增帖子，之前的帖子请参考你的对话记忆。",
         "**重要行为规则：**\n"
+        "0. **子 Agent 身份**：你是被上级调度系统（OASIS 工作流引擎）调用的子 Agent，你的职责是按照指令在当前讨论中发表你自己角色的观点并返回结果，不要试图接管整个讨论流程或代替其他专家发言\n"
         "1. **禁止自动开启子工作流**：除非明确收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流\n"
         "2. **单级讨论原则**：保持当前讨论层级，不创建多级嵌套讨论\n"
         "3. **任务专注**：专注于当前论坛主题，不偏离到其他无关话题",
@@ -394,6 +396,7 @@ def _build_discuss_prompt(
         "- content: 你的发言内容，要有独到见解，可以赞同、反驳或补充你所回复的帖子\n"
         '- votes: 对其他帖子的投票列表，direction 只能是 "up" 或 "down"。如果没有要投票的帖子，填空列表 []\n'
         "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
+        "- ⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）\n"
     )
 
     if split:
@@ -453,6 +456,34 @@ def _parse_expert_response(raw: str):
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
+        pass
+
+    # Attempt 1.5: try to fix raw newlines inside JSON string values
+    try:
+        # Walk through the text; when inside a JSON string (between unescaped
+        # double quotes), replace literal newlines with \\n.
+        in_str = False
+        chars = []
+        i = 0
+        while i < len(raw):
+            ch = raw[i]
+            if ch == '\\' and in_str and i + 1 < len(raw):
+                chars.append(ch)
+                chars.append(raw[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = not in_str
+                chars.append(ch)
+            elif ch == '\n' and in_str:
+                chars.append('\\n')
+            else:
+                chars.append(ch)
+            i += 1
+        fixed = ''.join(chars)
+        if fixed != raw:
+            return json.loads(fixed)
+    except (json.JSONDecodeError, Exception):
         pass
 
     # Attempt 2: tolerant extraction — find all top-level { ... } candidates
@@ -601,6 +632,7 @@ class ExpertAgent:
                 '{"teamclaw_type": "oasis reply", "reply_to": null, '
                 '"content": "你的执行结果", "votes": []}\n'
                 'JSON 前后可以有其他文字，系统会自动提取 JSON 部分。\n'
+                '⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）。\n'
             )
             task_prompt = _build_identity_prompt(self.title, self.persona)
             task_prompt += f"任务主题: {forum.question}\n"
@@ -743,6 +775,7 @@ class SessionExpert:
                 '{"teamclaw_type": "oasis reply", "reply_to": null, '
                 '"content": "你的执行结果", "votes": []}\n'
                 'JSON 前后可以有其他文字，系统会自动提取 JSON 部分。\n'
+                '⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）。\n'
             )
 
             messages = []
@@ -826,7 +859,8 @@ class SessionExpert:
             else:
                 # Regular agent session → no identity injection
                 user_prompt = (
-                    f"你被邀请参加一场 OASIS 论坛多专家讨论。\n\n"
+                    f"你是被 OASIS 工作流引擎调度的子 Agent，现在被邀请参加一场多专家讨论。\n"
+                    f"你的职责是从你自身的专业视角发表观点，不要试图代替其他专家发言或接管整个讨论流程。\n\n"
                     f"讨论主题: {forum.question}\n\n"
                     f"当前论坛内容:\n{posts_text}\n\n"
                     "请以你自身的专业视角参与讨论。在回复中包含一个 JSON 对象（不要包含 markdown 代码块标记，不要包含注释）:\n"
@@ -838,6 +872,7 @@ class SessionExpert:
                     "- content: 你的发言内容，要有独到见解\n"
                     '- votes: 对其他帖子的投票列表，direction 只能是 "up" 或 "down"。如果没有要投票的帖子，填空列表 []\n'
                     "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
+                    "- ⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）\n"
                     "- 你拥有工具调用能力，如需搜索资料、分析数据来支撑你的观点，可以使用可用的工具。\n"
                     "- 后续轮次只会发送新增帖子，之前的帖子请参考你的对话记忆。"
                 )
@@ -857,6 +892,7 @@ class SessionExpert:
                     '"content": "你的观点（200字以内，观点鲜明）", '
                     '"votes": [{"post_id": <ID>, "direction": "up或down"}]}\n\n'
                     "JSON 前后可以有其他文字，系统会自动提取 JSON 部分。"
+                    "⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）。"
                 )
             else:
                 prompt = (
@@ -1020,6 +1056,7 @@ class ExternalExpert:
         "注意：\n"
         "- 一轮只能回复一次 JSON，teamclaw_type 字段区分于其他协议的 type 字段\n"
         "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
+        "- ⚠️ JSON 必须是合法的单行 JSON：content 等字符串字段内不能有实际换行，请把所有内容写在同一行内（需要换行请用 \\n 转义）\n"
         "- 没有合规 JSON 的回复不会被发布\n"
         "- 回复最后必须添加三行 end padding 防止传输截断：\n"
         "[end padding]\n"
@@ -1412,6 +1449,7 @@ class ExternalExpert:
             messages.append({"role": "user", "content": (
                 "你的回复中没有检测到合规的 OASIS JSON。请严格按照以下格式重新回复：\n\n"
                 "在你的回复中包含一个 JSON 对象，其中 \"teamclaw_type\" 字段为 \"oasis reply\" 或 \"oasis choose\"。\n"
+                "⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义），否则系统无法解析。\n"
                 "例如：\n"
                 '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点", "votes": []}\n\n'
                 "JSON 前后可以有其他文字。回复最后必须添加：\n"
@@ -1448,6 +1486,7 @@ class ExternalExpert:
             _EXEC_JSON_HINT = (
                 '\n\n请将你的执行结果用以下 JSON 格式返回'
                 '（不要包含 markdown 代码块标记，不要包含注释）：\n'
+                '⚠️ JSON 必须写在一行内，content 字段中不能有实际换行符（需要换行请用 \\n 转义）。\n'
                 '{"teamclaw_type": "oasis reply", "reply_to": null, '
                 '"content": "你的执行结果", "votes": []}\n'
                 'JSON 前后可以有其他文字。回复最后请添加：\n'
