@@ -1488,3 +1488,82 @@ header {
     font-size: 12px; color: rgba(255,255,255,0.8);
     font-weight: 500; letter-spacing: 0.5px;
 }
+
+/* ===================== Export Preview Dropdown ===================== */
+.export-dropdown-overlay {
+    position: fixed; inset: 0; z-index: 9998;
+    background: transparent;
+}
+
+.export-dropdown-panel {
+    position: absolute;
+    background: #fff; border-radius: 12px;
+    width: 400px; max-width: calc(100vw - 20px);
+    max-height: 70vh;
+    display: flex; flex-direction: column;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.15), 0 2px 8px rgba(0,0,0,0.1);
+    animation: exportDropdownSlide 0.2s ease-out;
+    transform-origin: top left;
+}
+
+@keyframes exportDropdownSlide {
+    from {
+        opacity: 0;
+        transform: translateY(-10px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.export-dropdown-panel .settings-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f9fafb;
+    border-radius: 12px 12px 0 0;
+}
+
+.export-dropdown-panel .settings-header h2 {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.export-dropdown-panel .settings-body {
+    padding: 12px 16px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.export-dropdown-panel .settings-footer {
+    padding: 12px 16px;
+    border-top: 1px solid #e5e7eb;
+    background: #f9fafb;
+    border-radius: 0 0 12px 12px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Skills checkbox styling */
+.export-skill-checkbox {
+    width: 16px; height: 16px;
+    accent-color: #22c55e;
+    cursor: pointer;
+}
+
+/* Mobile responsive */
+@media (max-width: 480px) {
+    .export-dropdown-panel {
+        position: fixed;
+        top: auto; left: 10px; right: 10px; bottom: 10px;
+        width: auto;
+        max-height: 80vh;
+        animation: exportDropdownSlideUp 0.25s ease-out;
+        transform-origin: bottom center;
+    }
+    @keyframes exportDropdownSlideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+}

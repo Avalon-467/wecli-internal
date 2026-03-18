@@ -736,9 +736,99 @@
         </div>
     </div>
 
+    <!-- Export Team Snapshot Preview Modal (Dropdown from button) -->
+    <div id="export-preview-modal" class="export-dropdown-overlay" style="display:none;" onclick="if(event.target===this)closeExportPreviewModal()">
+        <div id="export-preview-dropdown" class="export-dropdown-panel">
+            <div class="settings-header">
+                <h2 data-i18n="export_preview_title">📦 导出团队快照</h2>
+                <button onclick="closeExportPreviewModal()" class="settings-close-btn">&times;</button>
+            </div>
+            <div class="settings-body" style="overflow-y:auto; flex:1;">
+                <div id="export-preview-loading" class="p-4 text-center text-gray-500">
+                    <span data-i18n="export_preview_loading">正在加载预览...</span>
+                </div>
+                <div id="export-preview-content" class="p-4" style="display:none;">
+                    <p class="text-sm text-gray-600 mb-4" data-i18n="export_preview_desc">请选择要导出的内容：</p>
+                    
+                    <!-- Agents Section -->
+                    <div class="export-section mb-4 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="export-agents" class="export-checkbox" data-section="agents" checked>
+                            <label for="export-agents" class="font-medium text-gray-800 cursor-pointer flex items-center gap-2">
+                                👤 <span data-i18n="export_agents">内部 Agents</span>
+                                <span id="export-agents-count" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">0</span>
+                            </label>
+                        </div>
+                        <div id="export-agents-list" class="ml-6 text-sm text-gray-600 max-h-24 overflow-y-auto"></div>
+                    </div>
+                    
+                    <!-- Personas Section -->
+                    <div class="export-section mb-4 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="export-personas" class="export-checkbox" data-section="personas" checked>
+                            <label for="export-personas" class="font-medium text-gray-800 cursor-pointer flex items-center gap-2">
+                                🎭 <span data-i18n="export_personas">自定义人设</span>
+                                <span id="export-personas-count" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">0</span>
+                            </label>
+                        </div>
+                        <div id="export-personas-list" class="ml-6 text-sm text-gray-600 max-h-24 overflow-y-auto"></div>
+                    </div>
+                    
+                    <!-- Skills Section -->
+                    <div class="export-section mb-4 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="export-skills-all" class="export-checkbox" data-section="skills_all" checked>
+                            <label for="export-skills-all" class="font-medium text-gray-800 cursor-pointer flex items-center gap-2">
+                                🛠️ <span data-i18n="export_skills">Skills</span>
+                                <span id="export-skills-count" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">0</span>
+                            </label>
+                        </div>
+                        <div id="export-skills-list" class="ml-2 text-sm text-gray-600 max-h-40 overflow-y-auto">
+                            <!-- Skills will be rendered here by agent -->
+                        </div>
+                    </div>
+                    
+                    <!-- Cron Section -->
+                    <div class="export-section mb-4 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="export-cron" class="export-checkbox" data-section="cron" checked>
+                            <label for="export-cron" class="font-medium text-gray-800 cursor-pointer flex items-center gap-2">
+                                ⏰ <span data-i18n="export_cron">定时任务</span>
+                                <span id="export-cron-count" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">0</span>
+                            </label>
+                        </div>
+                        <div id="export-cron-list" class="ml-6 text-sm text-gray-600 max-h-24 overflow-y-auto"></div>
+                    </div>
+                    
+                    <!-- Workflows Section -->
+                    <div class="export-section mb-4 p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="export-workflows" class="export-checkbox" data-section="workflows" checked>
+                            <label for="export-workflows" class="font-medium text-gray-800 cursor-pointer flex items-center gap-2">
+                                📋 <span data-i18n="export_workflows">Workflows</span>
+                                <span id="export-workflows-count" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">0</span>
+                            </label>
+                        </div>
+                        <div id="export-workflows-list" class="ml-6 text-sm text-gray-600 max-h-24 overflow-y-auto"></div>
+                    </div>
+                    
+                    <div class="mt-4 p-3 bg-blue-50 rounded text-sm text-blue-700">
+                        <span data-i18n="export_preview_tip">💡 提示：取消勾选某分类后，该分类下的内容将不会被导出</span>
+                    </div>
+                </div>
+                <div id="export-preview-error" class="p-4 text-center text-red-500" style="display:none;"></div>
+            </div>
+            <div class="settings-footer">
+                <div style="flex:1"></div>
+                <button onclick="closeExportPreviewModal()" class="settings-btn settings-btn-cancel" data-i18n="cancel">取消</button>
+                <button onclick="confirmExportTeam()" id="export-confirm-btn" class="settings-btn settings-btn-save bg-green-600 hover:bg-green-700" data-i18n="export_download" disabled>📥 导出</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Orchestration Page JavaScript (load first for shared utils like orchToast) ===== -->
+    <script src="/static/js/orchestration.js"></script>
     <script src="/static/js/main.js"></script>
     <script src="/static/js/app.js"></script>
-    <!-- ===== Orchestration Page JavaScript ===== -->
-    <script src="/static/js/orchestration.js"></script>
 </body>
 </html>

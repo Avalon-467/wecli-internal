@@ -354,6 +354,8 @@ def cmd_groups(args):
         if not args.group_id:
             print("❌ 请指定 --group-id", file=sys.stderr); return
         url = f"{base}/{args.group_id}/messages"
+        if args.after_id:
+            url += f"?after_id={args.after_id}"
         code, body = _req("GET", url, headers=hdrs)
         if code == 200:
             msgs = body if isinstance(body, list) else body.get("messages", [body])
@@ -371,6 +373,9 @@ def cmd_groups(args):
         data = {"content": args.message or ""}
         if args.sender:
             data["sender"] = args.sender
+            # Parse sender_session from "type#session" format (e.g., "ext#agent_name")
+            if "#" in args.sender:
+                data["sender_session"] = args.sender.split("#", 1)[1]
         code, body = _req("POST", url, headers=hdrs, data=data)
         if code in (200, 201):
             print("✅ 消息已发送")

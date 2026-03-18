@@ -459,6 +459,21 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_toast_invalid_zip: '请选择.zip文件',
         orch_toast_network_error: '网络错误',
         orch_confirm_delete_team: '删除team "{name}"及其所有agent？',
+        // Export preview modal
+        export_preview_title: '📦 导出团队快照',
+        export_preview_loading: '正在加载预览...',
+        export_preview_desc: '请选择要导出的内容：',
+        export_preview_tip: '💡 提示：取消勾选某分类后，该分类下的内容将不会被导出',
+        export_agents: '内部 Agents',
+        export_personas: '自定义人设',
+        export_skills: 'Skills',
+        export_managed_skills: '托管 Skills',
+        export_cron: '定时任务',
+        export_workflows: 'Workflows',
+        export_download: '📥 导出',
+        export_downloading: '导出中...',
+        export_none_selected: '请至少选择一项内容导出',
+        export_preview_empty: '暂无可导出的内容',
         // Confirm dialogs
         orch_confirm_del_expert: '删除自定义专家 "{name}"？',
         orch_confirm_del_layout: '确定删除布局 "{name}"？',
@@ -970,6 +985,21 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_toast_invalid_zip: 'Please select a .zip file',
         orch_toast_network_error: 'Network error',
         orch_confirm_delete_team: 'Delete team "{name}" and all its agents?',
+        // Export preview modal
+        export_preview_title: '📦 Export Team Snapshot',
+        export_preview_loading: 'Loading preview...',
+        export_preview_desc: 'Please select items to export:',
+        export_preview_tip: '💡 Tip: Uncheck a category to exclude it from export',
+        export_agents: 'Internal Agents',
+        export_personas: 'Custom Personas',
+        export_skills: 'Skills',
+        export_managed_skills: 'Managed Skills',
+        export_cron: 'Cron Jobs',
+        export_workflows: 'Workflows',
+        export_download: '📥 Export',
+        export_downloading: 'Exporting...',
+        export_none_selected: 'Please select at least one item to export',
+        export_preview_empty: 'No items available for export',
         // Confirm dialogs
         orch_confirm_del_expert: 'Delete custom expert "{name}"?',
         orch_confirm_del_layout: 'Delete layout "{name}"?',
@@ -4625,15 +4655,13 @@ async function openGroup(teamName) {
         '<div style="display:flex;gap:8px;align-items:center;">' +
         '<span id="team-tab-actions-members">' +
         '<button onclick="loadTeamMembers()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新成员列表">🔄</button>' +
-        '<button onclick="showAddTeamMemberModal()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="添加成员">➕</button>' +
-        '</span>' +
+        '<button onclick="showAddTeamMemberModal()" class="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1 rounded border border-blue-200" title="添加成员">➕ 添加成员</button>' +
         '<span id="team-tab-actions-experts" style="display:none;">' +
         '<button onclick="loadTeamExperts()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新专家列表">🔄</button>' +
-        '<button onclick="showAddTeamExpertModal()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="添加专家">➕</button>' +
-        '</span>' +
+        '<button onclick="showAddTeamExpertModal()" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 px-3 py-1 rounded border border-green-200" title="添加专家">➕ 添加专家</button>' +
         '<span id="team-tab-actions-workflows" style="display:none;">' +
         '<button onclick="loadTeamWorkflows()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新工作流列表">🔄</button>' +
-        '<button onclick="newTeamWorkflowOnCanvas()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="新建工作流（跳转画布）">➕</button>' +
+        '<button onclick="newTeamWorkflowOnCanvas()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-3 py-1 rounded border border-purple-200" title="新建工作流（跳转画布）">➕ 新建工作流</button>' +
         '</span>' +
         '<button onclick="toggleTeamMembersView()" class="text-gray-400 hover:text-gray-600 text-sm">&times;</button>' +
         '</div>' +
@@ -5033,44 +5061,345 @@ async function loadTeamMembers() {
         tbody.innerHTML = '<tr><td colspan="5" class="text-center text-red-400 py-8">加载失败: ' + e.message + '</td></tr>';
     }
 }
-async function deleteGroup(groupId) {    if (!currentGroupId) return;
-    try {
-        const resp = await fetch('/teams/snapshot/download', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ team: currentGroupId })
-        });
-        if (!resp.ok) {
-            const err = await resp.json();
-            alert('下载失败: ' + (err.error || '未知错误'));
-            return;
+
+// Store preview data for export
+let _exportPreviewData = null;
+let _exportSelectedSkills = new Set(); // Store selected skill IDs: "agent/skill" or "managed/skill"
+
+/**
+ * Toggle all skills based on the "select all" checkbox
+ */
+function toggleAllSkills(checked) {
+    const checkboxes = document.querySelectorAll('.export-skill-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = checked;
+        const skillId = cb.getAttribute('data-skill-id');
+        if (checked) {
+            _exportSelectedSkills.add(skillId);
+        } else {
+            _exportSelectedSkills.delete(skillId);
         }
-        const blob = await resp.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${currentGroupId}_team_snapshot.zip`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    } catch (e) {
-        alert('下载失败: ' + e.message);
+    });
+}
+
+/**
+ * Toggle a single skill selection
+ */
+function toggleSkill(skillId, checked) {
+    if (checked) {
+        _exportSelectedSkills.add(skillId);
+    } else {
+        _exportSelectedSkills.delete(skillId);
+    }
+    // Update "select all" checkbox state
+    updateSkillsSelectAllState();
+}
+
+/**
+ * Update the "select all" checkbox state based on individual selections
+ */
+function updateSkillsSelectAllState() {
+    const selectAllCheckbox = document.getElementById('export-skills-all');
+    const checkboxes = document.querySelectorAll('.export-skill-checkbox');
+    if (checkboxes.length === 0) {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.indeterminate = false;
+        return;
+    }
+    const checkedCount = document.querySelectorAll('.export-skill-checkbox:checked').length;
+    if (checkedCount === 0) {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.indeterminate = false;
+    } else if (checkedCount === checkboxes.length) {
+        selectAllCheckbox.checked = true;
+        selectAllCheckbox.indeterminate = false;
+    } else {
+        selectAllCheckbox.checked = false;
+        selectAllCheckbox.indeterminate = true;
     }
 }
 
+/**
+ * Open export preview modal and load preview data
+ * This function replaces the old direct download flow
+ */
 async function downloadTeam() {
     if (!currentGroupId) {
         alert('请先选择一个团队');
         return;
     }
+    await openExportPreviewModal();
+}
+
+/**
+ * Open the export preview modal (as dropdown from button)
+ */
+async function openExportPreviewModal() {
+    const modal = document.getElementById('export-preview-modal');
+    const dropdown = document.getElementById('export-preview-dropdown');
+    const loadingEl = document.getElementById('export-preview-loading');
+    const contentEl = document.getElementById('export-preview-content');
+    const errorEl = document.getElementById('export-preview-error');
+    const confirmBtn = document.getElementById('export-confirm-btn');
+    
+    // Position dropdown relative to export button
     const btn = document.getElementById('team-download-btn');
-    if (btn) btn.disabled = true;
+    if (btn && window.innerWidth > 480) {
+        const rect = btn.getBoundingClientRect();
+        // Position dropdown below the button, aligned to left
+        dropdown.style.top = (rect.bottom + 8) + 'px';
+        dropdown.style.left = rect.left + 'px';
+        // Ensure it doesn't go off-screen
+        const dropdownRect = dropdown.getBoundingClientRect();
+        const rightEdge = rect.left + 400; // min-width is 400px
+        if (rightEdge > window.innerWidth) {
+            dropdown.style.left = (rect.right - 400) + 'px';
+        }
+    }
+    
+    // Reset state
+    loadingEl.style.display = 'block';
+    contentEl.style.display = 'none';
+    errorEl.style.display = 'none';
+    errorEl.textContent = '';
+    confirmBtn.disabled = true;
+    _exportPreviewData = null;
+    
+    modal.style.display = 'block';
+    
+    // Load preview data
+    try {
+        const resp = await fetch('/teams/snapshot/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ team: currentGroupId })
+        });
+        
+        if (!resp.ok) {
+            const err = await resp.json();
+            throw new Error(err.error || '加载预览失败');
+        }
+        
+        const data = await resp.json();
+        _exportPreviewData = data;
+        
+        renderExportPreview(data);
+        
+        loadingEl.style.display = 'none';
+        contentEl.style.display = 'block';
+        confirmBtn.disabled = false;
+    } catch (e) {
+        loadingEl.style.display = 'none';
+        errorEl.style.display = 'block';
+        errorEl.textContent = '❌ ' + e.message;
+    }
+}
+
+/**
+ * Close the export preview modal
+ */
+function closeExportPreviewModal() {
+    const modal = document.getElementById('export-preview-modal');
+    const dropdown = document.getElementById('export-preview-dropdown');
+    modal.style.display = 'none';
+    // Clear position styles
+    dropdown.style.top = '';
+    dropdown.style.left = '';
+    _exportPreviewData = null;
+}
+
+/**
+ * Render preview data in the modal
+ */
+function renderExportPreview(data) {
+    const sections = data.sections || {};
+    
+    // Agents
+    const agents = sections.agents || { count: 0, items: [] };
+    document.getElementById('export-agents-count').textContent = agents.count || 0;
+    const agentsListEl = document.getElementById('export-agents-list');
+    if (agents.items && agents.items.length > 0) {
+        agentsListEl.innerHTML = agents.items.map(a => 
+            `<div class="py-0.5">• ${escapeHtml(a.name)}${a.tag ? ` [${escapeHtml(a.tag)}]` : ''}</div>`
+        ).join('');
+    } else {
+        agentsListEl.innerHTML = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
+    }
+    
+    // Personas
+    const personas = sections.personas || { count: 0, items: [] };
+    document.getElementById('export-personas-count').textContent = personas.count || 0;
+    const personasListEl = document.getElementById('export-personas-list');
+    if (personas.items && personas.items.length > 0) {
+        personasListEl.innerHTML = personas.items.map(p => 
+            `<div class="py-0.5">• ${escapeHtml(p.name)}${p.tag !== p.name ? ` [${escapeHtml(p.tag)}]` : ''}</div>`
+        ).join('');
+    } else {
+        personasListEl.innerHTML = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
+    }
+    
+    // Skills - Render by agent with individual checkboxes
+    const skills = sections.skills || { agents: [], details: [], managed: [] };
+    let totalSkills = 0;
+    const skillsListEl = document.getElementById('export-skills-list');
+    let skillsHtml = '';
+    
+    // Calculate total and build HTML
+    if (skills.details && skills.details.length > 0) {
+        skills.details.forEach(d => {
+            if (d.skills && d.skills.length > 0) {
+                totalSkills += d.skills.length;
+                const agentName = escapeHtml(d.agent);
+                // Agent header
+                skillsHtml += `<div class="mt-2 mb-1 font-medium text-gray-700 text-xs uppercase tracking-wide border-b border-gray-200 pb-1">${agentName}</div>`;
+                // Skills for this agent
+                d.skills.forEach(s => {
+                    const skillId = `${d.agent}/${s}`;
+                    const isChecked = _exportSelectedSkills.has(skillId);
+                    skillsHtml += `
+                        <div class="flex items-center gap-2 py-0.5 hover:bg-gray-100 rounded">
+                            <input type="checkbox" id="skill-${escapeHtml(skillId.replace(/\//g, '-'))}" 
+                                class="export-skill-checkbox" 
+                                data-skill-id="${escapeHtml(skillId)}"
+                                ${isChecked ? 'checked' : ''}
+                                onchange="toggleSkill('${escapeHtml(skillId)}', this.checked)">
+                            <label for="skill-${escapeHtml(skillId.replace(/\//g, '-'))}" class="text-gray-700 cursor-pointer select-none text-sm flex-1">
+                                ${escapeHtml(s)}
+                            </label>
+                        </div>`;
+                });
+            }
+        });
+    }
+    
+    // Managed skills section
+    if (skills.managed && skills.managed.length > 0) {
+        totalSkills += skills.managed.length;
+        skillsHtml += `<div class="mt-3 mb-1 font-medium text-gray-700 text-xs uppercase tracking-wide border-b border-gray-200 pb-1">${t('export_managed_skills')}</div>`;
+        skills.managed.forEach(s => {
+            const skillId = `managed/${s.name}`;
+            const isChecked = _exportSelectedSkills.has(skillId);
+            skillsHtml += `
+                <div class="flex items-center gap-2 py-0.5 hover:bg-gray-100 rounded">
+                    <input type="checkbox" id="skill-${escapeHtml(skillId.replace(/\//g, '-'))}" 
+                        class="export-skill-checkbox" 
+                        data-skill-id="${escapeHtml(skillId)}"
+                        ${isChecked ? 'checked' : ''}
+                        onchange="toggleSkill('${escapeHtml(skillId)}', this.checked)">
+                    <label for="skill-${escapeHtml(skillId.replace(/\//g, '-'))}" class="text-gray-700 cursor-pointer select-none text-sm flex-1">
+                        ${escapeHtml(s.name)}
+                    </label>
+                </div>`;
+        });
+    }
+    
+    if (!skillsHtml) {
+        skillsHtml = '<div class="text-gray-400 italic p-2">' + t('export_preview_empty') + '</div>';
+    }
+    skillsListEl.innerHTML = skillsHtml;
+    document.getElementById('export-skills-count').textContent = totalSkills;
+    
+    // Setup "select all" checkbox for skills
+    const selectAllCheckbox = document.getElementById('export-skills-all');
+    if (selectAllCheckbox) {
+        selectAllCheckbox.onchange = function() {
+            toggleAllSkills(this.checked);
+        };
+        // Initial state
+        updateSkillsSelectAllState();
+    }
+    
+    // Cron
+    const cron = sections.cron || {};
+    let totalCron = 0;
+    Object.values(cron).forEach(c => {
+        if (c.count) totalCron += c.count;
+    });
+    document.getElementById('export-cron-count').textContent = totalCron;
+    const cronListEl = document.getElementById('export-cron-list');
+    let cronHtml = '';
+    Object.entries(cron).forEach(([agent, info]) => {
+        if (info.count > 0 && info.items) {
+            cronHtml += `<div class="font-medium text-gray-700 mt-1">${escapeHtml(agent)}:</div>`;
+            info.items.forEach(c => {
+                cronHtml += `<div class="ml-3 py-0.5 text-xs">• ${escapeHtml(c.name)} <span class="text-gray-400">(${escapeHtml(c.schedule)})</span></div>`;
+            });
+        }
+    });
+    if (!cronHtml) {
+        cronHtml = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
+    }
+    cronListEl.innerHTML = cronHtml;
+    
+    // Workflows
+    const workflows = sections.workflows || { count: 0, items: [] };
+    document.getElementById('export-workflows-count').textContent = workflows.count || 0;
+    const workflowsListEl = document.getElementById('export-workflows-list');
+    if (workflows.items && workflows.items.length > 0) {
+        workflowsListEl.innerHTML = workflows.items.map(w => 
+            `<div class="py-0.5 truncate" title="${escapeHtml(w)}">• ${escapeHtml(w)}</div>`
+        ).join('');
+    } else {
+        workflowsListEl.innerHTML = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
+    }
+}
+
+/**
+ * Confirm export with selected options
+ */
+async function confirmExportTeam() {
+    if (!currentGroupId || !_exportPreviewData) return;
+    
+    // Get selected sections
+    const include = {
+        agents: document.getElementById('export-agents').checked,
+        personas: document.getElementById('export-personas').checked,
+        skills: document.getElementById('export-skills-all').checked,
+        cron: document.getElementById('export-cron').checked,
+        workflows: document.getElementById('export-workflows').checked
+    };
+    
+    // Handle granular skills selection - only if some skills are selected but not all
+    const skills = _exportPreviewData.sections?.skills || { details: [], managed: [] };
+    let allSkillsCount = 0;
+    skills.details?.forEach(d => { if (d.skills) allSkillsCount += d.skills.length; });
+    if (skills.managed) allSkillsCount += skills.managed.length;
+    
+    // If skills section is enabled but not all skills selected, use granular mode
+    if (include.skills && _exportSelectedSkills.size > 0 && _exportSelectedSkills.size < allSkillsCount) {
+        // Build granular skills selection map
+        const granularSkills = {};
+        _exportSelectedSkills.forEach(skillId => {
+            const [agent, ...skillParts] = skillId.split('/');
+            const skillName = skillParts.join('/'); // skill name might contain '/'
+            if (!granularSkills[agent]) {
+                granularSkills[agent] = [];
+            }
+            granularSkills[agent].push(skillName);
+        });
+        include.skills = granularSkills;
+    }
+    
+    // Check if at least one is selected
+    const hasSelection = Object.values(include).some(v => {
+        if (typeof v === 'object') return Object.keys(v).length > 0;
+        return v;
+    });
+    if (!hasSelection) {
+        alert(t('export_none_selected'));
+        return;
+    }
+    
+    const confirmBtn = document.getElementById('export-confirm-btn');
+    const originalText = confirmBtn.textContent;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = '⏳ ' + t('export_downloading');
+    
     try {
         const resp = await fetch('/teams/snapshot/download', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ team: currentGroupId })
+            body: JSON.stringify({ team: currentGroupId, include })
         });
         if (!resp.ok) {
             const err = await resp.json();
@@ -5090,11 +5419,29 @@ async function downloadTeam() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        
+        // Close modal after successful download
+        closeExportPreviewModal();
+        
+        // Show success toast if available
+        if (window.orchToast) {
+            window.orchToast(t('orch_toast_snapshot_downloaded'));
+        }
     } catch (e) {
         alert('导出失败: ' + e.message);
     } finally {
-        if (btn) btn.disabled = false;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = originalText;
     }
+}
+
+/**
+ * Escape HTML special characters
+ */
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
 }
 
 async function uploadTeam(input) {
@@ -5129,11 +5476,29 @@ async function uploadTeam(input) {
     input.value = '';
 }
 
+// Track ongoing deletion to prevent double-clicks
+let _deletingTeamMember = false;
+
 async function deleteTeamMember(type, globalName, name) {
     if (!currentGroupId) return;
+    if (_deletingTeamMember) return; // Prevent double-click
     
     if (!confirm(`确定要删除成员 "${name}"？`)) {
         return;
+    }
+    
+    _deletingTeamMember = true;
+    
+    // Show loading state on the delete button (use data-id to find the correct button)
+    // Since we're re-rendering the list, just disable all delete buttons in the members table
+    const tbody = document.getElementById('team-members-tbody');
+    if (tbody) {
+        const deleteBtns = tbody.querySelectorAll('button[onclick*="deleteTeamMember"]');
+        deleteBtns.forEach(btn => {
+            btn.disabled = true;
+            btn.dataset.originalText = btn.textContent;
+            btn.textContent = '⏳';
+        });
     }
     
     try {
@@ -5176,11 +5541,37 @@ async function deleteTeamMember(type, globalName, name) {
             }
         }
         
-        alert(`成员 "${name}" 已删除`);
-        loadTeamMembers(); // Reload the list
+        // Use non-blocking toast instead of alert
+        if (typeof orchToast === 'function') {
+            orchToast(`成员 "${name}" 已删除`);
+        }
+        
+        // Reload the list - this will clear and re-render the table
+        await loadTeamMembers();
+        
+        // Ensure members overlay stays visible after refresh
+        const membersOverlay = document.getElementById('team-members-overlay');
+        if (membersOverlay) membersOverlay.style.display = 'flex';
     } catch (e) {
         console.error('Failed to delete team member:', e);
-        alert('删除失败: ' + e.message);
+        if (typeof orchToast === 'function') {
+            orchToast('删除失败: ' + e.message);
+        } else {
+            alert('删除失败: ' + e.message);
+        }
+    } finally {
+        _deletingTeamMember = false;
+        // Restore button states
+        const tbody = document.getElementById('team-members-tbody');
+        if (tbody) {
+            const deleteBtns = tbody.querySelectorAll('button[onclick*="deleteTeamMember"]');
+            deleteBtns.forEach(btn => {
+                btn.disabled = false;
+                if (btn.dataset.originalText) {
+                    btn.textContent = btn.dataset.originalText;
+                }
+            });
+        }
     }
 }
 
@@ -5470,11 +5861,18 @@ function switchAddMemberTab(tab) {
 }
 
 async function addOasisMember() {
+    const btn = event ? event.target : null;
+    if (btn && btn.disabled) return;
+    
     const name = document.getElementById('add-oasis-name').value.trim();
     const tag = document.getElementById('add-oasis-tag').value.trim();
     
     if (!name) {
-        alert('请输入Agent名称');
+        if (typeof orchToast === 'function') {
+            orchToast('请输入Agent名称');
+        } else {
+            alert('请输入Agent名称');
+        }
         return;
     }
 
@@ -5496,6 +5894,13 @@ async function addOasisMember() {
     // Generate automatic session ID (UUID format)
     const session = 'oc_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
     
+    // Disable button and show loading
+    if (btn) {
+        btn.disabled = true;
+        btn.dataset.originalText = btn.textContent;
+        btn.textContent = '⏳ 创建中...';
+    }
+    
     try {
         const url = `/internal_agents?team=${encodeURIComponent(currentGroupId)}`;
         const meta = { name: name, tag: tag || '' };
@@ -5514,19 +5919,35 @@ async function addOasisMember() {
             throw new Error(err.error || '添加失败');
         }
         
-        alert('成员添加成功');
+        if (typeof orchToast === 'function') {
+            orchToast('成员添加成功');
+        }
         document.getElementById('add-team-member-overlay').remove();
-        loadTeamMembers();
+        await loadTeamMembers();
         // Ensure members overlay stays visible after refresh
         const membersOverlay = document.getElementById('team-members-overlay');
         if (membersOverlay) membersOverlay.style.display = 'flex';
     } catch (e) {
         console.error('Failed to add team member:', e);
-        alert('添加失败: ' + e.message);
+        if (typeof orchToast === 'function') {
+            orchToast('添加失败: ' + e.message);
+        } else {
+            alert('添加失败: ' + e.message);
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+        }
     }
 }
 
 async function addExternalMember() {
+    const btn = event ? event.target : null;
+    if (btn && btn.disabled) return;
+    
     const name = document.getElementById('add-ext-name').value.trim();
     const globalName = document.getElementById('add-ext-global-name').value.trim();
     const apiUrl = document.getElementById('add-ext-url').value.trim();
@@ -5540,12 +5961,20 @@ async function addExternalMember() {
     const tag = tagCustom || (tagSelect !== 'custom' ? tagSelect : '');
     
     if (!name || !globalName) {
-        alert('请输入名称和Global Name');
+        if (typeof orchToast === 'function') {
+            orchToast('请输入名称和Global Name');
+        } else {
+            alert('请输入名称和Global Name');
+        }
         return;
     }
     
     if (!apiUrl) {
-        alert('API URL 不能为空');
+        if (typeof orchToast === 'function') {
+            orchToast('API URL 不能为空');
+        } else {
+            alert('API URL 不能为空');
+        }
         return;
     }
     
@@ -5554,9 +5983,20 @@ async function addExternalMember() {
         try {
             headers = JSON.parse(headersStr);
         } catch (e) {
-            alert('Headers JSON 解析错误: ' + e.message);
+            if (typeof orchToast === 'function') {
+                orchToast('Headers JSON 解析错误: ' + e.message);
+            } else {
+                alert('Headers JSON 解析错误: ' + e.message);
+            }
             return;
         }
+    }
+    
+    // Disable button and show loading
+    if (btn) {
+        btn.disabled = true;
+        btn.dataset.originalText = btn.textContent;
+        btn.textContent = '⏳ 添加中...';
     }
     
     try {
@@ -5580,15 +6020,28 @@ async function addExternalMember() {
             throw new Error(err.error || '添加失败');
         }
         
-        alert('成员添加成功');
+        if (typeof orchToast === 'function') {
+            orchToast('成员添加成功');
+        }
         document.getElementById('add-team-member-overlay').remove();
-        loadTeamMembers();
+        await loadTeamMembers();
         // Ensure members overlay stays visible after refresh
         const membersOverlay = document.getElementById('team-members-overlay');
         if (membersOverlay) membersOverlay.style.display = 'flex';
     } catch (e) {
         console.error('Failed to add external team member:', e);
-        alert('添加失败: ' + e.message);
+        if (typeof orchToast === 'function') {
+            orchToast('添加失败: ' + e.message);
+        } else {
+            alert('添加失败: ' + e.message);
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            if (btn.dataset.originalText) {
+                btn.textContent = btn.dataset.originalText;
+            }
+        }
     }
 }
 
@@ -6295,15 +6748,27 @@ async function addOpenClawMember() {
     const workspace = ocWsInp.value.trim();
     
     if (!shortName) {
-        alert('请输入Agent名称');
+        if (typeof orchToast === 'function') {
+            orchToast('请输入Agent名称');
+        } else {
+            alert('请输入Agent名称');
+        }
         return;
     }
     if (!/^[a-zA-Z0-9_-]+$/.test(shortName)) {
-        alert('名称只能包含字母、数字、下划线、短横线');
+        if (typeof orchToast === 'function') {
+            orchToast('名称只能包含字母、数字、下划线、短横线');
+        } else {
+            alert('名称只能包含字母、数字、下划线、短横线');
+        }
         return;
     }
     if (!workspace) {
-        alert('请输入工作空间路径');
+        if (typeof orchToast === 'function') {
+            orchToast('请输入工作空间路径');
+        } else {
+            alert('请输入工作空间路径');
+        }
         return;
     }
 
@@ -6356,9 +6821,11 @@ async function addOpenClawMember() {
                 });
             } catch(e) { console.warn('Failed to save to external_agents.json:', e); }
             
-            alert('🦞 OpenClaw Agent创建成功！');
+            if (typeof orchToast === 'function') {
+                orchToast('🦞 OpenClaw Agent创建成功！');
+            }
             overlay.remove();
-            loadTeamMembers();
+            await loadTeamMembers();
             // Ensure members overlay stays visible after refresh
             const membersOverlay = document.getElementById('team-members-overlay');
             if (membersOverlay) membersOverlay.style.display = 'flex';
@@ -6367,19 +6834,32 @@ async function addOpenClawMember() {
             setTimeout(() => orchShowAgentConfigModal(globalName), 500);
         } else {
             if (r.status === 409) {
-                alert('⚠️ Agent名称已存在，请使用其他名称');
+                if (typeof orchToast === 'function') {
+                    orchToast('⚠️ Agent名称已存在，请使用其他名称');
+                } else {
+                    alert('⚠️ Agent名称已存在，请使用其他名称');
+                }
                 ocNameInp.style.borderColor = '#ef4444';
                 ocNameInp.style.background = '#fef2f2';
                 ocNameInp.focus();
                 ocNameInp.select();
             } else {
-                alert('❌ ' + (res.error || '创建失败'));
+                const errMsg = res.error || '创建失败';
+                if (typeof orchToast === 'function') {
+                    orchToast('❌ ' + errMsg);
+                } else {
+                    alert('❌ ' + errMsg);
+                }
             }
             btn.disabled = false;
             btn.textContent = '🦞 新建';
         }
     } catch(e) {
-        alert('❌ 网络错误');
+        if (typeof orchToast === 'function') {
+            orchToast('❌ 网络错误');
+        } else {
+            alert('❌ 网络错误');
+        }
         btn.disabled = false;
         btn.textContent = '🦞 新建';
     }

@@ -549,6 +549,12 @@ class GroupService:
         # Get team_name for external agent lookup
         team_name = await get_group_team_name(self.group_db_path, group_id)
 
+        # Resolve real owner user_id for team config loading (fixes internal token path)
+        broadcast_uid = uid
+        if uid == "agent":
+            owner = await get_group_owner(self.group_db_path, group_id)
+            broadcast_uid = owner or ""
+
         msg_id = await insert_group_message(
             self.group_db_path,
             group_id=group_id,
@@ -568,7 +574,7 @@ class GroupService:
                 exclude_session=sender_session,
                 mentions=req.mentions,
                 team_name=team_name or "",
-                user_id=uid if uid != "agent" else "",
+                user_id=broadcast_uid,
             )
         )
 
