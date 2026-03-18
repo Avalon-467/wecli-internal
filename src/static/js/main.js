@@ -2236,8 +2236,10 @@ async function handleLocalLogin() {
         }
 
         currentUserId = name;
-        sessionStorage.setItem('userId', name);
         initSession();
+
+        // Check if we should redirect to another page (e.g. group_chat)
+        if (checkRedirectAfterLogin()) return;
 
         document.getElementById('uid-display').textContent = 'UID: ' + name;
         document.getElementById('login-screen').style.display = 'none';
@@ -2304,9 +2306,11 @@ async function handleLogin() {
         }
 
         currentUserId = name;
-        sessionStorage.setItem('userId', name);
-        // 密码不再存储到前端，认证由服务端 session + INTERNAL_TOKEN 完成
+        // Auth is managed by server-side session + cookie, no sessionStorage needed
         initSession();
+
+        // Check if we should redirect to another page (e.g. group_chat)
+        if (checkRedirectAfterLogin()) return;
 
         document.getElementById('uid-display').textContent = 'UID: ' + name;
         document.getElementById('login-screen').style.display = 'none';
@@ -2623,13 +2627,12 @@ async function toggleTunnel() {
     btn.disabled = false;
 }
 
-function handleLogout() {
+// Reset UI to login screen without clearing backend session
+function showLoginScreen() {
     currentUserId = null;
     currentSessionId = null;
     stopHistoryPolling();
-    sessionStorage.removeItem('userId');
     sessionStorage.removeItem('sessionId');
-    fetch("/proxy_logout", { method: 'POST' });
     document.getElementById('chat-screen').style.display = 'none';
     document.getElementById('login-screen').style.display = 'flex';
     document.getElementById('username-input').value = '';
@@ -2645,6 +2648,12 @@ function handleLogout() {
         </div>`;
     // Stop OASIS polling
     stopOasisPolling();
+}
+
+// User-initiated logout: clear backend session + reset UI
+function handleLogout() {
+    fetch("/proxy_logout", { method: 'POST' });
+    showLoginScreen();
 }
 
 // ===== Tool Panel 逻辑 =====
@@ -2722,6 +2731,17 @@ async function loadTools() {
     }
 }
 
+// ── Redirect helper: after login, check if we should redirect to another page ──
+function checkRedirectAfterLogin() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const redirect = urlParams.get('redirect');
+    if (redirect === 'group_chat') {
+        window.location.href = '/mobile/group_chat';
+        return true;
+    }
+    return false;
+}
+
 // Session check
 (async function checkSession() {
     // 初始化语言
@@ -2745,11 +2765,12 @@ async function loadTools() {
             if (resp.ok && data.ok) {
                 // Token 登录成功
                 currentUserId = userFromUrl;
-                sessionStorage.setItem('userId', userFromUrl);
                 initSession();
                 document.getElementById('uid-display').textContent = 'UID: ' + userFromUrl;
                 document.getElementById('login-screen').style.display = 'none';
                 document.getElementById('chat-screen').style.display = 'flex';
+                // Check if we should redirect to another page after login
+                if (checkRedirectAfterLogin()) return;
                 loadTools();
                 refreshOasisTopics();
                 startHistoryPolling();
@@ -2772,34 +2793,30 @@ async function loadTools() {
         }
     }
 
-    const saved = sessionStorage.getItem('userId');
-    if (saved) {
-        // 向后端验证 session 是否仍然有效
-        try {
-            const resp = await fetch('/proxy_check_session');
-            if (resp.ok) {
-                const data = await resp.json();
-                if (data.valid) {
-                    currentUserId = saved;
-                    initSession();
-                    document.getElementById('uid-display').textContent = 'UID: ' + saved;
-                    document.getElementById('login-screen').style.display = 'none';
-                    document.getElementById('chat-screen').style.display = 'flex';
-                    loadTools();
-                    refreshOasisTopics();
-                    startHistoryPolling();
-                    _syncPublicToggle();
-                    // Default to team page after auto-login
-                    switchPage('group');
-                    return;
-                }
+    // Always check backend session (cookie-based), no sessionStorage gate
+    try {
+        const resp = await fetch('/proxy_check_session');
+        if (resp.ok) {
+            const data = await resp.json();
+            if (data.valid && data.user_id) {
+                currentUserId = data.user_id;
+                initSession();
+                // Check if we should redirect to another page after login
+                if (checkRedirectAfterLogin()) return;
+                document.getElementById('uid-display').textContent = 'UID: ' + data.user_id;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('chat-screen').style.display = 'flex';
+                loadTools();
+                refreshOasisTopics();
+                startHistoryPolling();
+                _syncPublicToggle();
+                // Default to team page after auto-login
+                switchPage('group');
+                return;
             }
-        } catch (e) {
-            // 网络错误（比如服务还在重启），回退到登录页
         }
-        // 后端 session 无效，清除前端状态，回退到登录页
-        sessionStorage.removeItem('userId');
-        sessionStorage.removeItem('sessionId');
+    } catch (e) {
+        // Network error (e.g. server restarting), fall through to login page
     }
 })();
 
@@ -3164,7 +3181,7 @@ async function handleSend() {
 
         if (response.status === 401) {
             appendMessage(t('login_expired'), false);
-            handleLogout();
+            showLoginScreen();
             return;
         }
         if (!response.ok) throw new Error("Agent error");
@@ -3457,8 +3474,8 @@ async function addWorkflowToContext(name, team) {
 // ================================================================
 // ===== Persona (Expert Persona) 功能 =====
 // ================================================================
-let selectedPersona = null;  // { name, tag, persona, source }
-let personaInjectedSession = null;  // session ID where persona was already injected (avoid repeated prompt)
+var selectedPersona = null;  // { name, tag, persona, source }
+var personaInjectedSession = null;  // session ID where persona was already injected (avoid repeated prompt)
 
 function getLocalizedExpertName(expert) {
     if (!expert) return '';

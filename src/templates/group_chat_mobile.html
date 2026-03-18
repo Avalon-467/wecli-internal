@@ -572,7 +572,8 @@
     <button class="header-btn" onclick="goBack()" title="返回">←</button>
     <div class="header-title" id="chat-title">群聊</div>
     <div style="display:flex;gap:6px;">
-      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="OASIS">🏛️</button>
+      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">Working Tasks</button>
+      <button class="header-btn header-btn-icon" onclick="openTeamStudio()" title="Team Studio" style="background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);">Studio</button>
       <button class="header-btn" onclick="toggleDrawer()" title="成员">👥</button>
     </div>
   </div>
@@ -580,7 +581,7 @@
     <!-- Messages will be rendered here -->
   </div>
   <div class="input-bar">
-    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">⚙️</button>
+    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流" style="width:auto;padding:0 10px;font-size:12px;font-weight:600;">Workflow</button>
     <textarea id="msg-input" placeholder="输入消息…" rows="1"
               onkeydown="handleInputKey(event)"
               oninput="handleInputForMention()"></textarea>
@@ -1014,10 +1015,10 @@ function updateWorkflowBtn() {
   const btn = document.getElementById('workflow-btn');
   if (selectedWorkflow) {
     btn.style.background = 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)';
-    btn.textContent = '✓';
+    btn.textContent = '✓ Workflow';
   } else {
     btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-    btn.textContent = '⚙️';
+    btn.textContent = 'Workflow';
   }
 }
 
@@ -1124,6 +1125,12 @@ function stopOasisPolling() {
     clearInterval(oasisPollTimer);
     oasisPollTimer = null;
   }
+}
+
+// ── Team Studio ──
+function openTeamStudio() {
+  // Navigate to the main Team Studio page
+  window.location.href = '/';
 }
 
 // ── Polling ──
@@ -1416,7 +1423,29 @@ function scrollToBottom() {
 }
 
 // ── Init ──
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  // Check login session first — share login with main page
+  try {
+    const resp = await fetch('/proxy_check_session');
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.valid && data.user_id) {
+        window.__currentUser = data.user_id;
+      } else {
+        // Not logged in — redirect to main page for login, with redirect back
+        window.location.href = '/?redirect=group_chat';
+        return;
+      }
+    } else {
+      window.location.href = '/?redirect=group_chat';
+      return;
+    }
+  } catch (e) {
+    // Network error — redirect to main page
+    window.location.href = '/?redirect=group_chat';
+    return;
+  }
+
   refreshGroups();
 
   // Click outside to close popups
