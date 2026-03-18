@@ -52,7 +52,8 @@ uv run scripts/cli.py [-u USER] <子命令> [参数...]
 19. [personas](#19-personas) — 人设管理
 20. [workflows](#20-workflows) — Workflow 查看
 21. [tunnel](#21-tunnel) — Cloudflare Tunnel 管理
-22. [status](#22-status) — 服务状态检查
+22. [token](#22-token) — Token 生成与验证
+23. [status](#23-status) — 服务状态检查
 
 ---
 
@@ -766,7 +767,42 @@ uv run scripts/cli.py tunnel stop
 
 ---
 
-## 22. status
+## 22. token
+
+**Token 生成与验证**
+
+本地操作，生成/验证 HMAC 签名的登录 Token。
+
+```bash
+# 生成单用户 token
+uv run scripts/cli.py token generate --user admin
+
+# 生成多用户 tokens
+uv run scripts/cli.py token generate --users admin,user1,user2
+
+# 指定有效期
+uv run scripts/cli.py token generate --user admin --valid-hours 48
+
+# 验证 token
+uv run scripts/cli.py token verify --token "xxx"
+
+# 解码 token
+uv run scripts/cli.py token decode --token "xxx"
+```
+
+| 参数 | 说明 | 必填 | 默认值 |
+|------|------|------|--------|
+| `action` | 操作 (`generate`, `verify`, `decode`) | ❌ | `generate` |
+| `--user` | 用户名 (generate 时，也可通过 `-u` 指定) | ❌ | — |
+| `--users` | 多用户列表，逗号分隔 | ❌ | — |
+| `--token` | Token 字符串 (verify/decode 时) | 视操作 | — |
+| `--valid-hours` | Token 有效期 (小时) | ❌ | 24 |
+
+无 HTTP 请求，纯本地操作。
+
+---
+
+## 23. status
 
 **检查各服务状态**
 

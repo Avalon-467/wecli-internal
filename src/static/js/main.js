@@ -2728,6 +2728,50 @@ async function loadTools() {
     document.documentElement.lang = currentLang;
     applyTranslations();
 
+    // 首先检查 URL 中是否有登录 Token (magic link)
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    const userFromUrl = urlParams.get('user');
+    
+    if (token && userFromUrl) {
+        // 尝试自动登录 - 使用 proxy_login_with_token API
+        try {
+            const resp = await fetch('/proxy_login_with_token', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userFromUrl, token: token })
+            });
+            const data = await resp.json();
+            if (resp.ok && data.ok) {
+                // Token 登录成功
+                currentUserId = userFromUrl;
+                sessionStorage.setItem('userId', userFromUrl);
+                initSession();
+                document.getElementById('uid-display').textContent = 'UID: ' + userFromUrl;
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('chat-screen').style.display = 'flex';
+                loadTools();
+                refreshOasisTopics();
+                startHistoryPolling();
+                _syncPublicToggle();
+                switchPage('group');
+                // 移除 URL 中的 token 参数（安全原因）
+                if (window.history.replaceState) {
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }
+                return;
+            } else {
+                console.warn('Token login failed:', data.error || 'Unknown error');
+            }
+        } catch (e) {
+            console.warn('Token auto-login failed:', e);
+        }
+        // Token 登录失败，清除参数继续检查其他登录方式
+        if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    }
+
     const saved = sessionStorage.getItem('userId');
     if (saved) {
         // 向后端验证 session 是否仍然有效
@@ -4578,7 +4622,7 @@ function stopGroupListPolling() {
 
 async function loadGroupList() {
     try {
-        const resp = await fetch('/teams');
+        const resp = await fetch('/teams', { cache: 'no-store' });
         if (!resp.ok) return;
         const data = await resp.json();
         const teams = data.teams || [];
@@ -4658,12 +4702,14 @@ async function openGroup(teamName) {
         '<span id="team-tab-actions-members">' +
         '<button onclick="loadTeamMembers()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新成员列表">🔄</button>' +
         '<button onclick="showAddTeamMemberModal()" class="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1 rounded border border-blue-200" title="添加成员">➕ 添加成员</button>' +
+        '</span>' +
         '<span id="team-tab-actions-experts" style="display:none;">' +
         '<button onclick="loadTeamExperts()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新专家列表">🔄</button>' +
-        '<button onclick="showAddTeamExpertModal()" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 px-3 py-1 rounded border border-green-200" title="添加专家">➕ 添加专家</button>' +
+        '<button onclick="showAddTeamExpertModal()" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 px-3 py-1 rounded border border-green-200" title="添加专家">➕ 创建专家</button>' +
+        '</span>' +
         '<span id="team-tab-actions-workflows" style="display:none;">' +
         '<button onclick="loadTeamWorkflows()" class="text-gray-400 hover:text-gray-600 hover:bg-gray-100 px-2 py-1 rounded transition-colors" title="刷新工作流列表">🔄</button>' +
-        '<button onclick="newTeamWorkflowOnCanvas()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-3 py-1 rounded border border-purple-200" title="新建工作流（跳转画布）">➕ 新建工作流</button>' +
+        '<button onclick="newTeamWorkflowOnCanvas()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-3 py-1 rounded border border-purple-200" title="新建工作流（跳转画布）">➕ 创建工作流</button>' +
         '</span>' +
         '<button onclick="toggleTeamMembersView()" class="text-gray-400 hover:text-gray-600 text-sm">&times;</button>' +
         '</div>' +
@@ -5012,7 +5058,7 @@ async function loadTeamMembers() {
     tbody.innerHTML = '<tr><td colspan="5" class="text-center text-gray-400 py-8">加载中...</td></tr>';
     
     try {
-        const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members`);
+        const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members`, { cache: 'no-store' });
         if (!resp.ok) {
             tbody.innerHTML = '<tr><td colspan="5" class="text-center text-red-400 py-8">加载失败</td></tr>';
             return;
@@ -5030,7 +5076,7 @@ async function loadTeamMembers() {
             let typeBadge;
             if (m.type === 'oasis') {
                 typeBadge = '<span class="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded">Oasis</span>';
-            } else if (m.type === 'openclaw') {
+            } else if (m.tag === 'openclaw') {
                 typeBadge = '<span class="text-xs bg-purple-50 text-purple-600 px-2 py-1 rounded">🦞 OpenClaw</span>';
             } else {
                 typeBadge = '<span class="text-xs bg-green-50 text-green-600 px-2 py-1 rounded">Ext</span>';
@@ -5042,7 +5088,7 @@ async function loadTeamMembers() {
             const headers = meta.headers || {};
             
             // For openclaw type, use the full orchestration config modal (files/tools/channels)
-            const configBtn = m.type === 'openclaw'
+            const configBtn = m.tag === 'openclaw'
                 ? `<button onclick="orchShowAgentConfigModal('${escapeHtml(m.global_name)}')" class="text-purple-500 hover:text-purple-700 text-xs px-2 py-1 rounded hover:bg-purple-50" title="OpenClaw 配置 (Files / Tools / Channels)">🦞⚙️</button>`
                 : `<button onclick="showAgentConfigModal('${m.type}', '${escapeHtml(m.global_name)}', '${escapeHtml(m.name)}', '${escapeHtml(m.tag || '')}', '${escapeHtml(apiUrl)}', '${escapeHtml(apiKey)}', '${escapeHtml(model)}', '${escapeHtml(typeof headers === 'object' ? JSON.stringify(headers).replace(/"/g, '&quot;').replace(/'/g, "\\'") : headers)}')" class="text-blue-500 hover:text-blue-700 text-xs px-2 py-1 rounded hover:bg-blue-50" title="配置">⚙️</button>`;
             
@@ -5054,7 +5100,7 @@ async function loadTeamMembers() {
                     <td class="font-mono text-xs text-gray-500">${escapeHtml(m.global_name || '-')}</td>
                     <td style="text-align:right;">
                         ${configBtn}
-                        <button onclick="deleteTeamMember('${m.type}', '${escapeHtml(m.global_name)}', '${escapeHtml(m.name)}')" class="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded hover:bg-red-50" title="删除成员">🗑️</button>
+                        <button onclick="deleteTeamMember('${m.type}', '${escapeHtml(m.global_name)}', '${escapeHtml(m.name)}', '${escapeHtml(m.tag || '')}')" class="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded hover:bg-red-50" title="删除成员">🗑️</button>
                     </td>
                 </tr>`;
         }).join('');
@@ -5481,7 +5527,7 @@ async function uploadTeam(input) {
 // Track ongoing deletion to prevent double-clicks
 let _deletingTeamMember = false;
 
-async function deleteTeamMember(type, globalName, name) {
+async function deleteTeamMember(type, globalName, name, tag) {
     if (!currentGroupId) return;
     if (_deletingTeamMember) return; // Prevent double-click
     
@@ -5493,7 +5539,7 @@ async function deleteTeamMember(type, globalName, name) {
     
     // Show loading state on the delete button (use data-id to find the correct button)
     // Since we're re-rendering the list, just disable all delete buttons in the members table
-    const tbody = document.getElementById('team-members-tbody');
+    const tbody = document.getElementById('team-members-table-body');
     if (tbody) {
         const deleteBtns = tbody.querySelectorAll('button[onclick*="deleteTeamMember"]');
         deleteBtns.forEach(btn => {
@@ -5511,25 +5557,17 @@ async function deleteTeamMember(type, globalName, name) {
                 const err = await resp.json();
                 throw new Error(err.error || '删除失败');
             }
-        } else if (type === 'openclaw') {
-            // OpenClaw agent: remove from OASIS server
-            const resp = await fetch('/proxy_openclaw_remove', {
+        } else if (tag === 'openclaw') {
+            // OpenClaw agent: only remove from external_agents.json (do NOT delete the agent itself)
+            const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members/external`, {
                 method: 'DELETE',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: globalName })
+                body: JSON.stringify({ global_name: globalName })
             });
             if (!resp.ok) {
                 const err = await resp.json();
                 throw new Error(err.error || '删除失败');
             }
-            // Also remove from external_agents.json
-            try {
-                await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members/external`, {
-                    method: 'DELETE',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ global_name: globalName })
-                });
-            } catch(e) { console.warn('Failed to remove from external_agents.json:', e); }
         } else {
             // External agent: remove from external_agents.json
             const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members/external`, {
@@ -6480,7 +6518,7 @@ async function loadTeamExperts() {
     tbody.innerHTML = '<tr><td colspan="5" class="text-center text-gray-400 py-8">加载中...</td></tr>';
 
     try {
-        const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/experts`);
+        const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/experts`, { cache: 'no-store' });
         if (!resp.ok) {
             tbody.innerHTML = '<tr><td colspan="5" class="text-center text-red-400 py-8">加载失败</td></tr>';
             return;
@@ -6519,7 +6557,7 @@ async function loadTeamWorkflows() {
     tbody.innerHTML = '<tr><td colspan="3" class="text-center text-gray-400 py-8">加载中...</td></tr>';
 
     try {
-        const resp = await fetch(`/proxy_visual/load-layouts?team=${encodeURIComponent(currentGroupId)}`);
+        const resp = await fetch(`/proxy_visual/load-layouts?team=${encodeURIComponent(currentGroupId)}`, { cache: 'no-store' });
         if (!resp.ok) {
             tbody.innerHTML = '<tr><td colspan="3" class="text-center text-red-400 py-8">加载失败</td></tr>';
             return;

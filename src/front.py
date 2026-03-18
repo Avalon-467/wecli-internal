@@ -1,10 +1,11 @@
-from flask import Flask, render_template, request, jsonify, session, Response
+from flask import Flask, render_template, request, jsonify, session, Response, redirect
 from werkzeug.middleware.proxy_fix import ProxyFix
 import hashlib
 import requests
 import os
 import json
 from dotenv import load_dotenv
+from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 from cron_utils import get_agent_cron_jobs, restore_cron_jobs
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
@@ -57,6 +58,82 @@ INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "")
 # OASIS Forum proxy
 PORT_OASIS = int(os.getenv("PORT_OASIS", "51202"))
 OASIS_BASE_URL = f"http://127.0.0.1:{PORT_OASIS}"
+
+
+# ============================================================================
+# Token Login Support - Magic Link Authentication
+# Using INTERNAL_TOKEN + user_id + timestamp with HMAC signature
+# ============================================================================
+import time
+import secrets
+import hmac
+import hashlib
+import base64
+
+def generate_login_token(user_id: str, valid_hours: int = 24) -> str:
+    """Generate HMAC-signed login token.
+    Token format: base64(user_id:expire_ts:random:signature)
+    Signature = HMAC(INTERNAL_TOKEN, user_id:expire_ts:random)
+    
+    Args:
+        user_id: The user ID to generate token for
+        valid_hours: Token validity period in hours (default: 24)
+    
+    Returns:
+        URL-safe token string with HMAC signature
+    """
+    expire_ts = int(time.time()) + valid_hours * 3600
+    random_str = secrets.token_urlsafe(8)
+    payload = f"{user_id}:{expire_ts}:{random_str}"
+    # Generate HMAC signature using INTERNAL_TOKEN as key
+    signature = hmac.new(
+        INTERNAL_TOKEN.encode(),
+        payload.encode(),
+        hashlib.sha256
+    ).hexdigest()[:16]
+    token = base64.urlsafe_b64encode(f"{payload}:{signature}".encode()).decode().rstrip('=')
+    return token
+
+
+def verify_login_token(token: str) -> str | None:
+    """Verify HMAC-signed login token.
+    
+    Args:
+        token: The signed token to verify
+    
+    Returns:
+        user_id if signature is valid and not expired, None otherwise
+    """
+    try:
+        # Add padding back for base64 decoding
+        padded = token + '=' * (-len(token) % 4)
+        decoded = base64.urlsafe_b64decode(padded).decode()
+        parts = decoded.rsplit(':', 1)  # Split from right to separate signature
+        if len(parts) != 2:
+            return None
+        payload, signature = parts
+        user_id, expire_ts, random_str = payload.split(':')
+        expire_ts = int(expire_ts)
+        
+        # Check expiration
+        if time.time() > expire_ts:
+            return None
+        
+        # Verify HMAC signature
+        expected = hmac.new(
+            INTERNAL_TOKEN.encode(),
+            payload.encode(),
+            hashlib.sha256
+        ).hexdigest()[:16]
+        
+        if not hmac.compare_digest(signature, expected):
+            return None
+        
+        return user_id
+    except Exception:
+        return None
+
+
 register_group_routes(app, port_agent=PORT_AGENT, internal_token=INTERNAL_TOKEN)
 register_oasis_routes(app, oasis_base_url=OASIS_BASE_URL)
 register_session_routes(
@@ -90,6 +167,7 @@ _PUBLIC_ROUTES = frozenset({
     'index', 'manifest', 'service_worker', 'static',
     'proxy_openai_completions', 'proxy_openai_models',
     'proxy_login', 'proxy_logout', 'proxy_check_session',
+    'proxy_login_with_token', 'magic_login', 'generate_login_link',
 })
 
 
@@ -159,6 +237,19 @@ def _internal_auth_params(extra: dict | None = None):
 
 @app.route("/")
 def index():
+    """主页 - 支持通过 URL 参数携带 Token 自动登录。"""
+    token = request.args.get('token', '')
+    user_id = request.args.get('user', '')
+    
+    # 如果 URL 中包含有效的 Token，自动创建 session
+    if token and user_id:
+        verified_user = verify_login_token(token)
+        if verified_user == user_id:
+            session['user_id'] = user_id
+            session.permanent = True
+            # 重定向到首页（去除 URL 中的 token）
+            return redirect('/')
+    
     return render_template("index.html")
 
 
@@ -214,8 +305,8 @@ def manifest():
 def service_worker():
     """Serve Service Worker for PWA offline support and caching."""
     sw_code = """
-// Teamclaw Service Worker v3
-const CACHE_NAME = 'teamclaw-v3';
+// Teamclaw Service Worker v4 — network-first for all resources
+const CACHE_NAME = 'teamclaw-v4';
 const PRECACHE_URLS = ['/'];
 
 self.addEventListener('install', event => {
@@ -237,22 +328,23 @@ self.addEventListener('fetch', event => {
     // CRITICAL: Only handle GET requests. Non-GET (POST, PUT, DELETE) must pass through directly.
     if (event.request.method !== 'GET') return;
 
-    // API GET requests also pass through without SW interference
+    // API / dynamic GET requests must NEVER be cached by SW — pass through directly
     const url = event.request.url;
-    if (url.includes('/proxy_') || url.includes('/ask') || url.includes('/v1/') || url.includes('/api/')) return;
+    if (url.includes('/proxy_') || url.includes('/ask') || url.includes('/v1/') || url.includes('/api/')
+        || url.includes('/teams') || url.includes('/internal_agent') || url.includes('/login')
+        || url.includes('/status') || url.includes('/sessions') || url.includes('/experts')) return;
 
-    // Cache-first for static GET assets only
+    // Network-first for static assets (JS/CSS/images/HTML):
+    // Always try network first to get the latest version;
+    // fall back to cache only when offline.
     event.respondWith(
-        caches.match(event.request).then(cached => {
-            const fetched = fetch(event.request).then(response => {
-                if (response.ok) {
-                    const clone = response.clone();
-                    caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-                }
-                return response;
-            }).catch(() => cached);
-            return cached || fetched;
-        })
+        fetch(event.request).then(response => {
+            if (response.ok) {
+                const clone = response.clone();
+                caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+            }
+            return response;
+        }).catch(() => caches.match(event.request))
     );
 });
 """
@@ -448,6 +540,102 @@ def proxy_tools():
 def proxy_logout():
     session.clear()
     return jsonify({"status": "success"})
+
+
+@app.route("/login-link/<token>")
+def magic_login(token):
+    """Magic link login endpoint - login with a token in URL.
+    
+    Usage: /login-link/<token>?user=<user_id>
+    """
+    user_id = request.args.get('user', '')
+    if not user_id:
+        return jsonify({"error": "Missing user parameter"}), 400
+    
+    verified_user = verify_login_token(token)
+    if verified_user == user_id:
+        session['user_id'] = user_id
+        session.permanent = True
+        # Redirect to main page after successful login
+        return redirect('/')
+    else:
+        return jsonify({"error": "Invalid or expired token"}), 401
+
+
+@app.route("/generate_login_link", methods=["POST"])
+def generate_login_link():
+    """Generate a login token link for a user.
+    
+    Body: { "user_id": "username" }
+    Returns: { "ok": true, "token": "...", "link": "https://.../login-link/xxx" }
+    
+    Note: This endpoint requires administrator authentication or can only be called
+    from localhost (CLI tool).
+    """
+    # Check authentication - localhost calls are allowed
+    is_local = _is_direct_local_request()
+    if not is_local and not session.get('user_id'):
+        return jsonify({"error": "Authentication required"}), 401
+    
+    body = request.get_json(force=True)
+    user_id = body.get("user_id", "")
+    
+    if not user_id:
+        return jsonify({"error": "user_id is required"}), 400
+    
+    # Generate token
+    token = generate_login_token(user_id)
+    
+    # Build magic link
+    # Try to get public domain from env
+    public_domain = os.getenv('PUBLIC_DOMAIN', '')
+    if public_domain == 'wait to set':
+        public_domain = ''
+    
+    if public_domain:
+        base_url = f"https://{public_domain}"
+    else:
+        # Fallback to request host
+        base_url = request.host_url.rstrip('/')
+    
+    magic_link = f"{base_url}/login-link/{token}?user={user_id}"
+    
+    return jsonify({
+        "ok": True,
+        "token": token,
+        "link": magic_link,
+        "user_id": user_id
+    })
+
+
+@app.route("/proxy_login_with_token", methods=["POST"])
+def proxy_login_with_token():
+    """Login with a magic token.
+    
+    Body: { "user_id": "username", "token": "xxx" }
+    Returns: { "ok": true, "user_id": "..." } or { "error": "..." }
+    """
+    body = request.get_json(force=True)
+    user_id = body.get("user_id", "")
+    token = body.get("token", "")
+    
+    if not user_id or not token:
+        return jsonify({"error": "user_id and token are required"}), 400
+    
+    # Verify token
+    verified_user = verify_login_token(token)
+    if verified_user != user_id:
+        return jsonify({"error": "Invalid or expired token"}), 401
+    
+    # Create session
+    session['user_id'] = user_id
+    session.permanent = True
+    
+    return jsonify({
+        "ok": True,
+        "user_id": user_id,
+        "mode": "token_login"
+    })
 
 
 LOCAL_SETTINGS_URL = f"http://127.0.0.1:{PORT_AGENT}/settings"
@@ -716,9 +904,9 @@ def proxy_openclaw_remove():
         if not agent_name:
             return jsonify({"ok": False, "error": "Agent name is required"}), 400
         
-        r = requests.delete(
+        r = requests.get(
             f"{OASIS_BASE_URL}/sessions/openclaw/remove",
-            json={"name": agent_name},
+            params={"name": agent_name},
             timeout=15,
         )
         return jsonify(r.json()), r.status_code

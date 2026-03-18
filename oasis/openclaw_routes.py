@@ -860,7 +860,7 @@ async def remove_openclaw_agent(name: str = Query(...)):
 
     try:
         result = subprocess.run(
-            [_openclaw_bin, "agents", "remove", name, "--non-interactive"],
+            [_openclaw_bin, "agents", "delete", name, "--force", "--json"],
             capture_output=True, text=True, timeout=15,
         )
         if result.returncode != 0:

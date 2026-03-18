@@ -517,6 +517,52 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 tunnel-status
 
 > ⚠️ The `trycloudflare.com` URL is **temporary** and changes each time the tunnel restarts. If you restart the tunnel, you need to share the new URL again.
 
+### Token (Login Link)
+
+> 🔑 **Token-based Authentication**: Generate login tokens for passwordless access via login links. Useful for remote access through tunnel or sharing temporary access.
+
+**How It Works:**
+- Token format: `base64(user_id:expire_timestamp:random_string:hmac_signature)`
+- Uses HMAC-SHA256 signature with `INTERNAL_TOKEN` for verification
+- Token is embedded in login link URL for one-click access
+- Supports configurable expiration time (default: 24 hours)
+
+**Commands:**
+
+```bash
+# Generate token for single user (recommended)
+uv run scripts/cli.py token generate -u <username>
+uv run scripts/cli.py token generate -u <username> --valid-hours 48
+
+# Generate tokens for multiple users
+uv run scripts/cli.py token generate --users "user1,user2,user3"
+
+# Verify token validity
+uv run scripts/cli.py token verify --token <token>
+
+# Decode token (view contents without verification)
+uv run scripts/cli.py token decode --token <token>
+```
+
+**Output Example:**
+```
+════════════════════════════════════════════════════════════
+🔑 Login Tokens (1 user(s), valid for 24h)
+════════════════════════════════════════════════════════════
+
+👤 User: admin
+   Token: YWRtaW46MTc3Mzk4OTI2MDp5bWMtR1VhT25Wdzo3MjEzNzZhZThjY2Q3MTNl
+   Local: http://127.0.0.1:51209/login-link/YWRtaW46MTc3Mzk4OTI2MDp5bWMtR1VhT25Wdzo3MjEzNzZhZThjY2Q3MTNl
+   LAN:   http://192.168.1.100:51209/login-link/YWRtaW46MTc3Mzk4OTI2MDp5bWMtR1VhT25Wdzo3MjEzNzZhZThjY2Q3MTNl
+```
+
+**Use Cases:**
+1. **Tunnel Access**: After starting tunnel, generate token and share the full login link with remote users
+2. **LAN Access**: Share the LAN link for local network access without password
+3. **Temporary Access**: Set shorter expiration for one-time access
+
+> ⚠️ **Security Note**: Login links provide direct access without password. Share them securely and use appropriate expiration times.
+
 ---
 
 ## Usage

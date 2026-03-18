@@ -1748,6 +1748,160 @@ def cmd_teams(args):
         print(f"❌ 未知操作: {act}", file=sys.stderr)
 
 
+# ── token: Token 生成与验证 ──────────────────────────────────────────
+import hashlib
+import hmac
+import secrets
+import base64
+
+def _generate_login_token(user_id: str, internal_token: str, valid_hours: int = 24) -> str:
+    """Generate HMAC-signed login token.
+    Token format: base64(user_id:expire_ts:random:signature)
+    Signature = HMAC(INTERNAL_TOKEN, user_id:expire_ts:random)
+    """
+    expire_ts = int(time.time()) + valid_hours * 3600
+    random_str = secrets.token_urlsafe(8)
+    payload = f"{user_id}:{expire_ts}:{random_str}"
+    signature = hmac.new(
+        internal_token.encode(),
+        payload.encode(),
+        hashlib.sha256
+    ).hexdigest()[:16]
+    token = base64.urlsafe_b64encode(f"{payload}:{signature}".encode()).decode().rstrip('=')
+    return token
+
+
+def _verify_login_token(token: str, internal_token: str) -> str | None:
+    """Verify HMAC-signed login token."""
+    try:
+        padded = token + '=' * (-len(token) % 4)
+        decoded = base64.urlsafe_b64decode(padded).decode()
+        parts = decoded.rsplit(':', 1)
+        if len(parts) != 2:
+            return None
+        payload, signature = parts
+        user_id, expire_ts, _ = payload.split(':')
+        expire_ts = int(expire_ts)
+
+        if time.time() > expire_ts:
+            return None
+
+        expected = hmac.new(
+            internal_token.encode(),
+            payload.encode(),
+            hashlib.sha256
+        ).hexdigest()[:16]
+
+        if not hmac.compare_digest(signature, expected):
+            return None
+
+        return user_id
+    except Exception:
+        return None
+
+
+def cmd_token(args):
+    """Token 生成与验证"""
+    if args.action == "generate":
+        if not INTERNAL_TOKEN:
+            print("❌ INTERNAL_TOKEN 未配置", file=sys.stderr)
+            return
+        # Support multiple users
+        users = []
+        if args.user:
+            users = [u.strip() for u in args.user.split(',')]
+        elif args.users:
+            users = [u.strip() for u in args.users.split(',')]
+        else:
+            print("❌ 请指定用户: --user 或 --users", file=sys.stderr)
+            return
+
+        valid_hours = args.valid_hours or 24
+
+        # Detect local IP for link generation
+        local_ip = _get_local_ip() or "127.0.0.1"
+        port = PORT_FRONTEND
+
+        print(f"{'═' * 60}")
+        print(f"🔑 Login Tokens ({len(users)} user(s), valid for {valid_hours}h)")
+        print(f"{'═' * 60}\n")
+
+        for user_id in users:
+            token = _generate_login_token(user_id, INTERNAL_TOKEN, valid_hours)
+
+            # Build links
+            local_link = f"http://127.0.0.1:{port}/login-link/{token}"
+            lan_link = f"http://{local_ip}:{port}/login-link/{token}"
+
+            print(f"👤 User: {user_id}")
+            print(f"   Token: {token}")
+            print(f"   Local: {local_link}")
+            print(f"   LAN:   {lan_link}")
+            print()
+
+    elif args.action == "verify":
+        token = args.token.strip() if args.token else ""
+        if not token:
+            print("❌ 请提供 token: --token <token>", file=sys.stderr)
+            return
+        if not INTERNAL_TOKEN:
+            print("❌ INTERNAL_TOKEN 未配置", file=sys.stderr)
+            return
+
+        result = _verify_login_token(token, INTERNAL_TOKEN)
+        if result:
+            print(f"✅ Token 有效")
+            print(f"   User ID: {result}")
+        else:
+            print("❌ Token 无效或已过期")
+
+    elif args.action == "decode":
+        token = args.token.strip() if args.token else ""
+        if not token:
+            print("❌ 请提供 token: --token <token>", file=sys.stderr)
+            return
+        try:
+            padded = token + '=' * (-len(token) % 4)
+            decoded = base64.urlsafe_b64decode(padded).decode()
+            parts = decoded.rsplit(':', 1)
+            if len(parts) == 2:
+                payload, signature = parts
+                user_id, expire_ts, random_str = payload.split(':')
+                expire_ts = int(expire_ts)
+                expire_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(expire_ts))
+                is_expired = "已过期" if time.time() > expire_ts else "有效"
+
+                print(f"{'═' * 60}")
+                print(f"🔍 Token 解析")
+                print(f"{'═' * 60}")
+                print(f"  User ID:   {user_id}")
+                print(f"  Expire:    {expire_time} ({is_expired})")
+                print(f"  Random:    {random_str}")
+                print(f"  Signature: {signature}")
+            else:
+                print("❌ Token 格式无效")
+        except Exception as e:
+            print(f"❌ 解析失败: {e}")
+
+
+def _get_local_ip() -> str | None:
+    """Get local IP address."""
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0)
+        try:
+            s.connect(('10.254.254.254', 1))
+            ip = s.getsockname()[0]
+        except Exception:
+            ip = '127.0.0.1'
+        finally:
+            s.close()
+        return ip
+    except Exception:
+        return None
+
+
 # ── status: 服务状态 ─────────────────────────────────────────────────
 def cmd_status(args):
     """检查各服务状态、外部平台、API Key 等"""
@@ -2066,6 +2220,16 @@ def build_parser():
     # status
     sub.add_parser("status", help="检查各服务状态")
 
+    # token
+    c = sub.add_parser("token", help="Token 生成与验证")
+    c.add_argument("action", nargs="?", default="generate",
+                   choices=["generate", "verify", "decode"],
+                   help="操作 (默认: generate)")
+    c.add_argument("-u", "--user", help="单用户 (generate 时)")
+    c.add_argument("--token", help="Token 字符串 (verify/decode 时)")
+    c.add_argument("--users", help="多用户列表，逗号分隔")
+    c.add_argument("--valid-hours", type=int, help="Token 有效期 (小时，默认: 24)")
+
     return p
 
 
@@ -2106,6 +2270,7 @@ def main():
         "personas": cmd_experts,
         "workflows": cmd_workflows,
         "tunnel": cmd_tunnel,
+        "token": cmd_token,
         "status": cmd_status,
     }
 
