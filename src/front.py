@@ -1650,10 +1650,63 @@ def _ia_save(user_id: str, data: list, team: str = ""):
 
 @app.route("/internal_agents", methods=["GET"])
 def ia_list():
-    """Return the full internal-agent list for the logged-in user."""
+    """Return the internal-agent list for the logged-in user.
+
+    ``agents`` contains only the primary source (current team or public).
+    ``all_known_sessions`` is a list of ALL session IDs found across every
+    ``internal_agents.json`` (public + every team).  The frontend uses
+    ``agents`` for display and ``all_known_sessions`` to determine which
+    sessions are truly unnamed (not in any json).
+    """
     user_id = session.get("user_id", "")
     team = request.args.get("team", "")
-    return jsonify({"status": "success", "agents": _ia_load(user_id, team)})
+
+    # Primary source: current team agents (or public agents when no team)
+    primary_agents = _ia_load(user_id, team)
+    seen_sids = {a["session"] for a in primary_agents if a.get("session")}
+
+    # Collect ALL session IDs from other sources (public + all teams,
+    # excluding whichever was already loaded as the primary source).
+    other_sources = []
+
+    # Include public (non-team) agents if team mode is active
+    if team:
+        other_sources.append("")
+
+    # Include all teams (skipping the current team if one is selected)
+    teams_dir = os.path.join(root_dir, "data", "user_files", user_id, "teams")
+    if os.path.isdir(teams_dir):
+        try:
+            other_sources.extend(
+                d for d in os.listdir(teams_dir)
+                if d != team and os.path.isdir(os.path.join(teams_dir, d))
+            )
+        except OSError:
+            pass
+
+    # Read raw JSON from other sources to capture every session ID
+    # (including entries without "name" that _ia_load would skip).
+    for src in other_sources:
+        try:
+            ia_file = _ia_path(user_id, src)
+            if not os.path.isfile(ia_file):
+                continue
+            with open(ia_file, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, list):
+                for entry in raw:
+                    if isinstance(entry, dict):
+                        sid = entry.get("session", "")
+                        if sid:
+                            seen_sids.add(sid)
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    return jsonify({
+        "status": "success",
+        "agents": primary_agents,
+        "all_known_sessions": list(seen_sids),
+    })
 
 
 @app.route("/internal_agents", methods=["POST"])
@@ -2205,6 +2258,164 @@ def delete_team_expert(team_name, tag):
     return jsonify({"error": f"Expert tag \"{tag}\" not found"}), 404
 
 
+@app.route("/teams/snapshot/preview", methods=["POST"])
+def preview_team_snapshot():
+    """Preview what would be exported in a team snapshot.
+    Returns a JSON summary of all exportable sections:
+    agents (internal_agents), personas (oasis_experts),
+    skills (openclaw workspace/managed skills), cron jobs, workflows (yaml files).
+    """
+    user_id = session.get("user_id", "")
+
+    body = request.get_json(force=True)
+    team = body.get("team", "")
+
+    if not team:
+        return jsonify({"error": "team is required"}), 400
+
+    team_dir = os.path.join(root_dir, "data", "user_files", user_id, "teams", team)
+
+    if not os.path.exists(team_dir):
+        return jsonify({"error": "Team not found"}), 404
+
+    result = {"team": team, "sections": {}}
+
+    # --- 1. agents (internal_agents.json) ---
+    ia_path = os.path.join(team_dir, "internal_agents.json")
+    agents_info = []
+    if os.path.exists(ia_path):
+        try:
+            with open(ia_path, "r", encoding="utf-8") as f:
+                ia_list = json.load(f)
+            if isinstance(ia_list, list):
+                for item in ia_list:
+                    agents_info.append({
+                        "name": item.get("name", "?"),
+                        "tag": item.get("tag", ""),
+                    })
+        except Exception:
+            pass
+    result["sections"]["agents"] = {"count": len(agents_info), "items": agents_info}
+
+    # --- 2. personas (oasis_experts.json) ---
+    experts_path = os.path.join(team_dir, "oasis_experts.json")
+    personas_info = []
+    if os.path.exists(experts_path):
+        try:
+            with open(experts_path, "r", encoding="utf-8") as f:
+                experts_list = json.load(f)
+            if isinstance(experts_list, list):
+                for item in experts_list:
+                    personas_info.append({
+                        "tag": item.get("tag", "?"),
+                        "name": item.get("name", item.get("tag", "?")),
+                    })
+        except Exception:
+            pass
+    result["sections"]["personas"] = {"count": len(personas_info), "items": personas_info}
+
+    # --- 3. external agents (external_agents.json — openclaw agents) ---
+    ext_path = os.path.join(team_dir, "external_agents.json")
+    openclaw_info = []
+    ext_data = []
+    if os.path.exists(ext_path):
+        try:
+            with open(ext_path, "r", encoding="utf-8") as f:
+                ext_data = json.load(f)
+            if isinstance(ext_data, list):
+                for entry in ext_data:
+                    if entry.get("tag") == "openclaw":
+                        openclaw_info.append({
+                            "name": entry.get("name", "?"),
+                            "global_name": entry.get("global_name", ""),
+                        })
+        except Exception:
+            pass
+
+    # --- 4. skills (workspace + managed) for openclaw agents ---
+    skills_info = []
+    managed_skills_info = []  # [{"name": ..., "source": "managed"}]
+    if isinstance(ext_data, list):
+        managed_collected = False
+        for entry in ext_data:
+            if entry.get("tag") != "openclaw":
+                continue
+            short_name = entry.get("name", "")
+            agent_name = entry.get("global_name", "") or short_name
+            try:
+                r = requests.get(
+                    f"{OASIS_BASE_URL}/sessions/openclaw/agent-detail",
+                    params={"name": agent_name},
+                    timeout=15,
+                )
+                resp = r.json()
+                if not resp.get("ok"):
+                    continue
+                agent_detail = resp.get("agent", {})
+                workspace = agent_detail.get("workspace", "")
+
+                # List workspace skill directory names only (no file contents)
+                ws_skill_names = []
+                if workspace:
+                    ws_skills_dir = os.path.join(os.path.expanduser(workspace), "skills")
+                    if os.path.isdir(ws_skills_dir):
+                        for item in sorted(os.listdir(ws_skills_dir)):
+                            if os.path.isdir(os.path.join(ws_skills_dir, item)):
+                                ws_skill_names.append(item)
+
+                skills_info.append({
+                    "agent": short_name,
+                    "skills": ws_skill_names,
+                })
+
+                # Collect managed skills (once)
+                if not managed_collected:
+                    user_skills = resp.get("user_skills", [])
+                    for sk in user_skills:
+                        if sk.get("source") == "managed" and sk.get("name"):
+                            managed_skills_info.append({"name": sk["name"]})
+                    managed_collected = True
+            except Exception:
+                skills_info.append({"agent": short_name, "skills": []})
+    result["sections"]["skills"] = {
+        "agents": openclaw_info,
+        "details": skills_info,
+        "managed": managed_skills_info,
+    }
+
+    # --- 5. cron jobs ---
+    cron_info = {}
+    if isinstance(ext_data, list):
+        for entry in ext_data:
+            if entry.get("tag") != "openclaw":
+                continue
+            short_name = entry.get("name", "")
+            agent_name = entry.get("global_name", "") or short_name
+            cron_jobs, cron_error = get_agent_cron_jobs(agent_name)
+            if cron_error:
+                cron_info[short_name] = {"count": 0, "error": cron_error}
+            elif cron_jobs:
+                cron_info[short_name] = {
+                    "count": len(cron_jobs),
+                    "items": [{"name": j.get("name", "?"), "schedule": j.get("schedule", "")} for j in cron_jobs],
+                }
+            else:
+                cron_info[short_name] = {"count": 0}
+    result["sections"]["cron"] = cron_info
+
+    # --- 6. workflows (yaml files) ---
+    yaml_files = []
+    for root_path, dirs, files in os.walk(team_dir):
+        for file in files:
+            if file.endswith(('.yaml', '.yml')):
+                file_path = os.path.join(root_path, file)
+                rel_path = os.path.relpath(file_path, team_dir)
+                yaml_files.append(rel_path)
+    result["sections"]["workflows"] = {"count": len(yaml_files), "items": yaml_files}
+
+    return jsonify(result)
+
+
 @app.route("/teams/snapshot/download", methods=["POST"])
 def download_team_snapshot():
     """Download a compressed snapshot of the team's data.
@@ -2212,15 +2423,54 @@ def download_team_snapshot():
              external_agents.json, all .yaml files,
              and skill folders (workspace + managed) for each openclaw agent.
     Note: session fields inside internal_agents.json are excluded (private).
+    Supports selective export via 'include' field in request body.
+    Simple mode: {"team": "...", "include": {"agents": true, "personas": true, "skills": true, "cron": true, "workflows": true}}
+    Granular mode for skills — select per-agent and per-skill:
+      {"include": {"skills": {"AgentName": ["Skill1", "Skill2"], "Agent2": true}}}
+    If 'include' is omitted, all sections are exported.
     """
     user_id = session.get("user_id", "")
     
     body = request.get_json(force=True)
     team = body.get("team", "")
+    include = body.get("include", None)  # Selective export filter
     
     if not team:
         return jsonify({"error": "team is required"}), 400
     
+    # Build include flags — default all True if 'include' not provided
+    def _inc(section):
+        if include is None:
+            return True
+        val = include.get(section, False)
+        # For skills: value can be True/False or a dict for granular selection
+        if isinstance(val, dict):
+            return True  # dict means granular selection — section is included
+        return bool(val)
+
+    def _inc_agent_skill(agent_short_name, skill_name=None):
+        """Check if a specific agent's skill should be included.
+        include.skills can be: True, False, or {"AgentName": true/[skill_list], ...}
+        """
+        if include is None:
+            return True
+        skills_val = include.get("skills", False)
+        if skills_val is True:
+            return True
+        if skills_val is False or not skills_val:
+            return False
+        if isinstance(skills_val, dict):
+            agent_val = skills_val.get(agent_short_name, False)
+            if agent_val is True:
+                return True
+            if agent_val is False or not agent_val:
+                return False
+            if isinstance(agent_val, list):
+                if skill_name is None:
+                    return True  # agent is selected, check skills individually
+                return skill_name in agent_val
+        return True
+
     team_dir = os.path.join(root_dir, "data", "user_files", user_id, "teams", team)
     
     if not os.path.exists(team_dir):
@@ -2237,13 +2487,22 @@ def download_team_snapshot():
         
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zipf:
             # Add internal agent JSON files (session fields stripped for privacy)
-            json_files = [
-                "internal_agents.json",
-                "oasis_experts.json",
-                "external_agents.json"
-            ]
+            # Map file → section name for selective export
+            json_file_section = {
+                "internal_agents.json": "agents",
+                "oasis_experts.json": "personas",
+                "external_agents.json": "skills",  # external_agents always included when skills or cron are selected
+            }
+            json_files = list(json_file_section.keys())
             
             for json_file in json_files:
+                section = json_file_section[json_file]
+                # external_agents.json is needed when skills OR cron are exported
+                if json_file == "external_agents.json":
+                    if not (_inc("skills") or _inc("cron")):
+                        continue
+                elif not _inc(section):
+                    continue
                 file_path = os.path.join(team_dir, json_file)
                 if os.path.exists(file_path):
                     if json_file == "internal_agents.json":
@@ -2281,21 +2540,22 @@ def download_team_snapshot():
                     else:
                         zipf.write(file_path, json_file)
             
-            # Add all .yaml files
-            for root_path, dirs, files in os.walk(team_dir):
-                for file in files:
-                    if file.endswith(('.yaml', '.yml')):
-                        file_path = os.path.join(root_path, file)
-                        # Use relative path inside zip
-                        rel_path = os.path.relpath(file_path, team_dir)
-                        zipf.write(file_path, rel_path)
+            # Add all .yaml files (workflows)
+            if _inc("workflows"):
+                for root_path, dirs, files in os.walk(team_dir):
+                    for file in files:
+                        if file.endswith(('.yaml', '.yml')):
+                            file_path = os.path.join(root_path, file)
+                            # Use relative path inside zip
+                            rel_path = os.path.relpath(file_path, team_dir)
+                            zipf.write(file_path, rel_path)
 
             # --- Add skill folders and cron jobs for each openclaw agent ---
             ext_path = os.path.join(team_dir, "external_agents.json")
             managed_skills_added = False
             cron_jobs_data = {}  # {short_name: [cron_jobs]}
 
-            if os.path.exists(ext_path):
+            if (_inc("skills") or _inc("cron")) and os.path.exists(ext_path):
                 try:
                     with open(ext_path, "r", encoding="utf-8") as f:
                         ext_data = json.load(f)
@@ -2311,54 +2571,62 @@ def download_team_snapshot():
                         agent_name = entry.get("global_name", "") or short_name
                         
                         # Fetch agent detail from oasis server to get workspace path and user_skills
-                        try:
-                            r = requests.get(
-                                f"{OASIS_BASE_URL}/sessions/openclaw/agent-detail",
-                                params={"name": agent_name},
-                                timeout=15,
-                            )
-                            resp = r.json()
-                            if not resp.get("ok"):
-                                continue
-                            agent_detail = resp.get("agent", {})
-                            workspace = agent_detail.get("workspace", "")
+                        if _inc("skills") and _inc_agent_skill(short_name):
+                            try:
+                                r = requests.get(
+                                    f"{OASIS_BASE_URL}/sessions/openclaw/agent-detail",
+                                    params={"name": agent_name},
+                                    timeout=15,
+                                )
+                                resp = r.json()
+                                if resp.get("ok"):
+                                    agent_detail = resp.get("agent", {})
+                                    workspace = agent_detail.get("workspace", "")
 
-                            # 1. Add workspace skills to zip: skills/{short_name}/
-                            if workspace:
-                                ws_skills_dir = os.path.join(os.path.expanduser(workspace), "skills")
-                                if os.path.isdir(ws_skills_dir):
-                                    for dirpath, dirnames, filenames in os.walk(ws_skills_dir):
-                                        for fname in filenames:
-                                            abs_path = os.path.join(dirpath, fname)
-                                            rel_in_skills = os.path.relpath(abs_path, ws_skills_dir)
-                                            zip_path = os.path.join("skills", short_name, rel_in_skills)
-                                            zipf.write(abs_path, zip_path)
+                                    # 1. Add workspace skills to zip: skills/{short_name}/
+                                    if workspace:
+                                        ws_skills_dir = os.path.join(os.path.expanduser(workspace), "skills")
+                                        if os.path.isdir(ws_skills_dir):
+                                            for item in os.listdir(ws_skills_dir):
+                                                item_path = os.path.join(ws_skills_dir, item)
+                                                if not os.path.isdir(item_path):
+                                                    continue
+                                                # Check if this specific skill is selected
+                                                if not _inc_agent_skill(short_name, item):
+                                                    continue
+                                                for dirpath, dirnames, filenames in os.walk(item_path):
+                                                    for fname in filenames:
+                                                        abs_path = os.path.join(dirpath, fname)
+                                                        rel_in_skills = os.path.relpath(abs_path, ws_skills_dir)
+                                                        zip_path = os.path.join("skills", short_name, rel_in_skills)
+                                                        zipf.write(abs_path, zip_path)
 
-                            # 2. Add managed skills to zip: skills/_managed/ (once)
-                            if not managed_skills_added:
-                                user_skills = resp.get("user_skills", [])
-                                for sk in user_skills:
-                                    if sk.get("source") == "managed" and sk.get("path"):
-                                        sk_path = sk["path"]
-                                        if os.path.isdir(sk_path):
-                                            for dirpath, dirnames, filenames in os.walk(sk_path):
-                                                for fname in filenames:
-                                                    abs_path = os.path.join(dirpath, fname)
-                                                    rel_in_sk = os.path.relpath(abs_path, sk_path)
-                                                    zip_path = os.path.join("skills", "_managed", sk["name"], rel_in_sk)
-                                                    zipf.write(abs_path, zip_path)
-                                managed_skills_added = True
+                                    # 2. Add managed skills to zip: skills/_managed/ (once)
+                                    if not managed_skills_added:
+                                        user_skills = resp.get("user_skills", [])
+                                        for sk in user_skills:
+                                            if sk.get("source") == "managed" and sk.get("path"):
+                                                sk_path = sk["path"]
+                                                if os.path.isdir(sk_path):
+                                                    for dirpath, dirnames, filenames in os.walk(sk_path):
+                                                        for fname in filenames:
+                                                            abs_path = os.path.join(dirpath, fname)
+                                                            rel_in_sk = os.path.relpath(abs_path, sk_path)
+                                                            zip_path = os.path.join("skills", "_managed", sk["name"], rel_in_sk)
+                                                            zipf.write(abs_path, zip_path)
+                                    managed_skills_added = True
 
-                        except Exception:
-                            continue
+                            except Exception:
+                                pass
                         
                         # 3. Fetch cron jobs for this agent using global_name as agentId
-                        cron_jobs, cron_error = get_agent_cron_jobs(agent_name)
-                        if cron_error:
-                            print(f"[Warning] Failed to fetch cron jobs for {agent_name}: {cron_error}")
-                            cron_jobs = []
-                        if cron_jobs:
-                            cron_jobs_data[short_name] = cron_jobs
+                        if _inc("cron"):
+                            cron_jobs, cron_error = get_agent_cron_jobs(agent_name)
+                            if cron_error:
+                                print(f"[Warning] Failed to fetch cron jobs for {agent_name}: {cron_error}")
+                                cron_jobs = []
+                            if cron_jobs:
+                                cron_jobs_data[short_name] = cron_jobs
             
             # Save cron jobs to zip: cron_jobs.json
             if cron_jobs_data:

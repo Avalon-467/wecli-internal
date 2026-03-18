@@ -1,8 +1,10 @@
 import asyncio
+import json
 import os
 import secrets
+import shutil
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import httpx
 from fastapi import HTTPException
@@ -15,6 +17,7 @@ from group_repository import (
     delete_group as delete_group_records,
     get_group,
     get_group_owner,
+    get_group_team_name,
     group_exists,
     init_group_db as init_group_db_repo,
     insert_group_message,
@@ -23,7 +26,6 @@ from group_repository import (
     list_group_messages_after,
     list_groups_for_user,
     list_recent_group_messages,
-    remove_group_member,
     update_group_name,
 )
 from group_models import GroupCreateRequest, GroupMessageRequest, GroupUpdateRequest
@@ -32,10 +34,134 @@ from session_summary import first_human_title
 
 logger = get_logger("group_service")
 
+# ACP long-lived connection support
+try:
+    from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block
+    from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
+    _ACP_AVAILABLE = True
+except ImportError:
+    _ACP_AVAILABLE = False
+
+# Project root for team-scoped paths
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
+
+
+def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
+    """Load internal agents from team's internal_agents.json.
+
+    Returns list of {"user_id": user_id, "session_id": sid, "member_type": "oasis", "name": ...}
+    """
+    if not user_id or not team:
+        return []
+    path = os.path.join(_PROJECT_ROOT, "data", "user_files", user_id, "teams", team, "internal_agents.json")
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            return []
+        result = []
+        for a in data:
+            if not isinstance(a, dict) or "session" not in a:
+                continue
+            result.append({
+                "user_id": user_id,
+                "session_id": a.get("session", ""),
+                "member_type": "oasis",
+                "name": a.get("name", ""),
+                "tag": a.get("tag", ""),
+            })
+        return result
+    except Exception:
+        return []
+
+
+def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
+    """Load external agents from team's external_agents.json.
+
+    Returns list of {"user_id": "ext", "session_id": name, "member_type": "ext", "global_name": ...}
+    """
+    if not user_id or not team:
+        return []
+    path = os.path.join(_PROJECT_ROOT, "data", "user_files", user_id, "teams", team, "external_agents.json")
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            return []
+        result = []
+        for a in data:
+            if not isinstance(a, dict) or "name" not in a:
+                continue
+            # Support both "config" and "meta" field names for external agent config
+            ext_config = a.get("config") or a.get("meta") or {}
+            result.append({
+                "user_id": "ext",
+                "session_id": a.get("name", ""),
+                "member_type": "ext",
+                "name": a.get("name", ""),
+                "tag": a.get("tag", ""),
+                "global_name": a.get("global_name", ""),
+                "api_url": ext_config.get("api_url", ""),
+                "api_key": ext_config.get("api_key", ""),
+                "model": ext_config.get("model", ""),
+            })
+        return result
+    except Exception:
+        return []
+
+
+def _load_team_members(user_id: str, team: str) -> list[dict]:
+    """Load all team members (internal + external agents).
+
+    Returns list of member dicts with user_id, session_id, member_type, etc.
+    """
+    internal = _load_team_internal_agents(user_id, team)
+    external = _load_team_external_agents(user_id, team)
+    return internal + external
+
 
 async def init_group_db(group_db_path: str) -> None:
     """初始化群聊数据库表结构。"""
     await init_group_db_repo(group_db_path)
+
+
+# ACP connection cache: key = (user_id, team, agent_name), value = ACP connection info
+_acp_connections: dict[tuple, dict] = {}
+
+
+if _ACP_AVAILABLE:
+    class _SecureStreamReader(asyncio.StreamReader):
+        """Wraps subprocess stdout, only passing JSON-RPC lines."""
+        def __init__(self, real_reader, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._real_reader = real_reader
+
+        async def readline(self):
+            while True:
+                line = await self._real_reader.readline()
+                if not line:
+                    return b""
+                if line.strip().startswith(b'{'):
+                    return line
+                continue
+
+    class _ACPClient(Client):
+        """ACP protocol callback handler — collects streaming text chunks."""
+        def __init__(self):
+            self.chunks: list[str] = []
+
+        async def session_update(self, session_id, update, **kwargs):
+            if isinstance(update, AgentMessageChunk) and hasattr(update.content, 'text'):
+                self.chunks.append(update.content.text)
+
+        def get_and_clear_text(self) -> str:
+            text = "".join(self.chunks)
+            self.chunks = []
+            return text
 
 
 class GroupService:
@@ -95,6 +221,156 @@ class GroupService:
             pass
         return session_id
 
+    async def _send_to_acp_agent(
+        self,
+        agent_info: dict,
+        message: str,
+    ) -> str | None:
+        """Send message to external agent via ACP protocol.
+
+        Args:
+            agent_info: {"global_name", "tag", "api_url", "api_key", "model", ...}
+            message: The message to send (already contains teamclaw_type instruction in prompt)
+
+        Returns:
+            Agent response text, or None if failed.
+        """
+        if not _ACP_AVAILABLE:
+            logger.warning("ACP not available, falling back to HTTP for %s", agent_info.get("name"))
+            return await self._send_to_http_agent(agent_info, message)
+
+        tag = agent_info.get("tag", "").lower()
+        global_name = agent_info.get("global_name", "")
+        if not global_name:
+            logger.warning("No global_name for external agent %s", agent_info.get("name"))
+            return None
+
+        # Determine ACP tool binary from tag
+        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_bin = shutil.which(acp_tool)
+        if not acp_bin:
+            logger.warning("ACP binary '%s' not found, falling back to HTTP", acp_tool)
+            return await self._send_to_http_agent(agent_info, message)
+
+        # Build ACP session arg
+        acp_session = f"agent:{global_name}:group_chat"
+
+        try:
+            cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            safe_stdout = _SecureStreamReader(proc.stdout)
+            client = _ACPClient()
+            conn = connect_to_agent(client, proc.stdin, safe_stdout)
+
+            # ACP handshake
+            await conn.initialize(
+                protocol_version=PROTOCOL_VERSION,
+                client_capabilities=ClientCapabilities(),
+                client_info=Implementation(name="teamclaw-group", version="1.0"),
+            )
+
+            session = await conn.new_session(mcp_servers=[], cwd=os.getcwd())
+
+            # Message already contains teamclaw_type instruction from broadcast_to_group
+            await conn.prompt(
+                session_id=session.session_id,
+                prompt=[text_block(message)],
+            )
+
+            reply = client.get_and_clear_text()
+
+            # Cleanup
+            proc.stdout.feed_eof()
+            if proc.stdin:
+                proc.stdin.close()
+            proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=0.5)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+
+            return reply if reply else None
+
+        except Exception as e:
+            logger.warning("ACP send failed for %s: %s", global_name, e)
+            return await self._send_to_http_agent(agent_info, message)
+
+    async def _send_to_http_agent(
+        self,
+        agent_info: dict,
+        message: str,
+    ) -> str | None:
+        """Fallback: send message to external agent via HTTP API.
+        
+        Message already contains teamclaw_type instruction from caller.
+        """
+        api_url = agent_info.get("api_url", "")
+        api_key = agent_info.get("api_key", "")
+        model = agent_info.get("model", "gpt-3.5-turbo")
+
+        if not api_url:
+            logger.warning("No api_url for external agent %s", agent_info.get("name"))
+            return None
+
+        # Normalize URL
+        api_url = api_url.rstrip("/")
+        if not api_url.endswith("/v1/chat/completions"):
+            if not api_url.endswith("/v1"):
+                api_url += "/v1"
+            api_url += "/chat/completions"
+
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+
+        # Message already contains teamclaw_type instruction from broadcast_to_group
+        body = {
+            "model": model,
+            "messages": [{"role": "user", "content": message}],
+            "stream": False,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                resp = await client.post(api_url, json=body, headers=headers)
+            if resp.status_code != 200:
+                logger.warning("HTTP API error %d for %s: %s", resp.status_code, agent_info.get("name"), resp.text[:200])
+                return None
+            data = resp.json()
+            return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            logger.warning("HTTP send failed for %s: %s", agent_info.get("name"), e)
+            return None
+
+    async def _handle_external_agent_reply(
+        self,
+        group_id: str,
+        agent_info: dict,
+        message: str,
+        agent_name: str,
+    ):
+        """Send message to external agent and handle reply.
+
+        ACP response is NOT automatically posted to group.
+        Agent should use CLI tool `groups send` to send messages if needed.
+        """
+        # Send message (no type instruction - agent decides based on prompt)
+        reply = await self._send_to_acp_agent(agent_info, message)
+        if not reply:
+            logger.info("External agent %s did not reply", agent_name)
+            return
+
+        # Log the reply but don't post to group
+        # Agent should use CLI tool to send messages to group
+        logger.info("External agent %s replied (not auto-posting to group): %s", agent_name, reply[:200] if reply else "")
+
     async def broadcast_to_group(
         self,
         group_id: str,
@@ -103,6 +379,8 @@ class GroupService:
         exclude_user: str = "",
         exclude_session: str = "",
         mentions: list[str] | None = None,
+        team_name: str = "",
+        user_id: str = "",
     ):
         """向群内 agent 成员广播消息（异步 fire-and-forget）。"""
         if group_id in self.group_muted:
@@ -110,50 +388,104 @@ class GroupService:
             return
         members = await list_group_member_targets(self.group_db_path, group_id)
 
-        for user_id, session_id, is_agent in members:
+        # Load external agent configs for ACP/HTTP communication
+        external_agents_map: dict[str, dict] = {}
+        if team_name and user_id:
+            external_agents = _load_team_external_agents(user_id, team_name)
+            for ea in external_agents:
+                external_agents_map[ea["session_id"]] = ea
+
+        for user_id_member, session_id, is_agent, member_type in members:
             if group_id in self.group_muted:
                 logger.info("群 %s 广播中途被静音，停止", group_id)
                 return
             if not is_agent:
                 continue
-            if user_id == exclude_user and session_id == exclude_session:
+            if user_id_member == exclude_user and session_id == exclude_session:
                 continue
 
-            member_key = f"{user_id}#{session_id}"
+            member_key = f"{user_id_member}#{session_id}"
             if mentions and member_key not in mentions:
                 continue
 
-            my_title = await self.get_agent_title(user_id, session_id)
-            trigger_url = f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/system_trigger"
-
+            # Build message - use prompt instructions to guide agent behavior
             if mentions and member_key in mentions:
-                msg_text = (f"[群聊 {group_id}] {sender} @你 说:\n{content}\n\n"
-                            f"(⚠️ 这是专门 @你 的消息，你必须回复！"
-                            f"你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
-                            f"请使用 send_to_group 工具回复，group_id={group_id}。)")
+                msg_prefix = f"[群聊 {group_id}] {sender} @你 说:\n"
+                msg_suffix = ("\n\n⚠️ 这是专门 @你 的消息，你必须回复！\n"
+                              "请使用 CLI 工具发送消息到群里：\n"
+                              f"python scripts/cli.py groups send --group-id {group_id} --sender 'ext#你的agent名' --message '你的回复内容'\n"
+                              "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
+                              "[end padding]\n[end padding]\n[end padding]")
             else:
-                msg_text = (f"[群聊 {group_id}] {sender} 说:\n{content}\n\n"
-                            f"(你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
-                            f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
-                            f"才使用 send_to_group 工具回复，group_id={group_id}。"
-                            f"其他情况请忽略，不要回应。)")
-            try:
-                async with httpx.AsyncClient(timeout=10) as client:
-                    await client.post(
-                        trigger_url,
-                        headers={"X-Internal-Token": self.internal_token},
-                        json={
-                            "user_id": user_id,
-                            "session_id": session_id,
-                            "text": msg_text,
-                        },
+                msg_prefix = f"[群聊 {group_id}] {sender} 说:\n"
+                msg_suffix = ("\n\n仅当消息与你直接相关时才回复。\n"
+                              "如果需要回复，请使用 CLI 工具发送消息到群里：\n"
+                              f"python scripts/cli.py groups send --group-id {group_id} --sender 'ext#你的agent名' --message '你的回复内容'\n"
+                              "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
+                              "[end padding]\n[end padding]\n[end padding]")
+
+            msg_text = msg_prefix + content + msg_suffix
+
+            # Handle different member types
+            if member_type == "ext":
+                # External agent: use ACP or HTTP, then handle reply
+                agent_info = external_agents_map.get(session_id, {})
+                if agent_info:
+                    # Create task to send and handle reply
+                    asyncio.create_task(
+                        self._handle_external_agent_reply(
+                            group_id, agent_info, msg_text, session_id
+                        )
                     )
-            except Exception as e:
-                logger.warning("广播到 %s#%s 失败: %s", user_id, session_id, e)
+                else:
+                    logger.warning("External agent %s not found in team config", session_id)
+            else:
+                # Internal oasis agent: use HTTP trigger
+                my_title = await self.get_agent_title(user_id_member, session_id)
+                trigger_url = f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/system_trigger"
+
+                # Build trigger message with prompt instructions (similar to external agent)
+                trigger_suffix = ("\n\n如果需要回复，请使用 CLI 工具发送消息到群里：\n"
+                                  f"python scripts/cli.py groups send --group-id {group_id} --sender '{user_id_member}#{session_id}' --message '你的回复内容'\n"
+                                  "注意：系统不会自动发布你的回复到群里，必须使用 CLI 工具。\n"
+                                  "[end padding]\n[end padding]\n[end padding]")
+
+                if mentions and member_key in mentions:
+                    trigger_msg = (f"[群聊 {group_id}] {sender} @你 说:\n{content}\n\n"
+                                   f"(⚠️ 这是专门 @你 的消息，你必须回复！"
+                                   f"你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。)"
+                                   f"{trigger_suffix}")
+                else:
+                    trigger_msg = (f"[群聊 {group_id}] {sender} 说:\n{content}\n\n"
+                                   f"(你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
+                                   f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
+                                   f"才需要回复。其他情况请忽略，不要回应。)"
+                                   f"{trigger_suffix}")
+
+                try:
+                    async with httpx.AsyncClient(timeout=10) as client:
+                        await client.post(
+                            trigger_url,
+                            headers={"X-Internal-Token": self.internal_token},
+                            json={
+                                "user_id": user_id_member,
+                                "session_id": session_id,
+                                "text": trigger_msg,
+                            },
+                        )
+                except Exception as e:
+                    logger.warning("广播到 %s#%s 失败: %s", user_id_member, session_id, e)
 
     async def create_group(self, req: GroupCreateRequest, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
-        group_id = f"g_{int(time.time()*1000)}_{secrets.token_hex(4)}"
+
+        # Load team members from team config
+        members = _load_team_members(uid, req.team_name)
+
+        # group_id 直接使用 team_name
+        group_id = req.team_name
+        if await group_exists(self.group_db_path, group_id):
+            raise HTTPException(status_code=409, detail=f"群聊 '{group_id}' 已存在")
         now = time.time()
         await create_group_with_members(
             self.group_db_path,
@@ -161,9 +493,9 @@ class GroupService:
             name=req.name,
             owner=uid,
             created_at=now,
-            members=req.members,
+            members=members,
         )
-        return {"group_id": group_id, "name": req.name, "owner": uid}
+        return {"group_id": group_id, "name": req.name, "owner": uid, "team_name": req.team_name, "member_count": len(members)}
 
     async def list_groups(self, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
@@ -179,7 +511,10 @@ class GroupService:
         for member in members:
             if not member.get("is_agent"):
                 continue
-            member["title"] = await self.get_agent_title(member["user_id"], member["session_id"])
+            if member.get("member_type") == "ext":
+                member["title"] = member.get("session_id", "外部Agent")
+            else:
+                member["title"] = await self.get_agent_title(member["user_id"], member["session_id"])
 
         messages = await list_recent_group_messages(self.group_db_path, group_id, limit=100)
         return {**group, "members": members, "messages": messages}
@@ -201,14 +536,19 @@ class GroupService:
 
         if x_internal_token and x_internal_token == self.internal_token:
             sender = req.sender or "agent"
+            uid = "agent"
         else:
             uid, _, sid = self.parse_group_auth(authorization)
-            sender = uid
+            sender = req.sender or uid
             sender_session = sid
 
         now = time.time()
         if not await group_exists(self.group_db_path, group_id):
             raise HTTPException(status_code=404, detail="群聊不存在")
+
+        # Get team_name for external agent lookup
+        team_name = await get_group_team_name(self.group_db_path, group_id)
+
         msg_id = await insert_group_message(
             self.group_db_path,
             group_id=group_id,
@@ -227,6 +567,8 @@ class GroupService:
                 exclude_user=exclude_uid,
                 exclude_session=sender_session,
                 mentions=req.mentions,
+                team_name=team_name or "",
+                user_id=uid if uid != "agent" else "",
             )
         )
 
@@ -243,29 +585,6 @@ class GroupService:
         if req.name:
             await update_group_name(self.group_db_path, group_id, req.name)
 
-        if req.members:
-            now = time.time()
-            for m in req.members:
-                action = m.get("action", "add")
-                m_uid = m.get("user_id", "")
-                m_sid = m.get("session_id", "default")
-                if not m_uid:
-                    continue
-                if action == "add":
-                    await add_group_member(
-                        self.group_db_path,
-                        group_id=group_id,
-                        user_id=m_uid,
-                        session_id=m_sid,
-                        joined_at=now,
-                    )
-                elif action == "remove":
-                    await remove_group_member(
-                        self.group_db_path,
-                        group_id=group_id,
-                        user_id=m_uid,
-                        session_id=m_sid,
-                    )
         return {"status": "updated"}
 
     async def delete_group(self, group_id: str, authorization: str | None):

@@ -18,6 +18,7 @@ async def init_group_db(group_db_path: str) -> None:
                 user_id TEXT NOT NULL,
                 session_id TEXT NOT NULL DEFAULT 'default',
                 is_agent INTEGER NOT NULL DEFAULT 1,
+                member_type TEXT NOT NULL DEFAULT 'oasis',
                 joined_at REAL NOT NULL,
                 PRIMARY KEY (group_id, user_id, session_id),
                 FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE
@@ -37,11 +38,11 @@ async def init_group_db(group_db_path: str) -> None:
         await db.commit()
 
 
-async def list_group_member_targets(group_db_path: str, group_id: str) -> list[tuple[str, str, int]]:
-    """查询群成员（广播用途）。"""
+async def list_group_member_targets(group_db_path: str, group_id: str) -> list[tuple[str, str, int, str]]:
+    """查询群成员（广播用途）。返回 (user_id, session_id, is_agent, member_type)"""
     async with aiosqlite.connect(group_db_path) as db:
         cursor = await db.execute(
-            "SELECT user_id, session_id, is_agent FROM group_members WHERE group_id = ?",
+            "SELECT user_id, session_id, is_agent, member_type FROM group_members WHERE group_id = ?",
             (group_id,),
         )
         return await cursor.fetchall()
@@ -62,16 +63,17 @@ async def create_group_with_members(
             (group_id, name, owner, created_at),
         )
         await db.execute(
-            "INSERT INTO group_members (group_id, user_id, session_id, is_agent, joined_at) VALUES (?, ?, ?, 0, ?)",
+            "INSERT INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 0, 'owner', ?)",
             (group_id, owner, "default", created_at),
         )
         for m in members:
             m_uid = m.get("user_id", "")
             m_sid = m.get("session_id", "default")
+            m_type = m.get("member_type", "oasis")
             if m_uid:
                 await db.execute(
-                    "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, joined_at) VALUES (?, ?, ?, 1, ?)",
-                    (group_id, m_uid, m_sid, created_at),
+                    "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 1, ?, ?)",
+                    (group_id, m_uid, m_sid, m_type, created_at),
                 )
         await db.commit()
 
@@ -108,7 +110,7 @@ async def list_group_members(group_db_path: str, group_id: str) -> list[dict]:
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT user_id, session_id, is_agent, joined_at FROM group_members WHERE group_id = ?",
+            "SELECT user_id, session_id, is_agent, member_type, joined_at FROM group_members WHERE group_id = ?",
             (group_id,),
         )
         rows = await cursor.fetchall()
@@ -176,6 +178,12 @@ async def get_group_owner(group_db_path: str, group_id: str) -> str | None:
     return row[0] if row else None
 
 
+async def get_group_team_name(group_db_path: str, group_id: str) -> str | None:
+    """获取群聊关联的 team 名称。group_id 就是 team_name，直接返回。"""
+    # group_id 直接使用 team_name，不需要查询数据库
+    return group_id
+
+
 async def update_group_name(group_db_path: str, group_id: str, name: str) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute("UPDATE groups SET name = ? WHERE group_id = ?", (name, group_id))
@@ -188,12 +196,13 @@ async def add_group_member(
     group_id: str,
     user_id: str,
     session_id: str,
+    member_type: str = "oasis",
     joined_at: float,
 ) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, joined_at) VALUES (?, ?, ?, 1, ?)",
-            (group_id, user_id, session_id, joined_at),
+            "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 1, ?, ?)",
+            (group_id, user_id, session_id, member_type, joined_at),
         )
         await db.commit()
 

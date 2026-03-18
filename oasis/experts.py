@@ -431,6 +431,42 @@ def _format_posts(posts) -> str:
     return "\n".join(lines)
 
 
+def _fix_json_control_chars(text: str) -> str:
+    """Fix raw control characters (\n, \r, \t, etc.) inside JSON string values.
+
+    Walks through *text*; when inside a JSON string (between unescaped
+    double-quotes), replaces literal control characters with their
+    JSON-escaped equivalents so that ``json.loads`` can succeed.
+    """
+    _CTRL_MAP = {
+        '\n': '\\n',
+        '\r': '\\r',
+        '\t': '\\t',
+        '\x08': '\\b',
+        '\x0c': '\\f',
+    }
+    in_str = False
+    chars: list[str] = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '\\' and in_str and i + 1 < len(text):
+            # Already-escaped char — keep as-is
+            chars.append(ch)
+            chars.append(text[i + 1])
+            i += 2
+            continue
+        if ch == '"':
+            in_str = not in_str
+            chars.append(ch)
+        elif in_str and ch in _CTRL_MAP:
+            chars.append(_CTRL_MAP[ch])
+        else:
+            chars.append(ch)
+        i += 1
+    return ''.join(chars)
+
+
 def _parse_expert_response(raw: str):
     """Strip markdown fences / oasis reply tags and parse JSON.
 
@@ -458,29 +494,9 @@ def _parse_expert_response(raw: str):
     except json.JSONDecodeError:
         pass
 
-    # Attempt 1.5: try to fix raw newlines inside JSON string values
+    # Attempt 1.5: try to fix raw control chars (\n, \r, \t …) inside JSON strings
     try:
-        # Walk through the text; when inside a JSON string (between unescaped
-        # double quotes), replace literal newlines with \\n.
-        in_str = False
-        chars = []
-        i = 0
-        while i < len(raw):
-            ch = raw[i]
-            if ch == '\\' and in_str and i + 1 < len(raw):
-                chars.append(ch)
-                chars.append(raw[i + 1])
-                i += 2
-                continue
-            if ch == '"':
-                in_str = not in_str
-                chars.append(ch)
-            elif ch == '\n' and in_str:
-                chars.append('\\n')
-            else:
-                chars.append(ch)
-            i += 1
-        fixed = ''.join(chars)
+        fixed = _fix_json_control_chars(raw)
         if fixed != raw:
             return json.loads(fixed)
     except (json.JSONDecodeError, Exception):
@@ -1389,12 +1405,14 @@ class ExternalExpert:
                 candidates.append(m.group(0))
 
         for candidate in candidates:
-            try:
-                obj = json.loads(candidate)
-                if isinstance(obj, dict) and obj.get("teamclaw_type") in ("oasis reply", "oasis choose"):
-                    return ("found", obj)
-            except (json.JSONDecodeError, ValueError):
-                continue
+            # Try direct parse first, then with control-char fix for tolerance
+            for text in (candidate, _fix_json_control_chars(candidate)):
+                try:
+                    obj = json.loads(text)
+                    if isinstance(obj, dict) and obj.get("teamclaw_type") in ("oasis reply", "oasis choose"):
+                        return ("found", obj)
+                except (json.JSONDecodeError, ValueError):
+                    continue
 
         return ("missing", None)
 

@@ -5,12 +5,11 @@ from pydantic import BaseModel, Field
 
 class GroupCreateRequest(BaseModel):
     name: str
-    members: list[dict] = Field(default_factory=list)  # [{user_id, session_id}]
+    team_name: str  # 关联的 team 名称，群成员从 team 配置自动加载
 
 
 class GroupUpdateRequest(BaseModel):
     name: Optional[str] = None
-    members: Optional[list[dict]] = None  # [{user_id, session_id, action:"add"|"remove"}]
 
 
 class GroupMessageRequest(BaseModel):

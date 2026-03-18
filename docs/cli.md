@@ -465,21 +465,136 @@ uv run scripts/cli.py -u Avalon_01 teams add-persona --team-name myteam --data '
 uv run scripts/cli.py -u Avalon_01 teams update-persona --team-name myteam --tag myexpert --data '{"name":"..."}'
 uv run scripts/cli.py -u Avalon_01 teams delete-persona --team-name myteam --tag myexpert
 
-# 团队快照
+# 团队快照 — 预览
+uv run scripts/cli.py -u Avalon_01 teams snapshot-preview --team-name myteam
+
+# 团队快照 — 全量导出
 uv run scripts/cli.py -u Avalon_01 teams snapshot-download --team-name myteam -o snapshot.zip
+
+# 团队快照 — 选择性导出（通过 --include JSON）
+uv run scripts/cli.py -u Avalon_01 teams snapshot-download --team-name myteam \
+  --include '{"agents":true,"personas":true,"skills":{"OpenClaw助手":["Teamclaw","ChatBot"]},"cron":true,"workflows":true}'
+
+# 团队快照 — 上传恢复
 uv run scripts/cli.py -u Avalon_01 teams snapshot-upload --team-name myteam --file snapshot.zip
 ```
 
 | 参数 | 说明 | 必填 | 默认值 |
 |------|------|------|--------|
-| `action` | 操作 (`list`, `info`, `create`, `delete`, `members`, ...) | ❌ | `list` |
+| `action` | 操作 (`list`, `info`, `create`, `delete`, `members`, `snapshot-preview`, `snapshot-download`, ...) | ❌ | `list` |
 | `--team-name` | Team 名称 | 视操作 | — |
 | `--tag` | 人设 tag | update-persona/delete-persona 时 | — |
 | `--data` | JSON 数据 | 视操作 | — |
 | `-o`, `--output` | 输出文件路径 | ❌ | `team_{name}_snapshot.zip` |
 | `--file` | 上传文件路径 | snapshot-upload 时 | — |
+| `--include` | 选择性导出 JSON（snapshot-download 时） | ❌ | 全量导出 |
 
 > 💡 **`info` 命令**：一次性聚合调用多个 API（成员、人设、workflows、话题、OpenClaw 快照），美化输出该 team 的完整信息快照，不直接对应单个接口。
+
+### 快照预览 (`snapshot-preview`)
+
+预览 team 中可导出的所有内容，不实际导出：
+
+```bash
+uv run scripts/cli.py -u Avalon_01 teams snapshot-preview --team-name myteam
+```
+
+输出示例：
+```
+════════════════════════════════════════════════════════════
+📋 Team 'myteam' 可导出内容预览
+════════════════════════════════════════════════════════════
+
+🤖 agents — 内部 Agent (2 个):
+  • ChatBot  [assistant]
+  • Coder    [developer]
+
+🧑‍🏫 personas — 自定义人设 (3 个):
+  • [creative] 创意专家
+  • [critical] 批判分析师
+  • [summary] 总结专家
+
+🔧 skills — OpenClaw Agent 技能 (1 个 Agent):
+  • OpenClaw助手  (global: main)  — 5 skills:
+    - Teamclaw
+    - ChatBot
+    - WebSearch
+    - CodeHelper
+    - DataAnalyzer
+  📦 managed skills (1 个):
+    - some_managed_skill
+
+⏰ cron — 定时任务 (共 2 个):
+  • OpenClaw助手 (2 个):
+    - 日报汇总  [0 9 * * *]
+    - 周报提醒  [0 10 * * 1]
+
+📐 workflows — YAML 文件 (3 个):
+  • oasis/yaml/brainstorm_workflow.yaml
+  • oasis/yaml/product_review_workflow.yaml
+  • oasis/yaml/creative_critical_workflow.yaml
+
+════════════════════════════════════════════════════════════
+💡 选择性导出示例:
+  ...
+```
+
+### 选择性导出 (`--include`)
+
+`snapshot-download` 支持通过 `--include` 参数传入 JSON，精确控制导出内容。
+
+#### 可选的 section
+
+| Section | 说明 | 对应文件 |
+|---------|------|----------|
+| `agents` | 内部 Agent 配置 | `internal_agents.json` |
+| `personas` | 自定义人设 | `oasis_experts.json` |
+| `skills` | OpenClaw Agent 技能文件夹 | `external_agents.json` + workspace skills |
+| `cron` | 定时任务 | `external_agents.json` + `cron_jobs.json` |
+| `workflows` | YAML workflow 文件 | `oasis/yaml/*.yaml` |
+
+#### `skills` 的 3 种选择模式
+
+`skills` 字段支持层级 JSON，可以精确到每个 Agent 和每个 Skill：
+
+| 模式 | 格式 | 含义 |
+|------|------|------|
+| 全量 | `"skills": true` | 导出所有 Agent 的所有 skill |
+| 按 Agent | `"skills": {"OpenClaw助手": true}` | 只导出该 Agent 的全部 skill |
+| 按 Skill | `"skills": {"OpenClaw助手": ["Teamclaw", "ChatBot"]}` | 只导出该 Agent 下指定的 skill |
+
+#### 使用示例
+
+```bash
+# 1. 全量导出（默认行为，等价于不传 --include）
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam
+
+# 2. 只导出 agents 和 workflows
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"agents":true,"workflows":true}'
+
+# 3. 导出所有内容
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"agents":true,"personas":true,"skills":true,"cron":true,"workflows":true}'
+
+# 4. 只导出特定 Agent 的全部 skill
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"skills":{"OpenClaw助手":true}}'
+
+# 5. 只导出特定 Agent 的特定 skill
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"skills":{"OpenClaw助手":["Teamclaw","ChatBot"]}}'
+
+# 6. 混合选择：导出 agents + 特定 skills + cron
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"agents":true,"skills":{"OpenClaw助手":["Teamclaw"]},"cron":true}'
+
+# 7. 多个 Agent，一个全选，一个选特定 skill
+uv run scripts/cli.py -u admin teams snapshot-download --team-name myteam \
+  --include '{"skills":{"OpenClaw助手":["Teamclaw"],"另一个Agent":true}}'
+```
+
+> 💡 **提示**：先运行 `snapshot-preview` 查看可导出内容，再根据预览结果构造 `--include` JSON。`snapshot-preview` 命令末尾也会自动生成选择性导出的示例命令。
 
 ---
 

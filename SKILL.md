@@ -481,15 +481,41 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-opencla
 
 > ⚠️ Agent MUST NOT start the tunnel automatically. Only start when the user explicitly requests it.
 
+> 📱 **Remote / Mobile Access**: If the user wants to access TeamClaw from a **remote phone or device outside the local network**, they **must** enable the Cloudflare Tunnel (public mode). Devices on the same local network can use **port forwarding** (e.g. `ssh -L`, LAN IP access) without needing the tunnel. After starting the tunnel, a **password user must be created** (`add-user`) because non-localhost access does not support passwordless login.
+
+**How It Works:**
+- The tunnel uses **Cloudflare Quick Tunnel** (free, no account required) via `cloudflared`.
+- It automatically assigns a temporary public URL like `https://xxx.trycloudflare.com`.
+- The URL is written to `PUBLIC_DOMAIN` in `config/.env`, enabling HTTPS secure cookies.
+- `cloudflared` is auto-downloaded to `bin/` on first use if not already installed.
+
+**Commands:**
+
 ```bash
+# Start tunnel (auto-downloads cloudflared if needed)
 bash selfskill/scripts/run.sh start-tunnel
+# Stop tunnel
 bash selfskill/scripts/run.sh stop-tunnel
+# Check tunnel status and public URL
+bash selfskill/scripts/run.sh tunnel-status
 ```
 
 ```powershell
+# Start tunnel
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start-tunnel
+# Stop tunnel
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 stop-tunnel
+# Check tunnel status and public URL
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 tunnel-status
 ```
+
+**After starting the tunnel:**
+1. Use `tunnel-status` to verify the public URL is ready
+2. Create a password user: `bash selfskill/scripts/run.sh add-user <username> <password>`
+3. Share the `https://xxx.trycloudflare.com` URL with the remote device
+4. Log in with the password user on the remote device
+
+> ⚠️ The `trycloudflare.com` URL is **temporary** and changes each time the tunnel restarts. If you restart the tunnel, you need to share the new URL again.
 
 ---
 

@@ -337,7 +337,12 @@ def cmd_groups(args):
             _err(code, body)
 
     elif args.action == "create":
-        data = json.loads(args.data) if args.data else {"name": args.name or "新群组"}
+        if not args.team_name:
+            print("❌ 请指定 --team-name", file=sys.stderr); return
+        data = json.loads(args.data) if args.data else {
+            "name": args.name or "新群组",
+            "team_name": args.team_name,
+        }
         code, body = _req("POST", base, headers=hdrs, data=data)
         if code in (200, 201):
             print("✅ 群组已创建")
@@ -364,6 +369,8 @@ def cmd_groups(args):
             print("❌ 请指定 --group-id", file=sys.stderr); return
         url = f"{base}/{args.group_id}/messages"
         data = {"content": args.message or ""}
+        if args.sender:
+            data["sender"] = args.sender
         code, body = _req("POST", url, headers=hdrs, data=data)
         if code in (200, 201):
             print("✅ 消息已发送")
@@ -1636,8 +1643,28 @@ def cmd_teams(args):
         else:
             _err(code, body)
 
+    elif act == "snapshot-preview":
+        if not args.team_name:
+            print("❌ 请指定 --team-name", file=sys.stderr); return
+        data = {"team": args.team_name}
+        code, body = _req("POST", f"{FRONT_BASE}/teams/snapshot/preview",
+                           headers=_front_headers(), data=data, timeout=60)
+        if code == 200:
+            # Output full JSON directly
+            _pp(body)
+        else:
+            _err(code, body)
+
     elif act == "snapshot-download":
         data = {"team": args.team_name or ""}
+        # Parse --include JSON for selective export
+        if args.include:
+            try:
+                include_filter = json.loads(args.include)
+                data["include"] = include_filter
+            except json.JSONDecodeError:
+                print("❌ --include 参数必须是有效的 JSON，例如: '{\"agents\":true,\"personas\":true}'", file=sys.stderr)
+                return
         code, body = _req("POST", f"{FRONT_BASE}/teams/snapshot/download",
                            headers=_front_headers(), data=data, timeout=60)
         if code == 200:
@@ -1646,6 +1673,8 @@ def cmd_teams(args):
                 with open(out, "wb") as f:
                     f.write(body)
                 print(f"✅ 快照已保存: {out} ({len(body)} bytes)")
+                if args.include:
+                    print(f"   导出选项: {args.include}")
             else:
                 _pp(body)
         else:
@@ -1902,7 +1931,9 @@ def build_parser():
                    help="操作 (默认: list)")
     c.add_argument("--group-id", help="群组 ID")
     c.add_argument("--name", help="群组名称 (创建时)")
+    c.add_argument("--team-name", help="Team 名称 (创建时)")
     c.add_argument("--message", help="消息内容 (send 时)")
+    c.add_argument("--sender", help="发送者标识 (send 时，用于 agent 认证，格式: 'ext#agent名')")
     c.add_argument("--data", help="JSON 数据")
     c.add_argument("--after-id", help="增量获取消息 (messages 时)")
 
@@ -1964,13 +1995,14 @@ def build_parser():
                             "add-ext-member", "delete-ext-member",
                             "update-ext-member", "personas", "add-persona",
                             "update-persona", "delete-persona",
-                            "snapshot-download", "snapshot-upload"],
+                            "snapshot-preview", "snapshot-download", "snapshot-upload"],
                    help="操作 (默认: list)")
     c.add_argument("--team-name", help="Team 名称")
     c.add_argument("--tag", help="人设 tag (update-persona/delete-persona 时)")
     c.add_argument("--data", help="JSON 数据")
     c.add_argument("-o", "--output", help="输出文件 (snapshot-download 时)")
     c.add_argument("--file", help="上传文件路径 (snapshot-upload 时)")
+    c.add_argument("--include", help='选择性导出 JSON (snapshot-download 时)，例如: \'{"agents":true,"personas":true,"skills":true,"cron":true,"workflows":true}\'')
 
     # topics
     c = sub.add_parser("topics", help="OASIS 话题管理")

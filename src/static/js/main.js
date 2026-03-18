@@ -1604,7 +1604,7 @@ function onAgentTeamChange() {
     loadSessionList();
 }
 
-// Helper: load internal agent meta as a map { session_id: meta }
+// Helper: load internal agent meta as a map { session_id: meta } + all known sessions set
 async function _loadAgentMetaMap(team = '') {
     try {
         const url = team ? `/internal_agents?team=${encodeURIComponent(team)}` : '/internal_agents';
@@ -1614,8 +1614,9 @@ async function _loadAgentMetaMap(team = '') {
         if (data.agents) {
             for (const a of data.agents) map[a.session] = a.meta || {};
         }
-        return map;
-    } catch (e) { return {}; }
+        const allKnown = new Set(data.all_known_sessions || []);
+        return { map, allKnown };
+    } catch (e) { return { map: {}, allKnown: new Set() }; }
 }
 
 // Resolve display title: prefer agent meta name, fallback to original title
@@ -1629,8 +1630,8 @@ async function editAgentMeta(sessionId) {
     // Load current meta from backend
     let existingMeta = {};
     try {
-        const agentMap = await _loadAgentMetaMap(_currentAgentTeam);
-        existingMeta = agentMap[sessionId] || {};
+        const agentResult = await _loadAgentMetaMap(_currentAgentTeam);
+        existingMeta = agentResult.map[sessionId] || {};
     } catch (e) { /* ignore */ }
     // If tools is object, convert back to comma string for display
     if (existingMeta.tools && typeof existingMeta.tools === 'object') {
@@ -1680,7 +1681,7 @@ function startHistoryPolling() {
             // sidebar 未打开也刷新状态（发光效果），以便打开时立即可见
             refreshSessionStatus();
         }
-    }, 1000);
+    }, 3000);
 }
 function stopHistoryPolling() {
     if (_historyPollingTimer) { clearInterval(_historyPollingTimer); _historyPollingTimer = null; }
@@ -1728,15 +1729,21 @@ function closeSessionSidebar() {
 let sessionFilterMode = 'named';
 // Cached agent meta map (session_id → {name, tag, ...}), refreshed on each loadSessionList/refreshHistoryList
 let _cachedAgentMap = {};
+// All known session IDs across all JSON files (public + all teams), for unnamed detection
+let _allKnownSessions = new Set();
 
 function isNamedSession(sessionId) {
     const meta = _cachedAgentMap[sessionId];
-    return meta && meta.name;
+    return !!(meta && meta.name);
 }
 
 function shouldShowSession(sessionId) {
-    const named = isNamedSession(sessionId);
-    return sessionFilterMode === 'named' ? named : !named;
+    if (sessionFilterMode === 'named') {
+        return isNamedSession(sessionId);
+    } else {
+        // Unnamed = not in ANY json across all sources
+        return !_allKnownSessions.has(sessionId);
+    }
 }
 
 function toggleNamedSessionsVisible() {
@@ -1758,8 +1765,10 @@ async function loadSessionList() {
     }
     try {
         // Load sessions and agent meta in parallel
-        const [resp, agentMap] = await Promise.all([fetch('/proxy_sessions'), _loadAgentMetaMap(_currentAgentTeam)]);
-        _cachedAgentMap = agentMap; // cache for shouldShowSession
+        const [resp, agentResult] = await Promise.all([fetch('/proxy_sessions'), _loadAgentMetaMap(_currentAgentTeam)]);
+        _cachedAgentMap = agentResult.map;
+        _allKnownSessions = agentResult.allKnown;
+        const agentMap = agentResult.map;
         const data = await resp.json();
         // Merge: add sessions from agent JSON that are not in proxy_sessions
         const allSessions = (data.sessions || []).slice();
@@ -1803,14 +1812,16 @@ async function loadSessionList() {
 // 增量刷新：不重建DOM，只更新标题/计数 + 状态发光
 async function refreshHistoryList() {
     try {
-        const [sessResp, statusResp, agentMap] = await Promise.all([
+        const [sessResp, statusResp, agentResult] = await Promise.all([
             fetch('/proxy_sessions'),
             fetch('/proxy_sessions_status'),
             _loadAgentMetaMap(_currentAgentTeam)
         ]);
         const sessData = await sessResp.json();
         const statusData = statusResp.ok ? await statusResp.json() : {};
-        _cachedAgentMap = agentMap; // cache for shouldShowSession
+        _cachedAgentMap = agentResult.map;
+        _allKnownSessions = agentResult.allKnown;
+        const agentMap = agentResult.map;
         const sessions = sessData.sessions || [];
         // Merge: add named sessions from agent JSON that are not in proxy_sessions
         const seenIds = new Set(sessions.map(s => s.session_id));
@@ -2067,6 +2078,7 @@ async function switchToSession(sessionId, force = false) {
                         ${t('history_no_msg')}
                     </div>
                 </div>`;
+            hidePageLoading();
             return;
         }
 
@@ -2976,8 +2988,8 @@ async function handleSend() {
     const fileNames = pendingFiles.map(f => f.name);
     const audiosToSend = pendingAudios.map(a => ({ base64: a.base64, name: a.name, format: a.format }));
     const audioNames = pendingAudios.map(a => a.name);
-    const workflowsToSend = pendingWorkflows.map(w => ({ name: w.name, yaml: w.yaml }));
-    const workflowNames = pendingWorkflows.map(w => w.name);
+    const workflowsToSend = pendingWorkflows.map(w => ({ name: w.name, team: w.team, displayName: w.displayName, yaml: w.yaml }));
+    const workflowNames = pendingWorkflows.map(w => w.displayName);
 
     const label = text || (imagePreviewSrcs.length ? '('+t('image_placeholder')+')' : audioNames.length ? '('+t('audio_placeholder')+')' : workflowNames.length ? '(workflow)' : '('+t('file_placeholder')+')');
     appendMessage(label, true, imagePreviewSrcs, fileNames, audioNames, workflowNames);
@@ -3004,7 +3016,9 @@ async function handleSend() {
         // --- 构造 workflow 前缀（隐藏在消息中发送给后端） ---
         let workflowPrefix = '';
         for (const wf of workflowsToSend) {
-            workflowPrefix += `【oasis workflow，use it now】\nWorkflow: ${wf.name}\n` +
+            workflowPrefix += `【oasis workflow, use it now】\n` +
+                `Team Name: ${wf.team || '(non-team)'}\n` +
+                `YAML Name: ${wf.name}\n` +
                 (wf.yaml ? `---\n${wf.yaml}\n---\n` : '');
         }
         const fullText_to_send = workflowPrefix + text;
@@ -3238,7 +3252,7 @@ function renderWorkflowPreviews() {
     if (!pendingWorkflows.length) { area.style.display = 'none'; return; }
     area.style.display = 'flex';
     area.innerHTML = pendingWorkflows.map((wf, i) =>
-        `<span class="workflow-tag">📋 Workflow: ${escapeHtml(wf.name)}<span class="wf-remove" onclick="removeWorkflow(${i})">&times;</span></span>`
+        `<span class="workflow-tag">📋 Workflow: ${escapeHtml(wf.displayName)}<span class="wf-remove" onclick="removeWorkflow(${i})">&times;</span></span>`
     ).join('');
 }
 
@@ -3346,7 +3360,7 @@ async function addWorkflowToContext(name, team) {
     team = team || '';
     const displayName = team ? `${team}/${name}` : name;
     // Avoid duplicate
-    if (pendingWorkflows.some(w => w.name === displayName)) return;
+    if (pendingWorkflows.some(w => w.displayName === displayName)) return;
 
     // Load raw YAML content for this workflow (team-scoped)
     let yamlText = '';
@@ -3359,7 +3373,7 @@ async function addWorkflowToContext(name, team) {
         console.warn('Failed to load workflow YAML:', e);
     }
 
-    pendingWorkflows.push({ name: displayName, yaml: yamlText });
+    pendingWorkflows.push({ name: name, team: team, displayName: displayName, yaml: yamlText });
     renderWorkflowPreviews();
     inputField.focus();
 }
