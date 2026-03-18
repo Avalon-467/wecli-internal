@@ -22,6 +22,7 @@
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --header-h: 52px;
     --input-h: 56px;
+    --oasis-width: 320px;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -60,6 +61,13 @@
     padding: 0 16px; height: 34px; border-radius: 17px;
   }
   .header-btn-primary:active { background: var(--primary-dark); }
+  .header-btn-icon {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff; font-size: 13px; font-weight: 600;
+    padding: 0 12px; height: 32px; border-radius: 16px;
+    gap: 4px;
+  }
+  .header-btn-icon:active { opacity: 0.9; }
 
   /* ── Page transitions ── */
   .page {
@@ -272,6 +280,18 @@
   .send-btn:active { background: var(--primary-dark); }
   .send-btn:disabled { background: #c8c8c8; cursor: default; }
 
+  .workflow-btn {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff; border: none; border-radius: 6px;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .workflow-btn:active { opacity: 0.9; }
+  .workflow-btn.active { box-shadow: 0 0 0 2px #667eea; }
+
   /* ── Members drawer ── */
   .drawer-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -340,6 +360,143 @@
   .drawer-actions button:active { background: #e8e8e8; }
   .drawer-actions button.danger { color: #f55; border-color: #f55; }
 
+  /* ── Workflow selector popup ── */
+  .workflow-popup {
+    position: fixed;
+    bottom: calc(var(--input-h) + var(--safe-bottom) + 10px);
+    left: 10px; right: 10px;
+    max-height: 320px;
+    background: var(--bg-card);
+    border-radius: 12px;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+    z-index: 160;
+    display: flex; flex-direction: column;
+    opacity: 0; transform: translateY(20px);
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .workflow-popup.show {
+    opacity: 1; transform: translateY(0);
+    pointer-events: auto;
+  }
+  .workflow-popup-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px; font-weight: 600; color: var(--text);
+  }
+  .workflow-popup-body {
+    flex: 1; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 0;
+  }
+  .workflow-item {
+    display: flex; align-items: center;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-bottom: 1px solid var(--border);
+  }
+  .workflow-item:last-child { border-bottom: none; }
+  .workflow-item:active, .workflow-item.selected {
+    background: rgba(102, 126, 234, 0.1);
+  }
+  .workflow-icon {
+    width: 40px; height: 40px; border-radius: 8px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .workflow-info { margin-left: 12px; flex: 1; }
+  .workflow-name { font-size: 15px; font-weight: 500; }
+  .workflow-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .workflow-empty {
+    text-align: center; padding: 30px;
+    color: var(--text-hint); font-size: 14px;
+  }
+
+  /* ── OASIS Sidebar ── */
+  .oasis-sidebar {
+    position: fixed; top: 0; right: calc(-1 * var(--oasis-width)); bottom: 0;
+    width: var(--oasis-width);
+    background: var(--bg-card);
+    border-left: 1px solid var(--border);
+    z-index: 180;
+    transition: right 0.3s ease;
+    display: flex; flex-direction: column;
+  }
+  .oasis-sidebar.show { right: 0; }
+
+  .oasis-header {
+    height: var(--header-h);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(135deg, #f5f7fa 0%, #e4e8eb 100%);
+  }
+  .oasis-header-title {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 15px; font-weight: 600;
+  }
+  .oasis-header-actions {
+    display: flex; align-items: center; gap: 4px;
+  }
+  .oasis-header-btn {
+    width: 28px; height: 28px; border: none; background: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 14px; color: var(--text-secondary);
+    border-radius: 4px;
+  }
+  .oasis-header-btn:active { background: rgba(0,0,0,0.05); }
+
+  .oasis-body {
+    flex: 1; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .oasis-topic-list { padding: 8px 0; }
+  .oasis-topic-item {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .oasis-topic-item:active { background: #f5f5f5; }
+  .oasis-topic-item.active { background: rgba(102, 126, 234, 0.08); }
+  .oasis-topic-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .oasis-status-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10px; font-weight: 600;
+  }
+  .oasis-status-badge.running { background: #e6f7ff; color: #1890ff; }
+  .oasis-status-badge.done { background: #f6ffed; color: #52c41a; }
+  .oasis-status-badge.cancelled { background: #fff2e8; color: #fa8c16; }
+
+  .oasis-topic-question {
+    font-size: 13px; font-weight: 500;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .oasis-topic-meta {
+    font-size: 11px; color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  .oasis-empty {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 200px; color: var(--text-hint);
+  }
+  .oasis-empty-icon { font-size: 40px; margin-bottom: 8px; }
+  .oasis-empty-text { font-size: 13px; }
+
   /* ── Toast ── */
   .toast {
     position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%);
@@ -401,9 +558,9 @@
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">自定义标识 <span style="color:var(--text-hint);">(可选)</span></label>
       <input type="text" id="create-custom-name" placeholder="用于区分同名群聊，例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" oninput="updateGroupNamePreview()" onkeydown="if(event.key==='Enter')submitCreateGroup()">
     </div>
-    <div style="margin-bottom:16px;padding:12px;background:var(--bg-page);border-radius:8px;border:1px solid var(--border);">
+    <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:8px;border:1px solid var(--border);">
       <label style="display:block;font-size:12px;color:var(--text-hint);margin-bottom:4px;">群聊名称预览</label>
-      <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text-primary);">请选择团队</div>
+      <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);">请选择团队</div>
     </div>
     <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">创建群聊</button>
   </div>
@@ -414,12 +571,16 @@
   <div class="header">
     <button class="header-btn" onclick="goBack()" title="返回">←</button>
     <div class="header-title" id="chat-title">群聊</div>
-    <button class="header-btn" onclick="toggleDrawer()" title="成员">👥</button>
+    <div style="display:flex;gap:6px;">
+      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="OASIS">🏛️</button>
+      <button class="header-btn" onclick="toggleDrawer()" title="成员">👥</button>
+    </div>
   </div>
   <div class="chat-body" id="chat-body">
     <!-- Messages will be rendered here -->
   </div>
   <div class="input-bar">
+    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">⚙️</button>
     <textarea id="msg-input" placeholder="输入消息…" rows="1"
               onkeydown="handleInputKey(event)"
               oninput="handleInputForMention()"></textarea>
@@ -439,10 +600,38 @@
   </div>
 </div>
 
+<!-- Workflow selector popup -->
+<div class="workflow-popup" id="workflow-popup">
+  <div class="workflow-popup-header">
+    <span>选择团队工作流</span>
+    <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
+  </div>
+  <div class="workflow-popup-body" id="workflow-list">
+    <!-- Workflow items will be rendered here -->
+  </div>
+</div>
+
 <!-- Mention popup -->
 <div class="mention-popup" id="mention-popup">
   <div class="mention-popup-header">选择要@的成员</div>
   <div class="mention-popup-body" id="mention-popup-body"></div>
+</div>
+
+<!-- OASIS Sidebar -->
+<div class="oasis-sidebar" id="oasis-sidebar">
+  <div class="oasis-header">
+    <div class="oasis-header-title">
+      <span>🏛️</span>
+      <span>TeamsWork</span>
+    </div>
+    <div class="oasis-header-actions">
+      <button class="oasis-header-btn" onclick="refreshOasisTopics()" title="刷新">🔄</button>
+      <button class="oasis-header-btn" onclick="toggleOasisSidebar()" title="关闭">✕</button>
+    </div>
+  </div>
+  <div class="oasis-body" id="oasis-body">
+    <div class="oasis-topic-list" id="oasis-topic-list"></div>
+  </div>
 </div>
 
 <!-- Toast -->
@@ -452,8 +641,10 @@
 // ── State ──
 let currentGroupId = null;
 let currentGroupName = '';
+let currentTeamName = '';
 let lastMsgId = 0;
 let pollTimer = null;
+let oasisPollTimer = null;
 let isMuted = false;
 let groups = [];
 let currentMembers = [];  // Store members for @ mention
@@ -463,6 +654,8 @@ let mentionState = {
   selectedIndex: 0,
   filteredMembers: []
 };
+let selectedWorkflow = null;  // Selected workflow for context
+let workflows = [];  // Available workflows
 
 // ── API helpers ──
 const API = '';  // same origin
@@ -474,7 +667,14 @@ async function api(method, path, body) {
     opts.body = JSON.stringify(body);
   }
   const resp = await fetch(API + path, opts);
-  const data = await resp.json();
+  const text = await resp.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch (e) {
+    if (!resp.ok) throw new Error(text || `HTTP ${resp.status}`);
+    throw new Error('Invalid JSON response: ' + text.substring(0, 100));
+  }
   if (!resp.ok) throw new Error(data.error || data.detail || `HTTP ${resp.status}`);
   return data;
 }
@@ -621,12 +821,16 @@ async function openChat(groupId, name) {
 
   try {
     const data = await api('GET', `/proxy_groups/${groupId}`);
+    // Use team_name from server response (stored in DB)
+    currentTeamName = data.team_name || groupId;
     renderMembers(data.members || []);
     renderMessages(data.messages || []);
     // Check mute status
     const muteData = await api('GET', `/proxy_groups/${groupId}/mute_status`);
     isMuted = muteData.muted;
     updateMuteBtn();
+    // Load workflows for this team
+    await loadWorkflows();
   } catch (e) {
     toast('加载失败: ' + e.message);
   }
@@ -636,8 +840,11 @@ async function openChat(groupId, name) {
 
 function goBack() {
   stopPolling();
+  stopOasisPolling();
   document.getElementById('page-chat').classList.add('hidden');
+  document.getElementById('oasis-sidebar').classList.remove('show');
   currentGroupId = null;
+  currentTeamName = '';
   refreshGroups();
 }
 
@@ -709,9 +916,14 @@ async function sendMessage() {
   input.value = '';
 
   try {
-    await api('POST', `/proxy_groups/${currentGroupId}/messages`, { content: text });
-    // Poll will pick up the message
-    await pollNewMessages();
+    // If workflow is selected, start the workflow with text as question
+    if (selectedWorkflow) {
+      await startWorkflow(text, selectedWorkflow);
+    } else {
+      await api('POST', `/proxy_groups/${currentGroupId}/messages`, { content: text });
+      // Poll will pick up the message
+      await pollNewMessages();
+    }
   } catch (e) {
     toast('发送失败: ' + e.message);
     input.value = text;
@@ -728,6 +940,189 @@ function handleInputKey(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     sendMessage();
+  }
+}
+
+// ── Workflow functions ──
+async function loadWorkflows() {
+  if (!currentTeamName) {
+    workflows = [];
+    return;
+  }
+  try {
+    const data = await api('GET', `/proxy_visual/load-layouts?team=${encodeURIComponent(currentTeamName)}`);
+    workflows = Array.isArray(data) ? data : [];
+  } catch (e) {
+    console.error('Failed to load workflows:', e);
+    workflows = [];
+  }
+}
+
+function toggleWorkflowPopup() {
+  const popup = document.getElementById('workflow-popup');
+  const btn = document.getElementById('workflow-btn');
+  
+  if (popup.classList.contains('show')) {
+    closeWorkflowPopup();
+  } else {
+    renderWorkflowList();
+    popup.classList.add('show');
+    btn.classList.add('active');
+  }
+}
+
+function closeWorkflowPopup() {
+  document.getElementById('workflow-popup').classList.remove('show');
+  document.getElementById('workflow-btn').classList.remove('active');
+}
+
+function renderWorkflowList() {
+  const container = document.getElementById('workflow-list');
+  
+  if (!workflows.length) {
+    container.innerHTML = '<div class="workflow-empty">暂无团队工作流<br><span style="font-size:12px;">请在可视化编排中创建</span></div>';
+    return;
+  }
+
+  container.innerHTML = workflows.map((w, idx) => {
+    const isSelected = selectedWorkflow === w;
+    return `
+      <div class="workflow-item ${isSelected ? 'selected' : ''}" onclick="selectWorkflow('${esc(w)}')">
+        <div class="workflow-icon">📋</div>
+        <div class="workflow-info">
+          <div class="workflow-name">${esc(w)}</div>
+          <div class="workflow-desc">${isSelected ? '✓ 已选择' : '点击选择作为上下文'}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function selectWorkflow(name) {
+  if (selectedWorkflow === name) {
+    selectedWorkflow = null;
+    document.getElementById('msg-input').placeholder = '输入消息…';
+  } else {
+    selectedWorkflow = name;
+    document.getElementById('msg-input').placeholder = `输入问题启动工作流「${name}」…`;
+  }
+  closeWorkflowPopup();
+  renderWorkflowList();
+  updateWorkflowBtn();
+}
+
+function updateWorkflowBtn() {
+  const btn = document.getElementById('workflow-btn');
+  if (selectedWorkflow) {
+    btn.style.background = 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)';
+    btn.textContent = '✓';
+  } else {
+    btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+    btn.textContent = '⚙️';
+  }
+}
+
+async function startWorkflow(question, workflowName) {
+  if (!currentTeamName) {
+    toast('无法启动工作流：未找到团队');
+    return;
+  }
+  
+  try {
+    // Load the workflow YAML
+    const yamlData = await api('GET', `/proxy_visual/load-yaml-raw/${encodeURIComponent(workflowName)}?team=${encodeURIComponent(currentTeamName)}`);
+    const yamlContent = yamlData.yaml || '';
+    
+    // Create OASIS topic
+    const result = await api('POST', '/proxy_oasis/topics', {
+      question: question,
+      schedule_yaml: yamlContent,
+      team: currentTeamName,
+      max_rounds: 5,
+      discussion: false  // Execute mode
+    });
+    
+    if (result.topic_id) {
+      toast(`✅ 工作流已启动: ${result.topic_id}`);
+      // Open OASIS sidebar to show progress
+      if (!document.getElementById('oasis-sidebar').classList.contains('show')) {
+        toggleOasisSidebar();
+      }
+      refreshOasisTopics();
+    } else {
+      toast('启动工作流失败: ' + (result.error || '未知错误'));
+    }
+  } catch (e) {
+    toast('启动工作流失败: ' + e.message);
+  }
+}
+
+// ── OASIS Sidebar ──
+function toggleOasisSidebar() {
+  const sidebar = document.getElementById('oasis-sidebar');
+  if (sidebar.classList.contains('show')) {
+    sidebar.classList.remove('show');
+    stopOasisPolling();
+  } else {
+    sidebar.classList.add('show');
+    refreshOasisTopics();
+    startOasisPolling();
+  }
+}
+
+async function refreshOasisTopics() {
+  try {
+    const topics = await api('GET', '/proxy_oasis/topics');
+    renderOasisTopics(topics);
+  } catch (e) {
+    console.error('Failed to load OASIS topics:', e);
+  }
+}
+
+function renderOasisTopics(topics) {
+  const container = document.getElementById('oasis-topic-list');
+  
+  if (!topics || !topics.length) {
+    container.innerHTML = `
+      <div class="oasis-empty">
+        <div class="oasis-empty-icon">🏛️</div>
+        <div class="oasis-empty-text">暂无讨论话题</div>
+      </div>`;
+    return;
+  }
+
+  // Sort: discussing first, then by created_at desc
+  topics.sort((a, b) => {
+    if (a.status === 'discussing' && b.status !== 'discussing') return -1;
+    if (b.status === 'discussing' && a.status !== 'discussing') return 1;
+    return (b.created_at || 0) - (a.created_at || 0);
+  });
+
+  container.innerHTML = topics.map(t => {
+    const statusClass = t.status === 'discussing' ? 'running' : 
+                        t.status === 'done' ? 'done' : 'cancelled';
+    const statusText = t.status === 'discussing' ? '运行中' :
+                       t.status === 'done' ? '完成' : '已取消';
+    return `
+      <div class="oasis-topic-item" onclick="window.open('/?topic=${t.topic_id}', '_blank')">
+        <div class="oasis-topic-header">
+          <span class="oasis-status-badge ${statusClass}">${statusText}</span>
+          <span style="font-size:11px;color:var(--text-hint);">${t.created_at ? formatTime(t.created_at) : ''}</span>
+        </div>
+        <div class="oasis-topic-question">${esc(t.question || '')}</div>
+        <div class="oasis-topic-meta">💬 ${t.post_count || 0} · 🔄 ${t.current_round || 0}/${t.max_rounds || 5}</div>
+      </div>`;
+  }).join('');
+}
+
+function startOasisPolling() {
+  stopOasisPolling();
+  oasisPollTimer = setInterval(refreshOasisTopics, 5000);
+}
+
+function stopOasisPolling() {
+  if (oasisPollTimer) {
+    clearInterval(oasisPollTimer);
+    oasisPollTimer = null;
   }
 }
 
@@ -1024,12 +1419,18 @@ function scrollToBottom() {
 document.addEventListener('DOMContentLoaded', () => {
   refreshGroups();
 
-  // Click outside to close mention popup
+  // Click outside to close popups
   document.addEventListener('click', (e) => {
     const popup = document.getElementById('mention-popup');
     const input = document.getElementById('msg-input');
     if (mentionState.active && !popup.contains(e.target) && e.target !== input) {
       closeMentionPopup();
+    }
+    
+    const workflowPopup = document.getElementById('workflow-popup');
+    const workflowBtn = document.getElementById('workflow-btn');
+    if (workflowPopup.classList.contains('show') && !workflowPopup.contains(e.target) && e.target !== workflowBtn) {
+      closeWorkflowPopup();
     }
   });
 });

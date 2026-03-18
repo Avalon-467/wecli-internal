@@ -9,9 +9,20 @@ async def init_group_db(group_db_path: str) -> None:
                 group_id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 owner TEXT NOT NULL,
+                team_name TEXT,
+                custom_name TEXT,
                 created_at REAL NOT NULL
             )
         """)
+        # Migration: add team_name and custom_name columns if they don't exist
+        try:
+            await db.execute("ALTER TABLE groups ADD COLUMN team_name TEXT")
+        except Exception:
+            pass  # Column already exists
+        try:
+            await db.execute("ALTER TABLE groups ADD COLUMN custom_name TEXT")
+        except Exception:
+            pass  # Column already exists
         await db.execute("""
             CREATE TABLE IF NOT EXISTS group_members (
                 group_id TEXT NOT NULL,
@@ -54,13 +65,15 @@ async def create_group_with_members(
     group_id: str,
     name: str,
     owner: str,
+    team_name: str = "",
+    custom_name: str = "",
     created_at: float,
     members: list[dict],
 ) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "INSERT INTO groups (group_id, name, owner, created_at) VALUES (?, ?, ?, ?)",
-            (group_id, name, owner, created_at),
+            "INSERT INTO groups (group_id, name, owner, team_name, custom_name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (group_id, name, owner, team_name, custom_name, created_at),
         )
         await db.execute(
             "INSERT INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 0, 'owner', ?)",

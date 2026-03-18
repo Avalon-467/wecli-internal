@@ -496,6 +496,8 @@ class GroupService:
             group_id=group_id,
             name=req.name,
             owner=uid,
+            team_name=req.team_name,
+            custom_name=req.custom_name or "",
             created_at=now,
             members=members,
         )

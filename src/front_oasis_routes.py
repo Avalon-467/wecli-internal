@@ -1,4 +1,4 @@
-from flask import Response, jsonify, session
+from flask import Response, jsonify, request, session
 import requests
 
 from logging_utils import get_logger
@@ -23,6 +23,26 @@ def register_oasis_routes(app, *, oasis_base_url: str) -> None:
         except Exception as e:
             logger.warning("Error fetching topics for user=%s: %s", user_id, e)
             return jsonify([]), 200
+
+    @app.route("/proxy_oasis/topics", methods=["POST"])
+    def proxy_oasis_create_topic():
+        """Create a new OASIS topic/workflow from frontend."""
+        user_id = session.get("user_id", "")
+        try:
+            headers = {"Content-Type": "application/json"}
+            body = request.get_json(silent=True) or {}
+            # Inject user_id
+            body["user_id"] = user_id
+            r = requests.post(
+                "{base}/topics".format(base=oasis_base_url),
+                json=body,
+                headers=headers,
+                timeout=30,
+            )
+            return jsonify(r.json()), r.status_code
+        except Exception as e:
+            logger.warning("Error creating topic for user=%s: %s", user_id, e)
+            return jsonify({"error": str(e)}), 500
 
     @app.route("/proxy_oasis/topics/<topic_id>")
     def proxy_oasis_topic_detail(topic_id):

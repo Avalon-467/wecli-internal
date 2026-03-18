@@ -1058,7 +1058,11 @@ def save_layout():
 @app.route("/api/load-layouts", methods=["GET"])
 def load_layouts():
     """List all saved YAML workflows as available layouts."""
-    yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "oasis", "yaml")
+    team = request.args.get("team", "").strip()
+    if team:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "teams", team, "oasis", "yaml")
+    else:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "oasis", "yaml")
     if not os.path.isdir(yaml_dir):
         return jsonify([])
 
@@ -1074,8 +1078,12 @@ def load_layout(name: str):
     """Load a layout by reading the YAML file and converting to layout on-the-fly."""
     from mcp_oasis import _yaml_to_layout_data
 
+    team = request.args.get("team", "").strip()
     safe_name = "".join(c for c in name if c.isalnum() or c in "-_ ").strip()
-    yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "oasis", "yaml")
+    if team:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "teams", team, "oasis", "yaml")
+    else:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "oasis", "yaml")
     fpath = os.path.join(yaml_dir, f"{safe_name}.yaml")
     if not os.path.isfile(fpath):
         fpath = os.path.join(yaml_dir, f"{safe_name}.yml")
@@ -1091,6 +1099,27 @@ def load_layout(name: str):
         return jsonify(layout)
     except Exception as e:
         return jsonify({"error": f"YAML-to-layout conversion failed: {e}"}), 500
+
+
+@app.route("/api/load-yaml-raw/<name>", methods=["GET"])
+def load_yaml_raw(name: str):
+    """Load raw YAML content for a workflow."""
+    team = request.args.get("team", "").strip()
+    safe_name = "".join(c for c in name if c.isalnum() or c in "-_ ").strip()
+    if team:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "teams", team, "oasis", "yaml")
+    else:
+        yaml_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", "default", "oasis", "yaml")
+    fpath = os.path.join(yaml_dir, f"{safe_name}.yaml")
+    if not os.path.isfile(fpath):
+        fpath = os.path.join(yaml_dir, f"{safe_name}.yml")
+    if not os.path.isfile(fpath):
+        return jsonify({"error": "YAML not found"}), 404
+
+    with open(fpath, "r", encoding="utf-8") as f:
+        yaml_content = f.read()
+
+    return jsonify({"yaml": yaml_content, "name": safe_name})
 
 
 if __name__ == "__main__":

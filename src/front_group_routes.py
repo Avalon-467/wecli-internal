@@ -28,13 +28,18 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
         try:
             headers = _group_auth_headers()
             headers["Content-Type"] = "application/json"
+            body = request.get_json(silent=True) or {}
             r = requests.post(
                 "http://127.0.0.1:{port}/groups".format(port=port_agent),
-                json=request.get_json(silent=True),
+                json=body,
                 headers=headers,
                 timeout=10,
             )
-            return jsonify(r.json()), r.status_code
+            # Ensure we always return valid JSON
+            try:
+                return jsonify(r.json()), r.status_code
+            except Exception:
+                return jsonify({"error": r.text or "Unknown error"}), r.status_code
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
