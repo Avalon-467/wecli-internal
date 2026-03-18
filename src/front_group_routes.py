@@ -162,3 +162,15 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             return jsonify(r.json()), r.status_code
         except Exception as e:
             return jsonify({"sessions": [], "error": str(e)}), 500
+
+    @app.route("/proxy_groups/<group_id>/sync_members", methods=["POST"])
+    def proxy_sync_members(group_id):
+        try:
+            r = requests.post(
+                "http://127.0.0.1:{port}/groups/{group_id}/sync_members".format(port=port_agent, group_id=group_id),
+                headers=_group_auth_headers(),
+                timeout=30,
+            )
+            return jsonify(r.json()), r.status_code
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500

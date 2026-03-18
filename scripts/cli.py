@@ -447,6 +447,16 @@ def cmd_groups(args):
         else:
             _err(code, body)
 
+    elif args.action == "sync-members":
+        if not args.group_id:
+            print("❌ 请指定 --group-id", file=sys.stderr); return
+        code, body = _req("POST", f"{base}/{args.group_id}/sync_members", headers=hdrs)
+        if code == 200:
+            print("✅ 群成员已同步")
+            _pp(body)
+        else:
+            _err(code, body)
+
 
 # ── sessions-status: 所有会话忙碌状态 ────────────────────────────────
 def cmd_sessions_status(args):
@@ -1932,7 +1942,7 @@ def build_parser():
     c.add_argument("action", nargs="?", default="list",
                    choices=["list", "create", "get", "update", "delete",
                             "messages", "send", "mute", "unmute",
-                            "mute-status", "sessions"],
+                            "mute-status", "sessions", "sync-members"],
                    help="操作 (默认: list)")
     c.add_argument("--group-id", help="群组 ID")
     c.add_argument("--name", help="群组名称 (创建时)")

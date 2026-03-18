@@ -161,6 +161,19 @@ def _internal_auth_params(extra: dict | None = None):
 def index():
     return render_template("index.html")
 
+
+@app.route("/mobile/group_chat")
+def group_chat_mobile():
+    """移动端群组群聊页面 - 需要登录访问"""
+    return render_template("group_chat_mobile.html")
+
+
+@app.route("/mobile_group_chat")
+def group_chat_mobile_alias():
+    """移动端群组群聊页面(别名) - 需要登录访问"""
+    return render_template("group_chat_mobile.html")
+
+
 @app.route("/manifest.json")
 def manifest():
     """Serve PWA manifest for iOS/Android Add-to-Home-Screen support."""

@@ -200,6 +200,61 @@
   }
   .input-bar textarea:focus { border-color: var(--primary); }
 
+  /* ── Mention popup ── */
+  .mention-popup {
+    position: fixed;
+    bottom: calc(var(--input-h) + var(--safe-bottom) + 10px);
+    left: 10px; right: 10px;
+    max-height: 280px;
+    background: var(--bg-card);
+    border-radius: 12px;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+    z-index: 150;
+    display: flex; flex-direction: column;
+    opacity: 0; transform: translateY(20px);
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .mention-popup.show {
+    opacity: 1; transform: translateY(0);
+    pointer-events: auto;
+  }
+  .mention-popup-header {
+    display: flex; align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px; color: var(--text-secondary);
+  }
+  .mention-popup-body {
+    flex: 1; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mention-item {
+    display: flex; align-items: center;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .mention-item:active, .mention-item.selected {
+    background: rgba(7, 193, 96, 0.1);
+  }
+  .mention-item-avatar {
+    width: 36px; height: 36px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff;
+    flex-shrink: 0;
+  }
+  .mention-item-avatar.oasis { background: #409eff; }
+  .mention-item-avatar.ext   { background: #e6a23c; }
+  .mention-item-avatar.owner { background: #67c23a; }
+  .mention-item-info { margin-left: 10px; }
+  .mention-item-name { font-size: 15px; font-weight: 500; }
+  .mention-item-tag { font-size: 12px; color: var(--text-secondary); }
+  .mention-empty {
+    text-align: center; padding: 30px;
+    color: var(--text-hint); font-size: 14px;
+  }
+
   .send-btn {
     width: 60px; height: 38px;
     background: var(--primary);
@@ -241,6 +296,14 @@
     flex: 1; overflow-y: auto;
     padding: 8px 0;
   }
+
+  /* Create group modal specific */
+  #create-modal {
+    right: -320px;
+    width: 320px !important;
+    transition: right 0.3s ease;
+  }
+  #create-modal.drawer.show { right: 0 !important; }
   .member-item {
     display: flex; align-items: center;
     padding: 10px 14px;
@@ -308,10 +371,37 @@
   <div class="header">
     <div style="width:36px"></div>
     <div class="header-title">团队群聊</div>
-    <button class="header-btn" onclick="refreshGroups()" title="刷新">🔄</button>
+    <div style="display:flex;gap:4px;">
+      <button class="header-btn" onclick="showCreateGroupModal()" title="创建群聊">➕</button>
+      <button class="header-btn" onclick="refreshGroups()" title="刷新">🔄</button>
+    </div>
   </div>
   <div class="content" id="group-list-container">
     <!-- Group items will be rendered here -->
+  </div>
+</div>
+
+<!-- ═══════════════ Create Group Modal ═══════════════ -->
+<div class="drawer-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
+<div class="drawer" id="create-modal">
+  <div class="drawer-header">创建团队群聊</div>
+  <div class="drawer-body" style="padding:16px;">
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">选择团队</label>
+      <select id="create-team-select" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onchange="onTeamSelectChange()">
+        <option value="">请选择团队...</option>
+      </select>
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">群聊名称 <span style="color:var(--text-hint);">(可选)</span></label>
+      <input type="text" id="create-group-name" placeholder="例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateGroup()">
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">自定义标识 <span style="color:var(--text-hint);">(可选)</span></label>
+      <input type="text" id="create-custom-name" placeholder="用于区分同名群聊" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateGroup()">
+      <div style="font-size:12px;color:var(--text-hint);margin-top:4px;">群聊ID格式: teamname_customname</div>
+    </div>
+    <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">创建群聊</button>
   </div>
 </div>
 
@@ -327,7 +417,8 @@
   </div>
   <div class="input-bar">
     <textarea id="msg-input" placeholder="输入消息…" rows="1"
-              onkeydown="handleInputKey(event)"></textarea>
+              onkeydown="handleInputKey(event)"
+              oninput="handleInputForMention()"></textarea>
     <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
   </div>
 </div>
@@ -339,8 +430,15 @@
   <div class="drawer-body" id="member-list"></div>
   <div class="drawer-actions">
     <button id="mute-btn" onclick="toggleMute()">🔇 静音</button>
+    <button onclick="syncMembers()">🔄 同步</button>
     <button class="danger" onclick="deleteGroup()">🗑 解散</button>
   </div>
+</div>
+
+<!-- Mention popup -->
+<div class="mention-popup" id="mention-popup">
+  <div class="mention-popup-header">选择要@的成员</div>
+  <div class="mention-popup-body" id="mention-popup-body"></div>
 </div>
 
 <!-- Toast -->
@@ -354,6 +452,13 @@ let lastMsgId = 0;
 let pollTimer = null;
 let isMuted = false;
 let groups = [];
+let currentMembers = [];  // Store members for @ mention
+let mentionState = {
+  active: false,
+  startIndex: -1,
+  selectedIndex: 0,
+  filteredMembers: []
+};
 
 // ── API helpers ──
 const API = '';  // same origin
@@ -393,7 +498,7 @@ async function refreshGroups() {
 function renderGroupList(list) {
   const container = document.getElementById('group-list-container');
   if (!list.length) {
-    container.innerHTML = '<div class="empty-state"><div class="icon">💬</div><div class="text">暂无群聊，等待创建</div></div>';
+    container.innerHTML = '<div class="empty-state"><div class="icon">💬</div><div class="text">暂无群聊，点击右上角 ➕ 创建</div></div>';
     return;
   }
   container.innerHTML = list.map(g => {
@@ -411,6 +516,75 @@ function renderGroupList(list) {
         </div>
       </div>`;
   }).join('');
+}
+
+// ── Create group modal ──
+async function showCreateGroupModal() {
+  // Show modal first, then load teams
+  document.getElementById('create-modal').classList.add('show');
+  document.getElementById('create-modal-overlay').classList.add('show');
+  // Load teams list asynchronously
+  try {
+    await loadTeamsForCreate();
+  } catch (e) {
+    console.error('加载团队列表失败:', e);
+  }
+}
+
+function closeCreateModal() {
+  document.getElementById('create-modal').classList.remove('show');
+  document.getElementById('create-modal-overlay').classList.remove('show');
+  // Clear inputs
+  document.getElementById('create-group-name').value = '';
+  document.getElementById('create-custom-name').value = '';
+}
+
+async function loadTeamsForCreate() {
+  const select = document.getElementById('create-team-select');
+  try {
+    const data = await api('GET', '/teams');
+    const teams = data.teams || data || [];
+    select.innerHTML = '<option value="">请选择团队...</option>' +
+      teams.map(t => `<option value="${t}">${t}</option>`).join('');
+  } catch (e) {
+    toast('加载团队列表失败: ' + e.message);
+  }
+}
+
+function onTeamSelectChange() {
+  const teamSelect = document.getElementById('create-team-select');
+  const nameInput = document.getElementById('create-group-name');
+  if (teamSelect.value && !nameInput.value) {
+    nameInput.value = teamSelect.value;
+  }
+}
+
+async function submitCreateGroup() {
+  const teamName = document.getElementById('create-team-select').value;
+  const groupName = document.getElementById('create-group-name').value.trim();
+  const customName = document.getElementById('create-custom-name').value.trim();
+
+  if (!teamName) {
+    toast('请选择团队');
+    return;
+  }
+
+  const name = groupName || teamName;
+
+  try {
+    const data = await api('POST', '/proxy_groups', {
+      name: name,
+      team_name: teamName,
+      custom_name: customName || null
+    });
+    toast('✅ 群聊创建成功: ' + data.group_id);
+    closeCreateModal();
+    refreshGroups();
+    // Auto open the new group
+    setTimeout(() => openChat(data.group_id, name), 300);
+  } catch (e) {
+    toast('创建失败: ' + e.message);
+  }
 }
 
 // ── Open chat ──
@@ -526,6 +700,9 @@ async function sendMessage() {
 }
 
 function handleInputKey(e) {
+  // Handle @ mention popup navigation first
+  if (handleMentionKey(e)) return;
+
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     sendMessage();
@@ -558,6 +735,7 @@ function toggleDrawer() {
 }
 
 function renderMembers(members) {
+  currentMembers = members;  // Store for @ mention
   document.getElementById('member-count').textContent = `(${members.length})`;
   const list = document.getElementById('member-list');
   list.innerHTML = members.map(m => {
@@ -568,7 +746,7 @@ function renderMembers(members) {
     const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
     const initial = getInitial(name);
     return `
-      <div class="member-item" onclick="mentionMember('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
+      <div class="member-item" onclick="insertMention('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
         <div class="member-avatar ${type}">${initial}</div>
         <div class="member-info">
           <div class="member-name">${esc(name)}</div>
@@ -579,10 +757,159 @@ function renderMembers(members) {
 }
 
 function mentionMember(key, name) {
+  // Called from drawer - insert mention and close drawer
+  insertMention(key, name);
+  toggleDrawer();
+}
+
+function insertMention(key, name) {
   const input = document.getElementById('msg-input');
   input.value += `@${name} `;
   input.focus();
-  toggleDrawer();
+  closeMentionPopup();
+}
+
+// ── @ Mention popup ──
+function handleInputForMention() {
+  const input = document.getElementById('msg-input');
+  const value = input.value;
+  const cursorPos = input.selectionStart;
+
+  // Find if we're in an @mention context
+  let atIndex = -1;
+  for (let i = cursorPos - 1; i >= 0; i--) {
+    if (value[i] === '@') {
+      atIndex = i;
+      break;
+    }
+    if (value[i] === ' ' || value[i] === '\n') break;
+  }
+
+  if (atIndex === -1) {
+    closeMentionPopup();
+    return;
+  }
+
+  // Get the search text after @
+  const searchText = value.substring(atIndex + 1, cursorPos).toLowerCase();
+
+  // Filter members
+  const filtered = currentMembers.filter(m => {
+    const name = (m.title || m.session_id || m.user_id || '').toLowerCase();
+    return name.includes(searchText);
+  });
+
+  if (filtered.length === 0 && searchText.length > 0) {
+    closeMentionPopup();
+    return;
+  }
+
+  // Show popup
+  mentionState.active = true;
+  mentionState.startIndex = atIndex;
+  mentionState.selectedIndex = 0;
+  mentionState.filteredMembers = filtered.length > 0 ? filtered : currentMembers;
+
+  renderMentionPopup(mentionState.filteredMembers);
+  showMentionPopup();
+}
+
+function renderMentionPopup(members) {
+  const body = document.getElementById('mention-popup-body');
+  if (!members.length) {
+    body.innerHTML = '<div class="mention-empty">暂无成员</div>';
+    return;
+  }
+
+  body.innerHTML = members.map((m, idx) => {
+    const type = m.member_type || 'oasis';
+    const name = m.title || m.session_id || m.user_id;
+    const uid = m.user_id || '';
+    const sid = m.session_id || '';
+    const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
+    const initial = getInitial(name);
+    const selectedClass = idx === mentionState.selectedIndex ? 'selected' : '';
+    return `
+      <div class="mention-item ${selectedClass}" data-idx="${idx}" onclick="selectMentionByClick(${idx})" ontouchstart="this.classList.add('selected')" ontouchend="this.classList.remove('selected')">
+        <div class="mention-item-avatar ${type}">${initial}</div>
+        <div class="mention-item-info">
+          <div class="mention-item-name">${esc(name)}</div>
+          <div class="mention-item-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function showMentionPopup() {
+  document.getElementById('mention-popup').classList.add('show');
+}
+
+function closeMentionPopup() {
+  mentionState.active = false;
+  mentionState.startIndex = -1;
+  document.getElementById('mention-popup').classList.remove('show');
+}
+
+function selectMentionByClick(idx) {
+  mentionState.selectedIndex = idx;
+  insertSelectedMention();
+}
+
+function insertSelectedMention() {
+  const member = mentionState.filteredMembers[mentionState.selectedIndex];
+  if (!member) return;
+
+  const name = member.title || member.session_id || member.user_id;
+  const key = `${member.user_id || ''}#${member.session_id || ''}`;
+
+  const input = document.getElementById('msg-input');
+  const value = input.value;
+
+  // Replace from @ to cursor position with @name
+  const beforeAt = value.substring(0, mentionState.startIndex);
+  const afterCursor = value.substring(input.selectionStart);
+  input.value = beforeAt + `@${name} ` + afterCursor;
+
+  // Set cursor position after the mention
+  const newPos = beforeAt.length + name.length + 2; // +2 for @ and space
+  input.setSelectionRange(newPos, newPos);
+  input.focus();
+
+  closeMentionPopup();
+}
+
+function handleMentionKey(e) {
+  if (!mentionState.active) return false;
+
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      mentionState.selectedIndex = (mentionState.selectedIndex + 1) % mentionState.filteredMembers.length;
+      renderMentionPopup(mentionState.filteredMembers);
+      scrollMentionIntoView();
+      return true;
+    case 'ArrowUp':
+      e.preventDefault();
+      mentionState.selectedIndex = (mentionState.selectedIndex - 1 + mentionState.filteredMembers.length) % mentionState.filteredMembers.length;
+      renderMentionPopup(mentionState.filteredMembers);
+      scrollMentionIntoView();
+      return true;
+    case 'Enter':
+      e.preventDefault();
+      insertSelectedMention();
+      return true;
+    case 'Escape':
+      closeMentionPopup();
+      return true;
+  }
+  return false;
+}
+
+function scrollMentionIntoView() {
+  const item = document.querySelector(`#mention-popup-body .mention-item[data-idx="${mentionState.selectedIndex}"]`);
+  if (item) {
+    item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
 }
 
 // ── Mute / Delete ──
@@ -613,6 +940,20 @@ async function deleteGroup() {
     goBack();
   } catch (e) {
     toast('删除失败: ' + e.message);
+  }
+}
+
+async function syncMembers() {
+  if (!currentGroupId) return;
+  if (!confirm('确定要从team配置重新同步群成员吗？这将清除现有的agent成员并重新加载。')) return;
+  try {
+    const data = await api('POST', `/proxy_groups/${currentGroupId}/sync_members`);
+    toast(`✅ 已同步 ${data.added_members} 个成员`);
+    // Refresh members list
+    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    renderMembers(groupData.members || []);
+  } catch (e) {
+    toast('同步失败: ' + e.message);
   }
 }
 
@@ -660,6 +1001,15 @@ function scrollToBottom() {
 // ── Init ──
 document.addEventListener('DOMContentLoaded', () => {
   refreshGroups();
+
+  // Click outside to close mention popup
+  document.addEventListener('click', (e) => {
+    const popup = document.getElementById('mention-popup');
+    const input = document.getElementById('msg-input');
+    if (mentionState.active && !popup.contains(e.target) && e.target !== input) {
+      closeMentionPopup();
+    }
+  });
 });
 </script>
 </body>

@@ -228,3 +228,30 @@ async def delete_group(group_db_path: str, group_id: str) -> None:
         await db.execute("DELETE FROM group_members WHERE group_id = ?", (group_id,))
         await db.execute("DELETE FROM groups WHERE group_id = ?", (group_id,))
         await db.commit()
+
+
+async def clear_group_members(
+    group_db_path: str,
+    *,
+    group_id: str,
+    keep_owners: bool = True,
+) -> None:
+    """Clear all members from a group, optionally keeping owners.
+
+    Args:
+        group_db_path: Path to the SQLite database
+        group_id: The group ID
+        keep_owners: If True, keep members with member_type='owner'
+    """
+    async with aiosqlite.connect(group_db_path) as db:
+        if keep_owners:
+            await db.execute(
+                "DELETE FROM group_members WHERE group_id = ? AND member_type != 'owner'",
+                (group_id,),
+            )
+        else:
+            await db.execute(
+                "DELETE FROM group_members WHERE group_id = ?",
+                (group_id,),
+            )
+        await db.commit()

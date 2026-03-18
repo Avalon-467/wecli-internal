@@ -13,6 +13,7 @@ from auth_utils import extract_user_password_session, is_internal_bearer, parse_
 from checkpoint_repository import list_thread_ids_by_prefix
 from group_repository import (
     add_group_member,
+    clear_group_members,
     create_group_with_members,
     delete_group as delete_group_records,
     get_group,
@@ -482,8 +483,11 @@ class GroupService:
         # Load team members from team config
         members = _load_team_members(uid, req.team_name)
 
-        # group_id 直接使用 team_name
-        group_id = req.team_name
+        # group_id 格式: {team_name}_{custom_name} 或直接使用 team_name
+        if req.custom_name:
+            group_id = f"{req.team_name}_{req.custom_name}"
+        else:
+            group_id = req.team_name
         if await group_exists(self.group_db_path, group_id):
             raise HTTPException(status_code=409, detail=f"群聊 '{group_id}' 已存在")
         now = time.time()
@@ -495,7 +499,7 @@ class GroupService:
             created_at=now,
             members=members,
         )
-        return {"group_id": group_id, "name": req.name, "owner": uid, "team_name": req.team_name, "member_count": len(members)}
+        return {"group_id": group_id, "name": req.name, "owner": uid, "team_name": req.team_name, "custom_name": req.custom_name, "member_count": len(members)}
 
     async def list_groups(self, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
@@ -602,6 +606,54 @@ class GroupService:
             raise HTTPException(status_code=403, detail="只有群主可以删除群")
         await delete_group_records(self.group_db_path, group_id)
         return {"status": "deleted"}
+
+    async def sync_group_members(self, group_id: str, authorization: str | None):
+        """Sync group members from team configuration.
+
+        This will:
+        1. Clear all existing non-owner members
+        2. Reload members from team config (internal_agents.json + external_agents.json)
+        3. Add the reloaded members to the group
+        """
+        uid, _, _ = self.parse_group_auth(authorization)
+        owner = await get_group_owner(self.group_db_path, group_id)
+        if not owner:
+            raise HTTPException(status_code=404, detail="群聊不存在")
+        if owner != uid:
+            raise HTTPException(status_code=403, detail="只有群主可以同步群成员")
+
+        # Get team_name (group_id is team_name)
+        team_name = group_id
+
+        # Load current members from team config
+        new_members = _load_team_members(uid, team_name)
+
+        # Clear existing non-owner members
+        await clear_group_members(self.group_db_path, group_id=group_id, keep_owners=True)
+
+        # Add new members
+        now = time.time()
+        added_count = 0
+        for m in new_members:
+            m_uid = m.get("user_id", "")
+            m_sid = m.get("session_id", "default")
+            m_type = m.get("member_type", "oasis")
+            if m_uid:
+                await add_group_member(
+                    self.group_db_path,
+                    group_id=group_id,
+                    user_id=m_uid,
+                    session_id=m_sid,
+                    member_type=m_type,
+                    joined_at=now,
+                )
+                added_count += 1
+
+        return {
+            "status": "synced",
+            "group_id": group_id,
+            "added_members": added_count,
+        }
 
     async def mute_group(self, group_id: str, authorization: str | None):
         self.parse_group_auth(authorization)

@@ -73,4 +73,8 @@ def create_group_router(
     async def list_available_sessions(group_id: str, authorization: str | None = Header(None)):
         return await service.list_available_sessions(group_id, authorization)
 
+    @router.post("/groups/{group_id}/sync_members")
+    async def sync_group_members(group_id: str, authorization: str | None = Header(None)):
+        return await service.sync_group_members(group_id, authorization)
+
     return router

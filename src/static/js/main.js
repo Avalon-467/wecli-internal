@@ -189,6 +189,7 @@ const i18n = {
         tab_chat: '💬 对话',
         tab_group: '👥 团队',
         tab_orchestrate: '🤝 工作流',
+        tab_groupchat: '💬👥 群聊',
 
         // 群聊
         group_title: '👥 团队列表',
@@ -707,6 +708,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tab_chat: '💬 Chat',
         tab_group: '👥 Team',
         tab_orchestrate: '🤝 Workflow',
+        tab_groupchat: '💬👥 群聊',
 
         // Group chat
         group_title: '👥 Team List',

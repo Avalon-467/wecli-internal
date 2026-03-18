@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 class GroupCreateRequest(BaseModel):
     name: str
     team_name: str  # 关联的 team 名称，群成员从 team 配置自动加载
+    custom_name: Optional[str] = None  # 自定义群聊标识，group_id = {team_name}_{custom_name}
 
 
 class GroupUpdateRequest(BaseModel):
