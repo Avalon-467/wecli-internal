@@ -48,6 +48,7 @@ data/bark/
 # 打包产物
 build/
 dist/
+node_modules/
 *.spec
 MiniTimeBot.exe
 *.dmg

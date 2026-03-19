@@ -3652,6 +3652,10 @@ let oasisPanelOpen = false;
 let oasisCurrentTopicId = null;
 let oasisPollingTimer = null;
 let oasisStreamReader = null;
+let oasisTownModeEnabled = localStorage.getItem('oasisTownModeEnabled') === '1';
+let oasisTownAudioEnabled = localStorage.getItem('oasisTownAudioEnabled') === '1';
+let oasisTownMountedTopicId = null;
+let _overviewDetailCache = null;
 
 // BroadcastChannel for cross-tab OASIS data sharing
 const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
@@ -3691,6 +3695,104 @@ function getStatusBadge(status) {
     return map[status] || { cls: 'oasis-status-pending', text: status };
 }
 
+function getOasisTownTrackSrc() {
+    const hour = new Date().getHours();
+    if (hour < 12) return '/static/assets/audio/town-morning.mp3';
+    if (hour < 18) return '/static/assets/audio/town-afternoon.mp3';
+    return '/static/assets/audio/town-evening.mp3';
+}
+
+function updateOasisTownAudioButton() {
+    const btn = document.getElementById('oasis-town-audio-btn');
+    if (!btn) return;
+    btn.textContent = oasisTownAudioEnabled ? '♪ ON' : '♪ OFF';
+    btn.classList.toggle('is-on', oasisTownAudioEnabled);
+    btn.classList.toggle('is-off', !oasisTownAudioEnabled);
+}
+
+function destroyOasisTownRuntime() {
+    try {
+        if (window.OasisTown && typeof window.OasisTown.destroy === 'function') {
+            window.OasisTown.destroy();
+        }
+    } catch (err) {
+        console.warn('[OASIS] Failed to destroy town runtime:', err);
+    }
+    oasisTownMountedTopicId = null;
+    const canvas = document.getElementById('oasis-town-canvas');
+    if (canvas) canvas.innerHTML = '';
+}
+
+function syncOasisTownRuntime(detail) {
+    const canvas = document.getElementById('oasis-town-canvas');
+    if (!oasisTownModeEnabled || !detail || !canvas) {
+        destroyOasisTownRuntime();
+        return;
+    }
+    if (!window.OasisTown || typeof window.OasisTown.mount !== 'function') {
+        console.warn('[OASIS] Town bundle is not ready');
+        return;
+    }
+    if (oasisTownMountedTopicId !== detail.topic_id) {
+        window.OasisTown.mount(canvas, detail);
+        oasisTownMountedTopicId = detail.topic_id;
+        return;
+    }
+    if (typeof window.OasisTown.update === 'function') {
+        window.OasisTown.update(detail);
+    }
+}
+
+function applyOasisTownMode() {
+    const panel = document.getElementById('oasis-panel');
+    const btn = document.getElementById('oasis-town-mode-btn');
+    if (panel) panel.classList.toggle('oasis-town-mode', oasisTownModeEnabled);
+    if (btn) {
+        btn.textContent = oasisTownModeEnabled ? '🏘️ ON' : '🏘️ OFF';
+        btn.classList.toggle('is-active', oasisTownModeEnabled);
+    }
+    if (!oasisTownModeEnabled) {
+        destroyOasisTownRuntime();
+    } else if (_overviewDetailCache && oasisCurrentTopicId) {
+        syncOasisTownRuntime(_overviewDetailCache);
+    }
+    syncOasisTownAudioState(!oasisTownModeEnabled || !oasisPanelOpen);
+}
+
+function toggleOasisTownMode() {
+    oasisTownModeEnabled = !oasisTownModeEnabled;
+    localStorage.setItem('oasisTownModeEnabled', oasisTownModeEnabled ? '1' : '0');
+    applyOasisTownMode();
+}
+
+function syncOasisTownAudioState(forcePause = false) {
+    const audio = document.getElementById('oasis-town-bgm');
+    if (!audio) return;
+    const src = getOasisTownTrackSrc();
+    if (audio.getAttribute('src') !== src) {
+        audio.setAttribute('src', src);
+    }
+    audio.volume = 0.22;
+    updateOasisTownAudioButton();
+    if (forcePause || !oasisTownModeEnabled || !oasisTownAudioEnabled) {
+        audio.pause();
+        return;
+    }
+    audio.play().catch((err) => {
+        console.warn('[OASIS] Failed to play town audio:', err);
+        audio.pause();
+        oasisTownAudioEnabled = false;
+        localStorage.setItem('oasisTownAudioEnabled', '0');
+        updateOasisTownAudioButton();
+    });
+}
+
+function toggleOasisTownAudio() {
+    oasisTownAudioEnabled = !oasisTownAudioEnabled;
+    localStorage.setItem('oasisTownAudioEnabled', oasisTownAudioEnabled ? '1' : '0');
+    syncOasisTownAudioState(!oasisTownAudioEnabled);
+}
+
 function formatTime(ts) {
     const d = new Date(ts * 1000);
     return d.toLocaleTimeString(currentLang === 'zh-CN' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' });
@@ -3702,10 +3804,16 @@ function toggleOasisPanel() {
     if (oasisPanelOpen) {
         panel.classList.remove('collapsed-panel');
         panel.classList.remove('mobile-open');
+        syncOasisTownAudioState();
+        if (oasisTownModeEnabled && _overviewDetailCache && oasisCurrentTopicId) {
+            syncOasisTownRuntime(_overviewDetailCache);
+        }
         refreshOasisTopics();
     } else {
         panel.classList.add('collapsed-panel');
         panel.classList.remove('mobile-open');
+        syncOasisTownAudioState(true);
+        destroyOasisTownRuntime();
         stopOasisPolling();
     }
 }
@@ -3714,13 +3822,19 @@ function toggleOasisMobile() {
     const panel = document.getElementById('oasis-panel');
     if (panel.classList.contains('mobile-open')) {
         panel.classList.remove('mobile-open');
+        syncOasisTownAudioState(true);
+        destroyOasisTownRuntime();
         stopOasisPolling();
     } else {
         panel.classList.remove('collapsed-panel');
         panel.classList.add('mobile-open');
+        syncOasisTownAudioState();
         refreshOasisTopics();
     }
 }
+
+updateOasisTownAudioButton();
+applyOasisTownMode();
 
 // ── Hamburger menu (tab-bar left ☰ button) ──
 function toggleHamburgerMenu() {
@@ -3803,10 +3917,10 @@ function renderTopicList(topics) {
 
     if (topics.length === 0) {
         container.innerHTML = `
-            <div class="p-6 text-center text-gray-400 text-sm">
-                <div class="text-3xl mb-2">🏛️</div>
+            <div class="oasis-topic-list-empty">
+                <div class="oasis-empty-town">🏘️</div>
                 <p>${t('oasis_no_topics')}</p>
-                <p class="text-xs mt-1">${t('oasis_start_hint')}</p>
+                <p class="oasis-empty-subtitle">${t('oasis_start_hint')}</p>
             </div>`;
         return;
     }
@@ -3823,19 +3937,19 @@ function renderTopicList(topics) {
         const isActive = topic.topic_id === oasisCurrentTopicId;
         const isRunning = topic.status === 'discussing' || topic.status === 'pending';
         return `
-            <div class="oasis-topic-item p-3 border-b ${isActive ? 'active' : ''}" onclick="openOasisTopic('${topic.topic_id}')">
-                <div class="flex items-center justify-between mb-1">
+            <div class="oasis-topic-item ${isActive ? 'active' : ''}" onclick="openOasisTopic('${topic.topic_id}')">
+                <div class="flex items-center justify-between mb-2">
                     <span class="oasis-status-badge ${badge.cls}">${badge.text}</span>
                     <div class="flex items-center space-x-1">
                         ${isRunning ? `<button onclick="event.stopPropagation(); cancelOasisTopic('${topic.topic_id}')" class="oasis-action-btn oasis-btn-cancel" title="${t('oasis_cancel')}">⏹</button>` : ''}
                         <button onclick="event.stopPropagation(); deleteOasisTopic('${topic.topic_id}')" class="oasis-action-btn oasis-btn-delete" title="${t('oasis_delete')}">🗑</button>
-                        <span class="text-[10px] text-gray-400">${topic.created_at ? formatTime(topic.created_at) : ''}</span>
+                        <span class="oasis-list-count">${topic.created_at ? formatTime(topic.created_at) : ''}</span>
                     </div>
                 </div>
-                <p class="text-sm text-gray-800 font-medium line-clamp-2">${escapeHtml(topic.question)}</p>
-                <div class="flex items-center space-x-3 mt-1 text-[10px] text-gray-400">
-                    <span>💬 ${topic.post_count || 0} ${t('oasis_posts')}</span>
-                    <span>🔄 ${topic.current_round}/${topic.max_rounds} ${t('oasis_round')}</span>
+                <p class="text-sm font-semibold leading-relaxed text-[#32293a] line-clamp-3">${escapeHtml(topic.question)}</p>
+                <div class="flex items-center flex-wrap gap-2 mt-3">
+                    <span class="oasis-stage-chip">💬 ${topic.post_count || 0} ${t('oasis_posts')}</span>
+                    <span class="oasis-stage-chip">🔄 ${topic.current_round}/${topic.max_rounds} ${t('oasis_round')}</span>
                 </div>
             </div>`;
     }).join('');
@@ -3867,6 +3981,7 @@ async function openOasisTopic(topicId) {
 function showOasisTopicList() {
     stopOasisPolling();
     oasisCurrentTopicId = null;
+    destroyOasisTownRuntime();
     document.getElementById('oasis-detail-view').style.display = 'none';
     document.getElementById('oasis-topic-list-view').style.display = 'flex';
     refreshOasisTopics();
@@ -3894,6 +4009,71 @@ async function loadTopicDetail(topicId) {
     }
 }
 
+function collectOasisParticipants(detail) {
+    const people = new Map();
+    (detail.timeline || []).forEach(ev => {
+        if (!ev.agent) return;
+        const item = people.get(ev.agent) || { name: ev.agent, posts: 0, events: 0 };
+        item.events += 1;
+        people.set(ev.agent, item);
+    });
+    (detail.posts || []).forEach(post => {
+        if (!post.author) return;
+        const item = people.get(post.author) || { name: post.author, posts: 0, events: 0 };
+        item.posts += 1;
+        people.set(post.author, item);
+    });
+    return [...people.values()].sort((a, b) => {
+        if (b.posts !== a.posts) return b.posts - a.posts;
+        if (b.events !== a.events) return b.events - a.events;
+        return a.name.localeCompare(b.name);
+    });
+}
+
+function renderOasisTownStage(detail) {
+    const stageQuestionEl = document.getElementById('oasis-town-stage-question');
+    if (stageQuestionEl) {
+        stageQuestionEl.textContent = detail.question || '';
+    }
+
+    const badge = getStatusBadge(detail.status);
+    const metaEl = document.getElementById('oasis-town-stage-meta');
+    if (metaEl) {
+        metaEl.innerHTML = `
+            <span class="oasis-stage-chip">${escapeHtml(badge.text)}</span>
+            <span class="oasis-stage-chip">💬 ${(detail.posts || []).length} ${t('oasis_posts')}</span>
+            <span class="oasis-stage-chip">🔄 ${detail.current_round}/${detail.max_rounds} ${t('oasis_round')}</span>
+        `;
+    }
+
+    const stripEl = document.getElementById('oasis-resident-strip');
+    if (!stripEl) return;
+    const participants = collectOasisParticipants(detail);
+    if (participants.length === 0) {
+        stripEl.innerHTML = `<div class="oasis-resident-empty">${t('oasis_waiting')}</div>`;
+        return;
+    }
+
+    stripEl.innerHTML = participants.slice(0, 8).map(person => {
+        const avatar = getExpertAvatar(person.name);
+        const roleText = person.posts > 0
+            ? (currentLang === 'zh-CN' ? `${person.posts} 条发言` : `${person.posts} posts`)
+            : (currentLang === 'zh-CN' ? '等待出场' : 'waiting');
+        const eventText = currentLang === 'zh-CN'
+            ? `${person.events} 次调度`
+            : `${person.events} calls`;
+        return `
+            <div class="oasis-resident-card">
+                <div class="oasis-resident-house">
+                    <div class="oasis-expert-avatar ${avatar.cls}" title="${escapeHtml(person.name)}">${avatar.icon}</div>
+                </div>
+                <div class="oasis-resident-name">${escapeHtml(person.name)}</div>
+                <div class="oasis-resident-role">${roleText}<br>${eventText}</div>
+            </div>
+        `;
+    }).join('');
+}
+
 function renderTopicDetail(detail) {
     // Cache detail for overview visualization
     cacheOverviewDetail(detail);
@@ -3904,6 +4084,8 @@ function renderTopicDetail(detail) {
     const roundText = currentLang === 'zh-CN' ? `第 ${detail.current_round}/${detail.max_rounds} ${t('oasis_round')}` : `Round ${detail.current_round}/${detail.max_rounds}`;
     document.getElementById('oasis-detail-round').textContent = roundText;
     document.getElementById('oasis-detail-question').textContent = detail.question;
+    renderOasisTownStage(detail);
+    syncOasisTownRuntime(detail);
 
     // Render action buttons in detail header
     const actionsEl = document.getElementById('oasis-detail-actions');
@@ -3912,7 +4094,7 @@ function renderTopicDetail(detail) {
     // Always show overview button when there is data
     const hasData = (detail.posts && detail.posts.length > 0) || (detail.timeline && detail.timeline.length > 0);
     if (hasData) {
-        btns += `<button onclick="showDiscussionOverview()" class="oasis-detail-action-btn overview" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);color:#2563eb;border:1px solid #93c5fd;">📊 ${currentLang==='zh-CN'?'讨论概览':'Overview'}</button>`;
+        btns += `<button onclick="showDiscussionOverview()" class="oasis-detail-action-btn overview">📊 ${currentLang==='zh-CN'?'讨论概览':'Overview'}</button>`;
     }
     if (isRunning) {
         btns += `<button onclick="cancelOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn cancel">⏹ ${t('oasis_cancel')}</button>`;
@@ -3947,7 +4129,6 @@ function toggleConclusionCollapse() {
 }
 
 // ── Discussion Overview: DAG timeline visualization ──
-let _overviewDetailCache = null;
 function cacheOverviewDetail(detail) { _overviewDetailCache = detail; }
 
 function showDiscussionOverview() {
@@ -4200,11 +4381,12 @@ function fmtElapsed(sec) {
 
 function renderPosts(posts, timeline, isDiscussion) {
     const box = document.getElementById('oasis-posts-box');
+    box.classList.add('oasis-town-feed');
 
     if (posts.length === 0 && (!timeline || timeline.length === 0)) {
         box.innerHTML = `
-            <div class="text-center text-gray-400 text-sm py-8">
-                <div class="text-2xl mb-2">💭</div>
+            <div class="oasis-topic-list-empty" style="min-height: 260px;">
+                <div class="oasis-empty-town">💭</div>
                 <p>${t('oasis_waiting')}</p>
             </div>`;
         return;
@@ -4231,14 +4413,11 @@ function renderPosts(posts, timeline, isDiscussion) {
             const icon = evIcons[ev.event] || '⏱';
             const label = ev.agent ? ev.agent + (ev.detail ? ' · ' + ev.detail : '') : (ev.detail || ev.event);
             return `
-                <div class="oasis-post bg-green-50 rounded-xl p-3 border border-green-200 shadow-sm">
-                    <div class="flex items-start space-x-2">
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-semibold text-green-700">${icon} ${escapeHtml(label)}</span>
-                                <span class="text-[10px] font-mono text-green-500">${fmtElapsed(ev.elapsed)}</span>
-                            </div>
-                        </div>
+                <div class="oasis-post oasis-town-event">
+                    <div class="oasis-town-event-icon">${icon}</div>
+                    <div class="oasis-town-event-body">
+                        <div class="oasis-town-event-title">${escapeHtml(label)}</div>
+                        <span class="oasis-town-event-time">${fmtElapsed(ev.elapsed)}</span>
                     </div>
                 </div>`;
         }
@@ -4248,32 +4427,32 @@ function renderPosts(posts, timeline, isDiscussion) {
         const isReply = p.reply_to !== null && p.reply_to !== undefined;
         const totalVotes = p.upvotes + p.downvotes;
         const upPct = totalVotes > 0 ? (p.upvotes / totalVotes * 100) : 50;
+        const alignRight = ((p.id || 0) + (p.author || '').length) % 2 === 0;
 
         return `
-            <div class="oasis-post bg-white rounded-xl p-3 border shadow-sm ${isReply ? 'ml-4 border-l-2 border-l-blue-300' : ''}">
-                <div class="flex items-start space-x-2">
-                    <div class="oasis-expert-avatar ${avatar.cls}" title="${escapeHtml(p.author)}">${avatar.icon}</div>
-                    <div class="flex-1 min-w-0">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold text-gray-700">${escapeHtml(p.author)}</span>
-                            <div class="flex items-center space-x-2 text-[10px] text-gray-400">
-                                <span class="font-mono text-blue-500">${fmtElapsed(p.elapsed)}</span>
-                                ${isReply ? '<span>↩️ #' + p.reply_to + '</span>' : ''}
-                                <span>#${p.id}</span>
-                            </div>
+            <div class="oasis-post oasis-town-post ${alignRight ? 'oasis-town-post-right' : ''} ${isReply ? 'reply' : ''}">
+                <div class="oasis-town-post-shell">
+                    <div class="oasis-town-speaker">
+                        <div class="oasis-expert-avatar ${avatar.cls}" title="${escapeHtml(p.author)}">${avatar.icon}</div>
+                        <div class="oasis-town-speaker-meta">
+                            <span class="oasis-town-speaker-name">${escapeHtml(p.author)}</span>
+                            <span class="oasis-town-speaker-role">${isReply ? '↩ ' + (currentLang === 'zh-CN' ? '回复' : 'reply') + ' #' + p.reply_to : (currentLang === 'zh-CN' ? '广场发言' : 'square post')}</span>
                         </div>
-                        <div class="text-xs text-gray-600 mt-1 leading-relaxed markdown-body">${marked.parse(p.content || '')}</div>
-                        <div class="flex items-center space-x-3 mt-2">
-                            <div class="flex items-center space-x-1">
-                                <span class="text-[10px]">👍 ${p.upvotes}</span>
-                                <span class="text-[10px]">👎 ${p.downvotes}</span>
-                            </div>
-                            ${totalVotes > 0 ? `
-                                <div class="flex-1 oasis-vote-bar flex">
-                                    <div class="oasis-vote-up" style="width: ${upPct}%"></div>
-                                    <div class="oasis-vote-down" style="width: ${100 - upPct}%"></div>
-                                </div>` : ''}
+                        <div class="oasis-town-post-time">${fmtElapsed(p.elapsed)}</div>
+                    </div>
+                    <div class="oasis-town-speech markdown-body">${marked.parse(p.content || '')}</div>
+                    <div class="oasis-town-post-footer">
+                        <div class="oasis-town-post-meta">
+                            <span class="oasis-town-vote-summary">#${p.id}</span>
+                            <span class="oasis-town-vote-summary">👍 ${p.upvotes}</span>
+                            <span class="oasis-town-vote-summary">👎 ${p.downvotes}</span>
                         </div>
+                        ${totalVotes > 0 ? `
+                            <div class="flex-1 oasis-vote-bar flex">
+                                <div class="oasis-vote-up" style="width: ${upPct}%"></div>
+                                <div class="oasis-vote-down" style="width: ${100 - upPct}%"></div>
+                            </div>
+                        ` : ''}
                     </div>
                 </div>
             </div>`;
