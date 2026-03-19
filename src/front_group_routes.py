@@ -29,17 +29,29 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             headers = _group_auth_headers()
             headers["Content-Type"] = "application/json"
             body = request.get_json(silent=True) or {}
+            # Validate required fields before forwarding
+            if not body.get("name") or not body.get("team_name"):
+                return jsonify({"error": "缺少必填字段: name 和 team_name"}), 400
             r = requests.post(
                 "http://127.0.0.1:{port}/groups".format(port=port_agent),
                 json=body,
                 headers=headers,
-                timeout=10,
+                timeout=15,
             )
             # Ensure we always return valid JSON
             try:
-                return jsonify(r.json()), r.status_code
+                resp_data = r.json()
             except Exception:
-                return jsonify({"error": r.text or "Unknown error"}), r.status_code
+                resp_data = {"error": r.text or "Unknown error"}
+            # If backend returned an error, try to extract detail (FastAPI format)
+            if r.status_code >= 400:
+                detail = resp_data.get("detail") or resp_data.get("error") or str(resp_data)
+                return jsonify({"error": detail}), r.status_code
+            return jsonify(resp_data), r.status_code
+        except requests.exceptions.ConnectionError:
+            return jsonify({"error": "无法连接到 Agent 服务，请确认后端已启动"}), 502
+        except requests.exceptions.Timeout:
+            return jsonify({"error": "Agent 服务响应超时"}), 504
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 

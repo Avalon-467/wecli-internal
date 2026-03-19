@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>团队群聊</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -473,9 +476,16 @@
     border-radius: 4px;
     font-size: 10px; font-weight: 600;
   }
-  .oasis-status-badge.running { background: #e6f7ff; color: #1890ff; }
-  .oasis-status-badge.done { background: #f6ffed; color: #52c41a; }
+  .oasis-status-badge.pending { background: #fef3c7; color: #92400e; }
+  .oasis-status-badge.running { background: #e6f7ff; color: #1890ff; animation: pulse-bg 2s infinite; }
+  .oasis-status-badge.concluded { background: #f6ffed; color: #52c41a; }
   .oasis-status-badge.cancelled { background: #fff2e8; color: #fa8c16; }
+  .oasis-status-badge.error { background: #fee2e2; color: #991b1b; }
+
+  @keyframes pulse-bg {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
 
   .oasis-topic-question {
     font-size: 13px; font-weight: 500;
@@ -497,7 +507,182 @@
   .oasis-empty-icon { font-size: 40px; margin-bottom: 8px; }
   .oasis-empty-text { font-size: 13px; }
 
-  /* ── Toast ── */
+  /* ── OASIS Detail View ── */
+  .oasis-detail-view {
+    display: none; flex-direction: column; flex: 1; overflow: hidden;
+  }
+  .oasis-detail-view.show { display: flex; }
+  .oasis-detail-header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .oasis-detail-header-top {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .oasis-detail-back {
+    background: none; border: none; font-size: 13px; color: #1890ff;
+    cursor: pointer; padding: 2px 6px;
+  }
+  .oasis-detail-question {
+    font-size: 13px; font-weight: 600; margin-top: 6px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .oasis-posts-box {
+    flex: 1; overflow-y: auto; padding: 10px 12px;
+    -webkit-overflow-scrolling: touch;
+    background: #f9fafb;
+  }
+  .oasis-post-item {
+    margin-bottom: 10px;
+    padding: 10px;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    animation: slideIn 0.3s ease;
+  }
+  .oasis-post-item.is-reply {
+    margin-left: 16px;
+    border-left: 2px solid #93c5fd;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Timeline event card (green) */
+  .oasis-event-card {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    animation: slideIn 0.3s ease;
+  }
+  .oasis-event-card .event-row {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .oasis-event-label { font-size: 11px; font-weight: 600; color: #166534; }
+  .oasis-event-time { font-size: 10px; font-family: monospace; color: #4ade80; }
+
+  /* Vote bar */
+  .oasis-vote-row {
+    display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  }
+  .oasis-vote-label { font-size: 10px; color: #9ca3af; }
+  .oasis-vote-bar {
+    flex: 1; height: 5px; border-radius: 3px; overflow: hidden; display: flex;
+  }
+  .oasis-vote-up { background: #22c55e; }
+  .oasis-vote-down { background: #ef4444; }
+
+  /* Post ID & reply */
+  .oasis-post-id { font-size: 10px; color: #d1d5db; }
+  .oasis-reply-ref { font-size: 10px; color: #93c5fd; }
+
+  /* Action buttons in topic list */
+  .oasis-action-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px;
+    font-size: 11px; border: none; background: none; cursor: pointer;
+    border-radius: 4px; opacity: 0; transition: opacity 0.2s;
+  }
+  .oasis-topic-item:active .oasis-action-btn { opacity: 0.7; }
+  .oasis-action-btn:active { opacity: 1 !important; }
+  .oasis-btn-cancel:active { background: #fef3c7; }
+  .oasis-btn-delete:active { background: #fee2e2; }
+
+  /* Topic count badge */
+  .oasis-topic-count {
+    font-size: 10px; color: var(--text-hint);
+  }
+  /* Clear-all button */
+  .oasis-clear-all-btn {
+    font-size: 11px; color: #f87171; background: none; border: none; cursor: pointer;
+    padding: 2px 6px; border-radius: 4px;
+  }
+  .oasis-clear-all-btn:active { background: #fee2e2; }
+
+  /* Detail action buttons */
+  .oasis-detail-actions {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px;
+  }
+  .oasis-detail-action-btn {
+    font-size: 10px; padding: 3px 8px; border-radius: 6px;
+    border: 1px solid #e5e7eb; cursor: pointer; background: #fff;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .oasis-detail-action-btn:active { background: #f3f4f6; }
+  .oasis-detail-action-btn.cancel { color: #d97706; border-color: #fbbf24; }
+  .oasis-detail-action-btn.cancel:active { background: #fffbeb; }
+  .oasis-detail-action-btn.delete { color: #dc2626; border-color: #fca5a5; }
+  .oasis-detail-action-btn.delete:active { background: #fef2f2; }
+  .oasis-detail-action-btn.overview {
+    color: #2563eb; border-color: #93c5fd;
+    background: linear-gradient(135deg,#eff6ff,#dbeafe);
+    font-weight: 600;
+  }
+  .oasis-detail-action-btn.overview:active { background: linear-gradient(135deg,#dbeafe,#bfdbfe); }
+
+  /* Conclusion collapse toggle */
+  .oasis-conclusion-header {
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer;
+  }
+  .oasis-conclusion-toggle {
+    font-size: 11px; color: #9ca3af; transition: transform 0.2s;
+    display: inline-block;
+  }
+
+  .oasis-post-author {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+  }
+  .oasis-post-avatar {
+    width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #fff; flex-shrink: 0;
+  }
+  .oasis-post-avatar.creative { background: linear-gradient(135deg, #f59e0b, #f97316); }
+  .oasis-post-avatar.critical { background: linear-gradient(135deg, #ef4444, #dc2626); }
+  .oasis-post-avatar.data { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+  .oasis-post-avatar.synthesis { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
+  .oasis-post-avatar.default { background: linear-gradient(135deg, #6b7280, #4b5563); }
+  .oasis-post-name {
+    font-size: 12px; font-weight: 600; color: var(--text);
+  }
+  .oasis-post-time {
+    font-size: 10px; color: var(--text-hint); margin-left: auto;
+  }
+  .oasis-post-content {
+    font-size: 13px; line-height: 1.6; color: #374151;
+    word-break: break-word;
+  }
+  .oasis-post-content p { margin-bottom: 6px; }
+  .oasis-post-content pre {
+    background: #1e293b; color: #e2e8f0; padding: 8px; border-radius: 6px;
+    overflow-x: auto; font-size: 12px; margin: 6px 0;
+  }
+  .oasis-post-content code {
+    background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-size: 12px;
+  }
+  .oasis-post-content pre code { background: none; padding: 0; }
+  .oasis-conclusion-box {
+    margin: 0 12px 12px;
+    padding: 10px;
+    background: linear-gradient(135deg, #f0fdf4, #ecfdf5);
+    border: 1px solid #86efac;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .oasis-conclusion-title {
+    font-size: 12px; font-weight: 700; color: #065f46;
+    margin-bottom: 6px;
+  }
+  .oasis-conclusion-content {
+    font-size: 13px; line-height: 1.6; color: #374151;
+  }
+  .oasis-conclusion-content p { margin-bottom: 6px; }
+  .oasis-detail-loading {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex: 1; color: var(--text-hint); font-size: 13px;
+  }
   .toast {
     position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%);
     background: rgba(0,0,0,0.72); color: #fff;
@@ -533,9 +718,12 @@
   <div class="header">
     <div style="width:36px"></div>
     <div class="header-title">团队群聊</div>
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:6px;">
+      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">🏛️ OASIS</button>
+      <button class="header-btn header-btn-icon" onclick="openTeamStudio()" title="Team Studio"
+          style="background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);">🎨 Team Studio</button>
       <button class="header-btn header-btn-primary" onclick="showCreateGroupModal()">+ 新建</button>
-      <button class="header-btn" onclick="loadGroupList()" title="刷新">⟳</button>
+      <button class="header-btn" onclick="refreshGroups()" title="刷新">⟳</button>
     </div>
   </div>
   <div class="content" id="group-list-container">
@@ -572,8 +760,8 @@
     <button class="header-btn" onclick="goBack()" title="返回">←</button>
     <div class="header-title" id="chat-title">群聊</div>
     <div style="display:flex;gap:6px;">
-      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">Working Tasks</button>
-      <button class="header-btn header-btn-icon" onclick="openTeamStudio()" title="Team Studio" style="background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);">Studio</button>
+      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">🏛️ OASIS</button>
+      <button class="header-btn header-btn-icon" onclick="openTeamStudio()" title="Team Studio" style="background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);">🎨 Team Studio</button>
       <button class="header-btn" onclick="toggleDrawer()" title="成员">👥</button>
     </div>
   </div>
@@ -623,15 +811,54 @@
   <div class="oasis-header">
     <div class="oasis-header-title">
       <span>🏛️</span>
-      <span>TeamsWork</span>
+      <span id="oasis-header-label">TeamsWork</span>
     </div>
     <div class="oasis-header-actions">
+      <button class="oasis-header-btn" id="oasis-back-btn" onclick="showOasisTopicList()" title="返回列表" style="display:none;">←</button>
       <button class="oasis-header-btn" onclick="refreshOasisTopics()" title="刷新">🔄</button>
       <button class="oasis-header-btn" onclick="toggleOasisSidebar()" title="关闭">✕</button>
     </div>
   </div>
   <div class="oasis-body" id="oasis-body">
-    <div class="oasis-topic-list" id="oasis-topic-list"></div>
+    <!-- Topic list header (count + clear) -->
+    <div id="oasis-topic-list-header" style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);flex-shrink:0;">
+      <span style="font-size:11px;font-weight:600;color:var(--text-secondary);">📋 讨论话题</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="oasis-clear-all-btn" onclick="deleteAllOasisTopics()">🗑️ 清空</button>
+        <span class="oasis-topic-count" id="oasis-topic-count">0 个话题</span>
+      </div>
+    </div>
+    <!-- Topic list view -->
+    <div class="oasis-topic-list" id="oasis-topic-list" style="flex:1;overflow-y:auto;"></div>
+    <!-- Topic detail view -->
+    <div class="oasis-detail-view" id="oasis-detail-view">
+      <div class="oasis-detail-header">
+        <div class="oasis-detail-header-top">
+          <span class="oasis-status-badge" id="oasis-detail-status"></span>
+          <span style="font-size:10px;color:var(--text-hint);" id="oasis-detail-round"></span>
+        </div>
+        <div class="oasis-detail-question" id="oasis-detail-question"></div>
+        <div class="oasis-detail-actions" id="oasis-detail-actions"></div>
+      </div>
+      <div class="oasis-posts-box" id="oasis-posts-box">
+        <div class="oasis-detail-loading" id="oasis-detail-loading">
+          <span style="font-size:24px;">⏳</span>
+          <span>加载中...</span>
+        </div>
+      </div>
+      <div class="oasis-conclusion-box" id="oasis-conclusion-area" style="display:none;">
+        <div class="oasis-conclusion-header" onclick="toggleConclusionCollapse()">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="oasis-conclusion-title" style="margin-bottom:0;">🏆 讨论结论</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button class="oasis-detail-action-btn overview" onclick="event.stopPropagation();showDiscussionOverview()" style="font-size:10px;">📊 讨论概览</button>
+            <span class="oasis-conclusion-toggle" id="oasis-conclusion-toggle">▼</span>
+          </div>
+        </div>
+        <div class="oasis-conclusion-content" id="oasis-conclusion-text"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -646,6 +873,11 @@ let currentTeamName = '';
 let lastMsgId = 0;
 let pollTimer = null;
 let oasisPollTimer = null;
+// BroadcastChannel: receive OASIS data from main page without extra polling
+const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
+    ? new BroadcastChannel('oasis-data-sync')
+    : null;
+let oasisHasReceivedData = false;  // track if main page responded
 let isMuted = false;
 let groups = [];
 let currentMembers = [];  // Store members for @ mention
@@ -1057,20 +1289,87 @@ async function startWorkflow(question, workflowName) {
   }
 }
 
-// ── OASIS Sidebar ──
+// ── OASIS Sidebar (full feature parity with main page) ──
+
+let oasisCurrentTopicId = null;
+let oasisDetailPollTimer = null;
+let _overviewDetailCache = null;
+
+// Expert avatar mapping (matches main page)
+const expertAvatars = {
+  '创意专家': { cls: 'creative', icon: '💡' },
+  '批判专家': { cls: 'critical', icon: '🔍' },
+  '数据专家': { cls: 'data', icon: '📊' },
+  '综合专家': { cls: 'synthesis', icon: '🎯' },
+  'Creative Thinker': { cls: 'creative', icon: '💡' },
+  'Critical Analyst': { cls: 'critical', icon: '🔍' },
+  'Data Expert': { cls: 'data', icon: '📊' },
+  'Synthesis Expert': { cls: 'synthesis', icon: '🎯' },
+};
+function getExpertAvatar(name) {
+  return expertAvatars[name] || { cls: 'default', icon: '🤖' };
+}
+
+// Status mapping (must match backend: pending/discussing/concluded/error/cancelled)
+function getOasisStatusInfo(status) {
+  const map = {
+    'pending':    { cls: 'pending',    text: '等待中' },
+    'discussing': { cls: 'running',    text: '运行中' },
+    'concluded':  { cls: 'concluded',  text: '已完成' },
+    'error':      { cls: 'error',      text: '错误' },
+    'cancelled':  { cls: 'cancelled',  text: '已取消' },
+  };
+  return map[status] || { cls: 'pending', text: status || '未知' };
+}
+
+function oasisFormatTime(ts) {
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtElapsed(sec) {
+  if (sec === undefined || sec === null) return '';
+  const s = Math.round(sec);
+  if (s < 60) return 'T+' + s + 's';
+  const m = Math.floor(s / 60);
+  return 'T+' + m + 'm' + (s % 60) + 's';
+}
+
+// Listen for data broadcast from main page
+if (oasisBroadcast) {
+  oasisBroadcast.onmessage = (e) => {
+    if (e.data.type === 'topics') {
+      oasisHasReceivedData = true;
+      if (!oasisCurrentTopicId) {
+        renderOasisTopics(e.data.data);
+      }
+    }
+  };
+}
+
 function toggleOasisSidebar() {
   const sidebar = document.getElementById('oasis-sidebar');
   if (sidebar.classList.contains('show')) {
     sidebar.classList.remove('show');
-    stopOasisPolling();
+    stopOasisDetailPolling();
+    oasisCurrentTopicId = null;
   } else {
     sidebar.classList.add('show');
-    refreshOasisTopics();
-    startOasisPolling();
+    showOasisTopicList();
+    oasisHasReceivedData = false;
+    if (oasisBroadcast) {
+      oasisBroadcast.postMessage({ type: 'request-refresh' });
+    }
+    setTimeout(() => {
+      if (!oasisHasReceivedData) {
+        refreshOasisTopicsDirect();
+      }
+    }, 2000);
   }
 }
 
-async function refreshOasisTopics() {
+// Direct fetch — fallback when main page is not open
+async function refreshOasisTopicsDirect() {
   try {
     const topics = await api('GET', '/proxy_oasis/topics');
     renderOasisTopics(topics);
@@ -1079,10 +1378,36 @@ async function refreshOasisTopics() {
   }
 }
 
+// Manual refresh button
+async function refreshOasisTopics() {
+  if (oasisCurrentTopicId) {
+    await loadOasisDetail(oasisCurrentTopicId);
+    return;
+  }
+  oasisHasReceivedData = false;
+  if (oasisBroadcast) {
+    oasisBroadcast.postMessage({ type: 'request-refresh' });
+  }
+  await refreshOasisTopicsDirect();
+}
+
+// ── Topic List ──
+function showOasisTopicList() {
+  stopOasisDetailPolling();
+  oasisCurrentTopicId = null;
+  document.getElementById('oasis-topic-list').style.display = '';
+  document.getElementById('oasis-topic-list-header').style.display = '';
+  document.getElementById('oasis-detail-view').classList.remove('show');
+  document.getElementById('oasis-back-btn').style.display = 'none';
+  document.getElementById('oasis-header-label').textContent = 'TeamsWork';
+}
+
 function renderOasisTopics(topics) {
   const container = document.getElementById('oasis-topic-list');
-  
+  const countEl = document.getElementById('oasis-topic-count');
+
   if (!topics || !topics.length) {
+    countEl.textContent = '0 个话题';
     container.innerHTML = `
       <div class="oasis-empty">
         <div class="oasis-empty-icon">🏛️</div>
@@ -1091,41 +1416,539 @@ function renderOasisTopics(topics) {
     return;
   }
 
-  // Sort: discussing first, then by created_at desc
+  countEl.textContent = topics.length + ' 个话题';
+
+  // Sort: discussing/pending first, then by created_at desc
   topics.sort((a, b) => {
-    if (a.status === 'discussing' && b.status !== 'discussing') return -1;
-    if (b.status === 'discussing' && a.status !== 'discussing') return 1;
+    const runA = (a.status === 'discussing' || a.status === 'pending') ? 1 : 0;
+    const runB = (b.status === 'discussing' || b.status === 'pending') ? 1 : 0;
+    if (runA !== runB) return runB - runA;
     return (b.created_at || 0) - (a.created_at || 0);
   });
 
   container.innerHTML = topics.map(t => {
-    const statusClass = t.status === 'discussing' ? 'running' : 
-                        t.status === 'done' ? 'done' : 'cancelled';
-    const statusText = t.status === 'discussing' ? '运行中' :
-                       t.status === 'done' ? '完成' : '已取消';
+    const si = getOasisStatusInfo(t.status);
+    const isActive = t.topic_id === oasisCurrentTopicId;
+    const isRunning = t.status === 'discussing' || t.status === 'pending';
     return `
-      <div class="oasis-topic-item" onclick="window.open('/?topic=${t.topic_id}', '_blank')">
+      <div class="oasis-topic-item${isActive ? ' active' : ''}" onclick="openOasisTopic('${t.topic_id}')">
         <div class="oasis-topic-header">
-          <span class="oasis-status-badge ${statusClass}">${statusText}</span>
-          <span style="font-size:11px;color:var(--text-hint);">${t.created_at ? formatTime(t.created_at) : ''}</span>
+          <span class="oasis-status-badge ${si.cls}">${si.text}</span>
+          <div style="display:flex;align-items:center;gap:4px;">
+            ${isRunning ? `<button onclick="event.stopPropagation();cancelOasisTopic('${t.topic_id}')" class="oasis-action-btn oasis-btn-cancel" title="终止" style="opacity:0.7;">⏹</button>` : ''}
+            <button onclick="event.stopPropagation();deleteOasisTopic('${t.topic_id}')" class="oasis-action-btn oasis-btn-delete" title="删除" style="opacity:0.7;">🗑</button>
+            <span style="font-size:10px;color:var(--text-hint);">${t.created_at ? oasisFormatTime(t.created_at) : ''}</span>
+          </div>
         </div>
         <div class="oasis-topic-question">${esc(t.question || '')}</div>
-        <div class="oasis-topic-meta">💬 ${t.post_count || 0} · 🔄 ${t.current_round || 0}/${t.max_rounds || 5}</div>
+        <div class="oasis-topic-meta">💬 ${t.post_count || 0} 条 · 🔄 ${t.current_round || 0}/${t.max_rounds || 5} 轮</div>
       </div>`;
   }).join('');
 }
 
-function startOasisPolling() {
-  stopOasisPolling();
-  oasisPollTimer = setInterval(refreshOasisTopics, 5000);
+// ── Topic Detail (inline, full feature) ──
+async function openOasisTopic(topicId) {
+  oasisCurrentTopicId = topicId;
+  stopOasisDetailPolling();
+
+  // Switch views
+  document.getElementById('oasis-topic-list').style.display = 'none';
+  document.getElementById('oasis-topic-list-header').style.display = 'none';
+  document.getElementById('oasis-detail-view').classList.add('show');
+  document.getElementById('oasis-back-btn').style.display = '';
+  document.getElementById('oasis-header-label').textContent = '话题详情';
+
+  // Show loading
+  document.getElementById('oasis-posts-box').innerHTML = `
+    <div class="oasis-detail-loading"><span style="font-size:24px;">⏳</span><span>加载中...</span></div>`;
+  document.getElementById('oasis-conclusion-area').style.display = 'none';
+  document.getElementById('oasis-detail-status').textContent = '';
+  document.getElementById('oasis-detail-round').textContent = '';
+  document.getElementById('oasis-detail-question').textContent = '';
+  document.getElementById('oasis-detail-actions').innerHTML = '';
+
+  await loadOasisDetail(topicId);
 }
 
+async function loadOasisDetail(topicId) {
+  try {
+    const detail = await api('GET', `/proxy_oasis/topics/${topicId}`);
+    if (oasisCurrentTopicId !== topicId) return;
+    renderOasisDetail(detail);
+
+    if (detail.status === 'discussing' || detail.status === 'pending') {
+      startOasisDetailPolling(topicId);
+    }
+  } catch (e) {
+    console.error('Failed to load topic detail:', e);
+    document.getElementById('oasis-posts-box').innerHTML = `
+      <div class="oasis-detail-loading"><span style="font-size:24px;">❌</span><span>加载失败</span></div>`;
+  }
+}
+
+function renderOasisDetail(detail) {
+  // Cache for overview
+  _overviewDetailCache = detail;
+
+  // Header status
+  const si = getOasisStatusInfo(detail.status);
+  const statusEl = document.getElementById('oasis-detail-status');
+  statusEl.className = 'oasis-status-badge ' + si.cls;
+  statusEl.textContent = si.text;
+  document.getElementById('oasis-detail-round').textContent =
+    `第 ${detail.current_round || 0}/${detail.max_rounds || 5} 轮`;
+  document.getElementById('oasis-detail-question').textContent = detail.question || '';
+
+  // Action buttons
+  const actionsEl = document.getElementById('oasis-detail-actions');
+  const isRunning = detail.status === 'discussing' || detail.status === 'pending';
+  const hasData = (detail.posts && detail.posts.length > 0) || (detail.timeline && detail.timeline.length > 0);
+  let btns = '';
+  if (hasData) {
+    btns += `<button onclick="showDiscussionOverview()" class="oasis-detail-action-btn overview">📊 讨论概览</button>`;
+  }
+  if (isRunning) {
+    btns += `<button onclick="cancelOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn cancel">⏹ 终止</button>`;
+  }
+  btns += `<button onclick="deleteOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn delete">🗑 删除</button>`;
+  actionsEl.innerHTML = btns;
+
+  // Render posts + timeline mixed
+  renderOasisPosts(detail.posts || [], detail.timeline || []);
+
+  // Conclusion
+  const conclusionArea = document.getElementById('oasis-conclusion-area');
+  if (detail.conclusion && detail.status === 'concluded') {
+    const html = (typeof marked !== 'undefined') ? marked.parse(detail.conclusion) : esc(detail.conclusion);
+    document.getElementById('oasis-conclusion-text').innerHTML = html;
+    document.getElementById('oasis-conclusion-text').style.display = '';
+    const toggleEl = document.getElementById('oasis-conclusion-toggle');
+    if (toggleEl) toggleEl.textContent = '▼';
+    conclusionArea.style.display = '';
+  } else {
+    conclusionArea.style.display = 'none';
+  }
+}
+
+function toggleConclusionCollapse() {
+  const textEl = document.getElementById('oasis-conclusion-text');
+  const toggleEl = document.getElementById('oasis-conclusion-toggle');
+  if (!textEl) return;
+  const collapsed = textEl.style.display === 'none';
+  textEl.style.display = collapsed ? '' : 'none';
+  if (toggleEl) toggleEl.textContent = collapsed ? '▼' : '▶';
+}
+
+// ── Posts + Timeline Mixed Rendering (ported from main.js renderPosts) ──
+function renderOasisPosts(posts, timeline) {
+  const box = document.getElementById('oasis-posts-box');
+
+  if (posts.length === 0 && (!timeline || timeline.length === 0)) {
+    const isWaiting = _overviewDetailCache && (_overviewDetailCache.status === 'pending' || _overviewDetailCache.status === 'discussing');
+    box.innerHTML = `
+      <div class="oasis-detail-loading">
+        <span style="font-size:24px;">${isWaiting ? '⏳' : '📭'}</span>
+        <span>${isWaiting ? '等待专家发言...' : '暂无讨论内容'}</span>
+      </div>`;
+    return;
+  }
+
+  // Merge timeline events + posts, sort by elapsed time
+  const items = [];
+  if (timeline) {
+    for (const ev of timeline) {
+      if (ev.event === 'agent_done') continue; // skip agent_done like main page
+      items.push({ type: 'event', elapsed: ev.elapsed || 0, data: ev });
+    }
+  }
+  for (const p of posts) {
+    items.push({ type: 'post', elapsed: p.elapsed || 0, data: p });
+  }
+  items.sort((a, b) => a.elapsed - b.elapsed);
+
+  const evIcons = { start:'🚀', round:'📢', agent_call:'⏳', agent_done:'✅', conclude:'🏁', manual_post:'📝', if_branch:'🔀' };
+
+  box.innerHTML = items.map(item => {
+    if (item.type === 'event') {
+      const ev = item.data;
+      const icon = evIcons[ev.event] || '⏱';
+      const label = ev.agent ? ev.agent + (ev.detail ? ' · ' + ev.detail : '') : (ev.detail || ev.event);
+      return `
+        <div class="oasis-event-card">
+          <div class="event-row">
+            <span class="oasis-event-label">${icon} ${esc(label)}</span>
+            <span class="oasis-event-time">${fmtElapsed(ev.elapsed)}</span>
+          </div>
+        </div>`;
+    }
+
+    // Post
+    const p = item.data;
+    const avatar = getExpertAvatar(p.author);
+    const isReply = p.reply_to !== null && p.reply_to !== undefined;
+    const totalVotes = (p.upvotes || 0) + (p.downvotes || 0);
+    const upPct = totalVotes > 0 ? ((p.upvotes || 0) / totalVotes * 100) : 50;
+    const contentHtml = (typeof marked !== 'undefined') ? marked.parse(p.content || '') : esc(p.content || '');
+
+    return `
+      <div class="oasis-post-item${isReply ? ' is-reply' : ''}">
+        <div class="oasis-post-author">
+          <div class="oasis-post-avatar ${avatar.cls}" title="${esc(p.author || '')}">${avatar.icon}</div>
+          <span class="oasis-post-name">${esc(p.author || '未知')}</span>
+          <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+            <span style="font-size:10px;font-family:monospace;color:#3b82f6;">${fmtElapsed(p.elapsed)}</span>
+            ${isReply ? `<span class="oasis-reply-ref">↩️ #${p.reply_to}</span>` : ''}
+            <span class="oasis-post-id">#${p.id}</span>
+          </div>
+        </div>
+        <div class="oasis-post-content">${contentHtml}</div>
+        ${totalVotes > 0 ? `
+          <div class="oasis-vote-row">
+            <span class="oasis-vote-label">👍 ${p.upvotes || 0}</span>
+            <span class="oasis-vote-label">👎 ${p.downvotes || 0}</span>
+            <div class="oasis-vote-bar">
+              <div class="oasis-vote-up" style="width:${upPct}%"></div>
+              <div class="oasis-vote-down" style="width:${100-upPct}%"></div>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }).join('');
+
+  // Auto-scroll
+  box.scrollTop = box.scrollHeight;
+
+  // Highlight code blocks
+  box.querySelectorAll('pre code').forEach(el => {
+    try { if (typeof hljs !== 'undefined') hljs.highlightElement(el); } catch(e) {}
+  });
+}
+
+// ── Detail Polling with change detection (1.5s, matches main page) ──
+function startOasisDetailPolling(topicId) {
+  stopOasisDetailPolling();
+  let lastPostCount = 0;
+  let lastTimelineCount = 0;
+  let errorCount = 0;
+  oasisDetailPollTimer = setInterval(async () => {
+    if (oasisCurrentTopicId !== topicId) {
+      stopOasisDetailPolling();
+      return;
+    }
+    try {
+      const detail = await api('GET', `/proxy_oasis/topics/${topicId}`);
+      if (oasisCurrentTopicId !== topicId) return;
+      errorCount = 0;
+
+      // Only re-render if data changed
+      const currentPostCount = (detail.posts || []).length;
+      const currentTimelineCount = (detail.timeline || []).length;
+      if (currentPostCount !== lastPostCount || currentTimelineCount !== lastTimelineCount || detail.status !== 'discussing') {
+        renderOasisDetail(detail);
+        lastPostCount = currentPostCount;
+        lastTimelineCount = currentTimelineCount;
+      }
+
+      if (detail.status !== 'discussing' && detail.status !== 'pending') {
+        stopOasisDetailPolling();
+        // Also refresh topic list
+        refreshOasisTopicsDirect();
+      }
+    } catch (e) {
+      errorCount++;
+      if (errorCount >= 5) {
+        console.error('[OASIS] Detail polling failed 5 times, stopping');
+        stopOasisDetailPolling();
+      }
+    }
+  }, 1500);
+}
+
+function stopOasisDetailPolling() {
+  if (oasisDetailPollTimer) {
+    clearInterval(oasisDetailPollTimer);
+    oasisDetailPollTimer = null;
+  }
+}
+
+// Backward compatibility
+function startOasisPolling() { /* no-op: using BroadcastChannel */ }
 function stopOasisPolling() {
   if (oasisPollTimer) {
     clearInterval(oasisPollTimer);
     oasisPollTimer = null;
   }
+  stopOasisDetailPolling();
 }
+
+// ── Cancel / Delete / Delete All (ported from main.js) ──
+async function cancelOasisTopic(topicId) {
+  if (!confirm('确定要终止此讨论吗？')) return;
+  try {
+    const resp = await fetch(`/proxy_oasis/topics/${topicId}/cancel`, { method: 'POST' });
+    const data = await resp.json();
+    if (resp.ok) {
+      stopOasisDetailPolling();
+      if (oasisCurrentTopicId === topicId) {
+        await loadOasisDetail(topicId);
+      }
+      refreshOasisTopicsDirect();
+    } else {
+      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+    }
+  } catch (e) {
+    toast('操作失败: ' + e.message);
+  }
+}
+
+async function deleteOasisTopic(topicId) {
+  if (!confirm('确定要删除此讨论记录吗？')) return;
+  try {
+    const resp = await fetch(`/proxy_oasis/topics/${topicId}/purge`, { method: 'POST' });
+    const data = await resp.json();
+    if (resp.ok) {
+      stopOasisDetailPolling();
+      if (oasisCurrentTopicId === topicId) {
+        showOasisTopicList();
+      }
+      refreshOasisTopicsDirect();
+    } else {
+      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+    }
+  } catch (e) {
+    toast('操作失败: ' + e.message);
+  }
+}
+
+async function deleteAllOasisTopics() {
+  const countEl = document.getElementById('oasis-topic-count');
+  const countText = countEl.textContent || '0';
+  const count = parseInt(countText) || 0;
+  if (count === 0) {
+    toast('暂无讨论话题');
+    return;
+  }
+  if (!confirm(`确定要清空所有 ${count} 个讨论话题吗？此操作不可恢复！`)) return;
+  try {
+    const resp = await fetch('/proxy_oasis/topics', { method: 'DELETE' });
+    const data = await resp.json();
+    if (resp.ok) {
+      stopOasisDetailPolling();
+      showOasisTopicList();
+      refreshOasisTopicsDirect();
+      toast('已删除 ' + (data.deleted_count || count) + ' 个话题');
+    } else {
+      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+    }
+  } catch (e) {
+    toast('操作失败: ' + e.message);
+  }
+}
+
+// ── Discussion Overview: DAG timeline visualization (ported from main.js) ──
+function showDiscussionOverview() {
+  const detail = _overviewDetailCache;
+  if (!detail) { alert('暂无讨论数据'); return; }
+  const timeline = detail.timeline || [];
+  const posts = detail.posts || [];
+  if (timeline.length === 0 && posts.length === 0) { alert('暂无讨论数据'); return; }
+
+  const agentSet = new Set();
+  timeline.forEach(ev => { if (ev.agent) agentSet.add(ev.agent); });
+  posts.forEach(p => { if (p.author) agentSet.add(p.author); });
+  const agents = [...agentSet];
+  const hasSysEvents = timeline.some(ev => !ev.agent);
+  const rowKeys = [...agents];
+  if (hasSysEvents) rowKeys.push('__system__');
+
+  const allEvents = [];
+  timeline.forEach(ev => allEvents.push({ t: ev.elapsed||0, type: 'timeline', data: ev }));
+  posts.forEach(p => allEvents.push({ t: p.elapsed||0, type: 'post', data: p }));
+  allEvents.sort((a,b) => a.t - b.t);
+
+  const maxTime = allEvents.length ? Math.max(allEvents[allEvents.length-1].t, 1) : 1;
+  const fmtT = (s) => { const r=Math.round(s); if(r<60) return r+'s'; return Math.floor(r/60)+'m'+(r%60?r%60+'s':''); };
+
+  const evColors = {
+    start:       { bg:'#ecfdf5', border:'#6ee7b7', text:'#047857' },
+    agent_call:  { bg:'#fef3c7', border:'#fcd34d', text:'#92400e' },
+    agent_done:  { bg:'#d1fae5', border:'#6ee7b7', text:'#065f46' },
+    post:        { bg:'#dbeafe', border:'#93c5fd', text:'#1e40af' },
+    conclude:    { bg:'#ede9fe', border:'#c4b5fd', text:'#5b21b6' },
+    round:       { bg:'#fce7f3', border:'#f9a8d4', text:'#9d174d' },
+    if_branch:   { bg:'#fff7ed', border:'#fdba74', text:'#c2410c' },
+    manual_post: { bg:'#e0e7ff', border:'#a5b4fc', text:'#3730a3' },
+  };
+  const barColors = ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16'];
+  const evIconsMap = {start:'🚀',round:'📢',agent_call:'⏳',agent_done:'✅',conclude:'🏁',manual_post:'📝',if_branch:'🔀',post:'💬'};
+
+  const labelW = 110;
+  const chartW = 600;
+  const rowH = 42;
+  const markerR = 7;
+  const headerH = 30;
+
+  const tickCount = Math.min(Math.max(Math.ceil(maxTime/5), 5), 20);
+  const tickStep = maxTime / tickCount;
+  const niceStep = tickStep < 5 ? 5 : tickStep < 10 ? 10 : tickStep < 15 ? 15 : tickStep < 30 ? 30 : tickStep < 60 ? 60 : Math.ceil(tickStep/60)*60;
+  const ticks = [];
+  for (let tt = 0; tt <= maxTime + niceStep*0.5; tt += niceStep) ticks.push(tt);
+
+  const tToX = (t) => (t / maxTime) * chartW;
+
+  const agentEventsMap = {};
+  const agentBars = {};
+  rowKeys.forEach(k => { agentEventsMap[k] = []; agentBars[k] = []; });
+  allEvents.forEach(ev => {
+    let key;
+    if (ev.type === 'post') key = ev.data.author;
+    else if (ev.data.agent) key = ev.data.agent;
+    else key = '__system__';
+    if (!agentEventsMap[key]) return;
+    agentEventsMap[key].push(ev);
+  });
+
+  agents.forEach((agent, ai) => {
+    const evs = agentEventsMap[agent];
+    const callStack = [];
+    evs.forEach(ev => {
+      if (ev.type === 'timeline' && ev.data.event === 'agent_call') callStack.push(ev.t);
+      else if (ev.type === 'timeline' && ev.data.event === 'agent_done' && callStack.length > 0) {
+        const startT = callStack.shift();
+        agentBars[agent].push({ start: startT, end: ev.t, color: barColors[ai % barColors.length] });
+      }
+    });
+    callStack.forEach(st => {
+      agentBars[agent].push({ start: st, end: maxTime, color: barColors[ai % barColors.length], open: true });
+    });
+  });
+
+  function buildRowSvg(key, idx) {
+    const evs = agentEventsMap[key] || [];
+    const bars = agentBars[key] || [];
+    const y = rowH / 2;
+    let svg = '';
+    svg += `<line x1="0" y1="${y}" x2="${chartW}" y2="${y}" stroke="#e5e7eb" stroke-width="1" stroke-dasharray="4,3"/>`;
+    bars.forEach(bar => {
+      const x1 = tToX(bar.start); const x2 = tToX(bar.end);
+      const w = Math.max(x2 - x1, 3);
+      svg += `<rect x="${x1}" y="${y-8}" width="${w}" height="16" rx="4" fill="${bar.color}" opacity="0.18" stroke="${bar.color}" stroke-width="1.5" ${bar.open?'stroke-dasharray="4,2"':''}/>`;
+      svg += `<rect x="${x1}" y="${y-8}" width="${w}" height="16" rx="4" fill="${bar.color}" opacity="0.08"/>`;
+      const dur = bar.end - bar.start;
+      if (w > 36) {
+        svg += `<text x="${x1+w/2}" y="${y+3.5}" text-anchor="middle" font-size="8" font-weight="600" fill="${bar.color}" opacity="0.7">${fmtT(dur)}</text>`;
+      }
+    });
+    evs.forEach(ev => {
+      const x = tToX(ev.t);
+      const evType = ev.type === 'post' ? 'post' : (ev.data.event || 'start');
+      const col = evColors[evType] || evColors.start;
+      const icon = evIconsMap[evType] || '⏱';
+      let tip = fmtT(ev.t) + ' ';
+      if (ev.type === 'post') {
+        tip += '💬 发言';
+        const txt = (ev.data.content||'').substring(0,40);
+        if (txt) tip += ': ' + txt;
+      } else {
+        tip += icon + ' ' + (ev.data.detail || ev.data.event || '');
+      }
+      svg += `<circle cx="${x}" cy="${y}" r="${markerR+1}" fill="white" opacity="0.9"/>`;
+      svg += `<circle cx="${x}" cy="${y}" r="${markerR}" fill="${col.bg}" stroke="${col.border}" stroke-width="1.5" style="cursor:pointer;">`;
+      svg += `<title>${esc(tip)}</title></circle>`;
+      svg += `<text x="${x}" y="${y+3.5}" text-anchor="middle" font-size="9" style="pointer-events:none;">${icon}</text>`;
+      svg += `<text x="${x}" y="${y+markerR+10}" text-anchor="middle" font-size="7" fill="#94a3b8">${fmtT(ev.t)}</text>`;
+    });
+    return svg;
+  }
+
+  const totalH = headerH + rowKeys.length * rowH + 4;
+  let chartSvg = '';
+  chartSvg += `<g transform="translate(0,0)">`;
+  ticks.forEach(t => {
+    const x = tToX(t);
+    if (x > chartW) return;
+    chartSvg += `<line x1="${x}" y1="${headerH-4}" x2="${x}" y2="${totalH}" stroke="#f1f5f9" stroke-width="1"/>`;
+    chartSvg += `<text x="${x}" y="${headerH-8}" text-anchor="middle" font-size="9" fill="#94a3b8" font-weight="500">${fmtT(t)}</text>`;
+  });
+  chartSvg += `<line x1="0" y1="${headerH}" x2="${chartW}" y2="${headerH}" stroke="#e2e8f0" stroke-width="1.5"/>`;
+  chartSvg += `</g>`;
+
+  rowKeys.forEach((key, i) => {
+    const yOff = headerH + i * rowH;
+    if (i % 2 === 0) chartSvg += `<rect x="0" y="${yOff}" width="${chartW}" height="${rowH}" fill="#fafbfc"/>`;
+    chartSvg += `<line x1="0" y1="${yOff+rowH}" x2="${chartW}" y2="${yOff+rowH}" stroke="#f1f5f9" stroke-width="1"/>`;
+    chartSvg += `<g transform="translate(0,${yOff})">${buildRowSvg(key, i)}</g>`;
+  });
+
+  let labelsHtml = `<div style="height:${headerH}px;display:flex;align-items:flex-end;padding:0 6px 4px;font-size:9px;font-weight:600;color:#94a3b8;border-bottom:1.5px solid #e2e8f0;">Agent</div>`;
+  rowKeys.forEach((key, i) => {
+    const isSystem = key === '__system__';
+    const name = isSystem ? '系统' : key;
+    const icon = isSystem ? '🎯' : getExpertAvatar(key).icon;
+    const bg = i % 2 === 0 ? '#fafbfc' : 'white';
+    labelsHtml += `<div style="height:${rowH}px;display:flex;align-items:center;padding:0 6px;gap:4px;background:${bg};border-bottom:1px solid #f1f5f9;white-space:nowrap;overflow:hidden;">
+      <span style="font-size:12px;flex-shrink:0;">${icon}</span>
+      <span style="font-size:10px;font-weight:600;color:#374151;overflow:hidden;text-overflow:ellipsis;" title="${esc(name)}">${esc(name)}</span>
+    </div>`;
+  });
+
+  const legendItems = [
+    {type:'start',label:'开始'},{type:'agent_call',label:'调用'},{type:'post',label:'发言'},
+    {type:'agent_done',label:'完成'},{type:'round',label:'轮次'},{type:'conclude',label:'总结'},{type:'if_branch',label:'分支'}
+  ];
+  const legendHtml = legendItems.map(l => {
+    const c = evColors[l.type]||evColors.start;
+    return `<span style="display:inline-flex;align-items:center;gap:3px;font-size:9px;color:#6b7280;">
+      <span style="width:12px;height:12px;border-radius:50%;background:${c.bg};border:1.5px solid ${c.border};display:inline-flex;align-items:center;justify-content:center;font-size:7px;">${evIconsMap[l.type]||'⏱'}</span>${l.label}</span>`;
+  }).join('');
+  const barLegend = `<span style="display:inline-flex;align-items:center;gap:3px;font-size:9px;color:#6b7280;margin-left:6px;">
+    <span style="width:20px;height:8px;border-radius:3px;background:${barColors[0]};opacity:0.25;border:1.5px solid ${barColors[0]};display:inline-block;"></span>执行时长</span>`;
+
+  const totalDuration = allEvents.length ? allEvents[allEvents.length-1].t : 0;
+  const totalPosts = posts.length;
+  const summaryText = `共 ${agents.length} 位专家 · ${totalPosts} 条发言 · ${detail.current_round||0} 轮讨论 · 总时长 ${fmtT(Math.round(totalDuration))}`;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'oasis-overview-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
+  overlay.innerHTML = `
+    <div style="background:white;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.2);width:96vw;max-width:800px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #e5e7eb;flex-shrink:0;">
+        <h3 style="font-size:14px;font-weight:700;color:#111827;">📊 团队讨论时间轴</h3>
+        <button onclick="document.getElementById('oasis-overview-overlay').remove()" style="background:none;border:none;font-size:20px;color:#9ca3af;cursor:pointer;padding:4px 8px;border-radius:6px;line-height:1;">&times;</button>
+      </div>
+      <div style="padding:8px 16px 4px;flex-shrink:0;">
+        <div style="font-size:11px;color:#6b7280;padding:6px 10px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">${summaryText}</div>
+      </div>
+      <div style="flex:1;overflow:hidden;display:flex;padding:0 16px 8px;">
+        <div style="width:${labelW}px;flex-shrink:0;overflow:hidden;border-right:1.5px solid #e2e8f0;">${labelsHtml}</div>
+        <div style="flex:1;overflow-x:auto;overflow-y:hidden;">
+          <svg width="${chartW+20}" height="${totalH}" viewBox="0 0 ${chartW+20} ${totalH}" style="display:block;min-width:${chartW+20}px;">
+            <g transform="translate(10,0)">${chartSvg}</g>
+          </svg>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 16px 12px;border-top:1px solid #e5e7eb;flex-shrink:0;align-items:center;">${legendHtml}${barLegend}</div>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+}
+
+// ── Auto-refresh topic list when sidebar is open (every 10s, matches main page) ──
+setInterval(() => {
+  const sidebar = document.getElementById('oasis-sidebar');
+  if (sidebar && sidebar.classList.contains('show') && !oasisCurrentTopicId) {
+    // Request main page to broadcast, fallback to direct fetch
+    oasisHasReceivedData = false;
+    if (oasisBroadcast) {
+      oasisBroadcast.postMessage({ type: 'request-refresh' });
+    }
+    setTimeout(() => {
+      if (!oasisHasReceivedData) {
+        refreshOasisTopicsDirect();
+      }
+    }, 2000);
+  }
+}, 10000);
 
 // ── Team Studio ──
 function openTeamStudio() {

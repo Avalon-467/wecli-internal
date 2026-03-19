@@ -3653,6 +3653,21 @@ let oasisCurrentTopicId = null;
 let oasisPollingTimer = null;
 let oasisStreamReader = null;
 
+// BroadcastChannel for cross-tab OASIS data sharing
+const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
+    ? new BroadcastChannel('oasis-data-sync')
+    : null;
+
+// Listen for requests from other tabs (e.g. group_chat_mobile)
+if (oasisBroadcast) {
+    oasisBroadcast.onmessage = (e) => {
+        if (e.data.type === 'request-refresh') {
+            // Another tab is asking us to push fresh data
+            refreshOasisTopics();
+        }
+    };
+}
+
 // Expert avatar mapping
 const expertAvatars = {
     [t('oasis_expert_creative')]: { cls: 'expert-creative', icon: '💡' },
@@ -3772,6 +3787,10 @@ async function refreshOasisTopics() {
         const topics = await resp.json();
         console.log('[OASIS] Topics data:', topics);
         renderTopicList(topics);
+        // Broadcast to other tabs (group_chat_mobile etc.)
+        if (oasisBroadcast) {
+            oasisBroadcast.postMessage({ type: 'topics', data: topics });
+        }
     } catch (e) {
         console.error('[OASIS] Failed to load topics:', e);
     }
