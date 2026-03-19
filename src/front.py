@@ -167,7 +167,7 @@ _PUBLIC_ROUTES = frozenset({
     'index', 'manifest', 'service_worker', 'static',
     'proxy_openai_completions', 'proxy_openai_models',
     'proxy_login', 'proxy_logout', 'proxy_check_session',
-    'proxy_login_with_token', 'magic_login', 'generate_login_link',
+    'proxy_login_with_token', 'magic_login',
 })
 
 
@@ -569,13 +569,11 @@ def generate_login_link():
     Body: { "user_id": "username" }
     Returns: { "ok": true, "token": "...", "link": "https://.../login-link/xxx" }
     
-    Note: This endpoint requires administrator authentication or can only be called
-    from localhost (CLI tool).
+    Note: This endpoint can ONLY be called from localhost (127.0.0.1) for security.
     """
-    # Check authentication - localhost calls are allowed
-    is_local = _is_direct_local_request()
-    if not is_local and not session.get('user_id'):
-        return jsonify({"error": "Authentication required"}), 401
+    # Security: Only allow direct localhost requests
+    if not _is_direct_local_request():
+        return jsonify({"error": "Forbidden - localhost only"}), 403
     
     body = request.get_json(force=True)
     user_id = body.get("user_id", "")
