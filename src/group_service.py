@@ -411,18 +411,22 @@ class GroupService:
                 continue
 
             # Build message - use prompt instructions to guide agent behavior
+            agent_identity = f"你是「{session_id}」"
+            sender_key = f"ext#{session_id}" if member_type == "ext" else f"{user_id_member}#{session_id}"
+            cli_hint = f"python scripts/cli.py groups send --group-id {group_id} --sender '{sender_key}' --message '你的回复内容'"
+
             if mentions and member_key in mentions:
                 msg_prefix = f"[群聊 {group_id}] {sender} @你 说:\n"
-                msg_suffix = ("\n\n⚠️ 这是专门 @你 的消息，你必须回复！\n"
+                msg_suffix = (f"\n\n⚠️ 这是专门 @你 的消息，你必须回复！{agent_identity}。\n"
                               "请使用 CLI 工具发送消息到群里：\n"
-                              f"python scripts/cli.py groups send --group-id {group_id} --sender 'ext#你的agent名' --message '你的回复内容'\n"
+                              f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
             else:
                 msg_prefix = f"[群聊 {group_id}] {sender} 说:\n"
-                msg_suffix = ("\n\n仅当消息与你直接相关时才回复。\n"
+                msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
                               "如果需要回复，请使用 CLI 工具发送消息到群里：\n"
-                              f"python scripts/cli.py groups send --group-id {group_id} --sender 'ext#你的agent名' --message '你的回复内容'\n"
+                              f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
 
@@ -647,8 +651,8 @@ class GroupService:
         if owner != uid:
             raise HTTPException(status_code=403, detail="只有群主可以同步群成员")
 
-        # Get team_name (group_id is team_name)
-        team_name = group_id
+        # Get team_name from database (group_id may be "{team_name}_{custom_name}")
+        team_name = await get_group_team_name(self.group_db_path, group_id)
 
         # Load current members from team config
         new_members = _load_team_members(uid, team_name)

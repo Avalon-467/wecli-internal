@@ -199,8 +199,15 @@ async def get_group_owner(group_db_path: str, group_id: str) -> str | None:
 
 
 async def get_group_team_name(group_db_path: str, group_id: str) -> str | None:
-    """获取群聊关联的 team 名称。group_id 就是 team_name，直接返回。"""
-    # group_id 直接使用 team_name，不需要查询数据库
+    """获取群聊关联的 team 名称（从数据库 groups.team_name 字段查询）。"""
+    async with aiosqlite.connect(group_db_path) as db:
+        cursor = await db.execute(
+            "SELECT team_name FROM groups WHERE group_id = ?", (group_id,)
+        )
+        row = await cursor.fetchone()
+    if row and row[0]:
+        return row[0]
+    # fallback: group_id 本身可能就是 team_name（旧数据兼容）
     return group_id
 
 
