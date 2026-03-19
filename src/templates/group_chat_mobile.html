@@ -847,9 +847,23 @@
   <div class="drawer-header">群成员 <span id="member-count" style="font-weight:400;font-size:13px;color:var(--text-secondary);margin-left:6px"></span></div>
   <div class="drawer-body" id="member-list"></div>
   <div class="drawer-actions">
+    <button onclick="showAddAgentModal()">➕ 添加</button>
     <button id="mute-btn" onclick="toggleMute()">🔇 静音</button>
     <button onclick="syncMembers()">🔄 同步</button>
     <button class="danger" onclick="deleteGroup()">🗑 解散</button>
+  </div>
+</div>
+
+<!-- Add Agent Modal -->
+<div id="add-agent-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeAddAgentModal()">
+  <div class="agent-detail-dialog" style="max-width:400px;">
+    <div class="agent-detail-header">
+      <h3>➕ 添加 Agent 到群聊</h3>
+      <button class="agent-detail-close" onclick="closeAddAgentModal()">&times;</button>
+    </div>
+    <div class="agent-detail-body" id="add-agent-body">
+      <div class="agent-detail-loading">加载可用 Session...</div>
+    </div>
   </div>
 </div>
 
@@ -948,6 +962,7 @@ let currentGroupId = null;
 let currentGroupName = '';
 let currentTeamName = '';
 let lastMsgId = 0;
+const renderedMsgIds = new Set();
 let pollTimer = null;
 let oasisPollTimer = null;
 // BroadcastChannel: receive OASIS data from main page without extra polling
@@ -958,6 +973,7 @@ let oasisHasReceivedData = false;  // track if main page responded
 let isMuted = false;
 let groups = [];
 let currentMembers = [];  // Store members for @ mention
+let senderNameMap = {};   // sender key -> display name 映射
 let mentionState = {
   active: false,
   startIndex: -1,
@@ -1124,6 +1140,7 @@ async function openChat(groupId, name) {
   currentGroupId = groupId;
   currentGroupName = name;
   lastMsgId = 0;
+  renderedMsgIds.clear();
 
   document.getElementById('chat-title').textContent = name;
   document.getElementById('chat-body').innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
@@ -1166,6 +1183,8 @@ function renderMessages(msgs) {
     return;
   }
   body.innerHTML = msgs.map(m => renderOneMsgHTML(m)).join('');
+  // 将初始加载的消息 ID 加入去重集合，防止后续 poll 重复渲染
+  msgs.forEach(m => { if (m.id) renderedMsgIds.add(m.id); });
   updateLastMsgId(msgs);
   scrollToBottom();
 }
@@ -1178,6 +1197,9 @@ function appendMessages(msgs) {
   if (hint) hint.remove();
   
   msgs.forEach(m => {
+    // 去重：跳过已经渲染过的消息
+    if (m.id && renderedMsgIds.has(m.id)) return;
+    if (m.id) renderedMsgIds.add(m.id);
     body.insertAdjacentHTML('beforeend', renderOneMsgHTML(m));
   });
   updateLastMsgId(msgs);
@@ -1193,11 +1215,13 @@ function updateLastMsgId(msgs) {
 
 function renderOneMsgHTML(m) {
   const sender = m.sender || 'unknown';
+  // 用映射表将 sender 转换为友好显示名（如 team name / agent title）
+  const displayName = senderNameMap[sender] || sender;
   const isSelf = sender === getCurrentUser();
   const isSystem = sender === 'system';
   const ts = m.timestamp ? formatTime(m.timestamp) : '';
   const content = esc(m.content || '');
-  const initial = getInitial(sender);
+  const initial = getInitial(displayName);
   const colorClass = isSelf ? 'self' : '';
 
   if (isSystem) {
@@ -1208,7 +1232,7 @@ function renderOneMsgHTML(m) {
     <div class="msg-row ${colorClass}">
       <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetail('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
       <div class="msg-body">
-        <div class="msg-sender">${esc(sender)}</div>
+        <div class="msg-sender">${esc(displayName)}</div>
         <div class="msg-bubble">${content}</div>
         <div class="msg-time">${ts}</div>
       </div>
@@ -2034,6 +2058,8 @@ function openTeamStudio() {
 }
 
 // ── Polling ──
+let _polling = false;  // 互斥锁，防止并发 poll 导致重复消息
+
 function startPolling() {
   stopPolling();
   pollTimer = setInterval(pollNewMessages, 3000);
@@ -2045,11 +2071,15 @@ function stopPolling() {
 
 async function pollNewMessages() {
   if (!currentGroupId) return;
+  if (_polling) return;  // 上一次 poll 还没完成，跳过
+  _polling = true;
   try {
     const data = await api('GET', `/proxy_groups/${currentGroupId}/messages?after_id=${lastMsgId}`);
     const msgs = data.messages || [];
     if (msgs.length) appendMessages(msgs);
-  } catch (_) { /* silent */ }
+  } catch (_) { /* silent */ } finally {
+    _polling = false;
+  }
 }
 
 // ── Members drawer ──
@@ -2058,8 +2088,29 @@ function toggleDrawer() {
   document.getElementById('drawer-overlay').classList.toggle('show');
 }
 
+function buildSenderNameMap(members) {
+  // 构建 sender -> display name 映射
+  // agent 发消息时 sender 可能是 "user_id#session_id" 或 "ext#name"
+  // 我们把所有可能的 key 都映射到友好名字 (title)
+  const map = {};
+  for (const m of members) {
+    const uid = m.user_id || '';
+    const sid = m.session_id || '';
+    const displayName = m.title || m.name || sid || uid;
+    if (!displayName) continue;
+    // 主 key: "user_id#session_id"
+    if (uid && sid) map[`${uid}#${sid}`] = displayName;
+    // 兼容 sender 只是 session_id 的情况
+    if (sid) map[sid] = map[sid] || displayName;
+    // 外部 agent: sender 可能是 "ext#name"
+    if (m.member_type === 'ext' && sid) map[`ext#${sid}`] = displayName;
+  }
+  return map;
+}
+
 function renderMembers(members) {
   currentMembers = members;  // Store for @ mention
+  senderNameMap = buildSenderNameMap(members);  // 更新 sender 名字映射
   document.getElementById('member-count').textContent = `(${members.length})`;
   const list = document.getElementById('member-list');
   list.innerHTML = members.map(m => {
@@ -2070,13 +2121,15 @@ function renderMembers(members) {
     const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
     const initial = getInitial(name);
     const isAgent = type !== 'owner';
+    const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
     return `
       <div class="member-item" onclick="insertMention('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
         <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail('${uid.replace(/'/g, "\\'")}#${sid.replace(/'/g, "\\'")}')" title="查看详情"` : ''}>${initial}</div>
-        <div class="member-info">
+        <div class="member-info" style="flex:1;">
           <div class="member-name">${esc(name)}</div>
           <div class="member-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
         </div>
+        ${removeBtn}
       </div>`;
   }).join('');
 }
@@ -2279,6 +2332,79 @@ async function syncMembers() {
     renderMembers(groupData.members || []);
   } catch (e) {
     toast('同步失败: ' + e.message);
+  }
+}
+
+// ── Add / Remove single agent ──
+async function showAddAgentModal() {
+  if (!currentGroupId) return;
+  document.getElementById('add-agent-overlay').style.display = 'flex';
+  const body = document.getElementById('add-agent-body');
+  body.innerHTML = '<div class="agent-detail-loading">加载可用 Session...</div>';
+
+  try {
+    const data = await api('GET', `/proxy_groups/${currentGroupId}/sessions`);
+    const sessions = data.sessions || [];
+    // 过滤掉已经在群里的 session
+    const existingKeys = new Set(currentMembers.map(m => m.session_id || ''));
+    const available = sessions.filter(s => !existingKeys.has(s.session_id));
+
+    if (!available.length) {
+      body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-secondary);">暂无可添加的 Agent Session<br><small>所有 Session 已在群中</small></div>';
+      return;
+    }
+
+    body.innerHTML = `
+      <div style="padding:8px 0;">
+        <div style="margin-bottom:10px;font-size:13px;color:var(--text-secondary);">选择一个 Session 添加到群聊：</div>
+        ${available.map(s => `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin:4px 0;background:var(--bg-secondary);border-radius:10px;cursor:pointer;"
+               onclick="addAgentToGroup('${esc(s.session_id)}')">
+            <div>
+              <div style="font-size:14px;font-weight:500;">${esc(s.title || s.session_id)}</div>
+              <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">${esc(s.session_id)}</div>
+            </div>
+            <span style="color:var(--primary);font-size:18px;">+</span>
+          </div>
+        `).join('')}
+      </div>`;
+  } catch (e) {
+    body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function closeAddAgentModal() {
+  document.getElementById('add-agent-overlay').style.display = 'none';
+}
+
+async function addAgentToGroup(sessionId) {
+  if (!currentGroupId) return;
+  try {
+    await api('POST', `/proxy_groups/${currentGroupId}/members`, {
+      session_id: sessionId,
+      member_type: 'oasis',
+    });
+    toast('✅ 已添加 Agent');
+    closeAddAgentModal();
+    // 刷新成员列表
+    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    renderMembers(groupData.members || []);
+  } catch (e) {
+    toast('添加失败: ' + e.message);
+  }
+}
+
+async function removeMemberFromGroup(userId, sessionId, name) {
+  if (!currentGroupId) return;
+  if (!confirm(`确定要移除成员 "${name}" 吗？`)) return;
+  try {
+    await api('DELETE', `/proxy_groups/${currentGroupId}/members/${encodeURIComponent(userId)}/${encodeURIComponent(sessionId)}`);
+    toast('✅ 已移除成员');
+    // 刷新成员列表
+    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    renderMembers(groupData.members || []);
+  } catch (e) {
+    toast('移除失败: ' + e.message);
   }
 }
 

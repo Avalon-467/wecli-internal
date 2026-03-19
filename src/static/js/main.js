@@ -4710,6 +4710,7 @@ async function openGroup(teamName) {
     showPageLoading();
     currentGroupId = teamName;
     groupLastMsgId = 0;
+    groupRenderedMsgIds.clear();
     stopGroupPolling();
 
     let overlay = document.getElementById('team-members-overlay');
@@ -4837,6 +4838,9 @@ function renderGroupMessages(messages) {
     box.scrollTop = box.scrollHeight;
 }
 
+// 已显示的消息 ID 集合，用于去重
+const groupRenderedMsgIds = new Set();
+
 function appendGroupMessages(messages) {
     const box = document.getElementById('group-messages-box');
     // Remove "no messages" placeholder if present
@@ -4844,7 +4848,15 @@ function appendGroupMessages(messages) {
     if (placeholder && messages.length > 0) placeholder.remove();
 
     for (const m of messages) {
-        const isSelf = m.sender === currentUserId || m.sender === currentUserId;
+        // 去重：跳过已经渲染过的消息
+        if (m.id && groupRenderedMsgIds.has(m.id)) {
+            // 仍然更新 groupLastMsgId 以保持轮询指针正确
+            if (m.id > groupLastMsgId) groupLastMsgId = m.id;
+            continue;
+        }
+        if (m.id) groupRenderedMsgIds.add(m.id);
+
+        const isSelf = m.sender === currentUserId;
         const isAgent = !isSelf && m.sender_session;
         const msgClass = isSelf ? 'self' : (isAgent ? 'agent' : 'other');
         const displayName = isAgent ? getGroupSenderTitle(m.sender) : m.sender;

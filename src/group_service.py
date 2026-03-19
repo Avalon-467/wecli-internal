@@ -27,9 +27,10 @@ from group_repository import (
     list_group_messages_after,
     list_groups_for_user,
     list_recent_group_messages,
+    remove_group_member,
     update_group_name,
 )
-from group_models import GroupCreateRequest, GroupMessageRequest, GroupUpdateRequest
+from group_models import GroupCreateRequest, GroupAddMemberRequest, GroupMessageRequest, GroupUpdateRequest
 from logging_utils import get_logger
 from session_summary import first_human_title
 
@@ -513,14 +514,36 @@ class GroupService:
         if not group:
             raise HTTPException(status_code=404, detail="群聊不存在")
 
+        # 从 team 配置加载 agent name 映射，用于显示友好名字（而不是 session title）
+        team_name = group.get("team_name", "")
+        owner = group.get("owner", "")
+        # 构建 session_id -> config name 映射
+        agent_name_map: dict[str, str] = {}
+        if team_name and owner:
+            for ia in _load_team_internal_agents(owner, team_name):
+                sid = ia.get("session_id", "")
+                name = ia.get("name", "")
+                if sid and name:
+                    agent_name_map[sid] = name
+            for ea in _load_team_external_agents(owner, team_name):
+                sid = ea.get("session_id", "")
+                name = ea.get("name", "")
+                if sid and name:
+                    agent_name_map[sid] = name
+
         members = await list_group_members(self.group_db_path, group_id)
         for member in members:
             if not member.get("is_agent"):
                 continue
-            if member.get("member_type") == "ext":
-                member["title"] = member.get("session_id", "外部Agent")
+            sid = member.get("session_id", "")
+            # 优先使用 team 配置中的 name 作为显示名
+            config_name = agent_name_map.get(sid, "")
+            if config_name:
+                member["title"] = config_name
+            elif member.get("member_type") == "ext":
+                member["title"] = sid or "外部Agent"
             else:
-                member["title"] = await self.get_agent_title(member["user_id"], member["session_id"])
+                member["title"] = await self.get_agent_title(member["user_id"], sid)
 
         messages = await list_recent_group_messages(self.group_db_path, group_id, limit=100)
         return {**group, "members": members, "messages": messages}
@@ -699,3 +722,45 @@ class GroupService:
             return {"sessions": [], "error": str(e)}
 
         return {"sessions": sessions}
+
+    async def add_single_member(self, group_id: str, req: GroupAddMemberRequest, authorization: str | None):
+        """向群聊中添加单个 agent 成员。"""
+        uid, _, _ = self.parse_group_auth(authorization)
+        owner = await get_group_owner(self.group_db_path, group_id)
+        if not owner:
+            raise HTTPException(status_code=404, detail="群聊不存在")
+        if owner != uid:
+            raise HTTPException(status_code=403, detail="只有群主可以添加成员")
+
+        # 判断 member_type：内部 agent 的 user_id 是群主 uid，外部 agent 的 user_id 是 "ext"
+        if req.member_type == "ext":
+            m_uid = "ext"
+        else:
+            m_uid = uid
+
+        await add_group_member(
+            self.group_db_path,
+            group_id=group_id,
+            user_id=m_uid,
+            session_id=req.session_id,
+            member_type=req.member_type,
+            joined_at=time.time(),
+        )
+        return {"status": "added", "user_id": m_uid, "session_id": req.session_id}
+
+    async def remove_single_member(self, group_id: str, user_id: str, session_id: str, authorization: str | None):
+        """从群聊中移除单个 agent 成员。"""
+        uid, _, _ = self.parse_group_auth(authorization)
+        owner = await get_group_owner(self.group_db_path, group_id)
+        if not owner:
+            raise HTTPException(status_code=404, detail="群聊不存在")
+        if owner != uid:
+            raise HTTPException(status_code=403, detail="只有群主可以移除成员")
+
+        await remove_group_member(
+            self.group_db_path,
+            group_id=group_id,
+            user_id=user_id,
+            session_id=session_id,
+        )
+        return {"status": "removed", "user_id": user_id, "session_id": session_id}

@@ -18,3 +18,8 @@ class GroupMessageRequest(BaseModel):
     sender: Optional[str] = None       # 人类发消息时可省略（自动取 owner）
     sender_session: Optional[str] = ""
     mentions: Optional[list[str]] = None  # 被 @ 的 agent session key 列表 (格式: "user_id#session_id")
+
+
+class GroupAddMemberRequest(BaseModel):
+    session_id: str                     # 要添加的 agent session ID
+    member_type: str = "oasis"          # "oasis" (内部) 或 "ext" (外部)
