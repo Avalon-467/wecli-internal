@@ -67,10 +67,16 @@ function Show-Help {
     Write-Host "  stop-tunnel                    Stop Cloudflare Tunnel"
     Write-Host "  tunnel-status                  Show Cloudflare Tunnel status"
     Write-Host "  help                           Show this help"
-}
-
-function Show-PortChecks {
-    param(
+    Write-Host ""
+    Write-Host "Docs (read before creating/managing Teams):"
+    Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"
+    Write-Host "  docs/create_workflow.md  - Create OASIS workflow YAML (graph, persona types, examples)"
+    Write-Host "  docs/cli.md              - Complete CLI command reference and examples"
+    Write-Host "  docs/example_team.md     - Example Team file structure and content"
+    Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
+    Write-Host ""
+    Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage and docs"
+}    param(
         [Parameter(Mandatory = $true)]
         [hashtable]$Checks,
         [Parameter(Mandatory = $true)]
@@ -186,6 +192,15 @@ switch ($Command) {
             Write-Host ""
             Write-Host "==================================================="
             Invoke-TeamClawPython -Arguments @("scripts\cli.py", "status") | Out-Null
+            Write-Host ""
+            Write-Host "Docs (read before creating/managing Teams):"
+            Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"
+            Write-Host "  docs/create_workflow.md  - Create OASIS workflow YAML (graph, persona types, examples)"
+            Write-Host "  docs/cli.md              - Complete CLI command reference and examples"
+            Write-Host "  docs/example_team.md     - Example Team file structure and content"
+            Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
+            Write-Host ""
+            Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage"
             exit 0
         }
 
@@ -201,6 +216,15 @@ switch ($Command) {
         Write-Host ""
         Write-Host "==================================================="
         Invoke-TeamClawPython -Arguments @("scripts\cli.py", "status") | Out-Null
+        Write-Host ""
+        Write-Host "Docs (read before creating/managing Teams):"
+        Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"
+        Write-Host "  docs/create_workflow.md  - Create OASIS workflow YAML (graph, persona types, examples)"
+        Write-Host "  docs/cli.md              - Complete CLI command reference and examples"
+        Write-Host "  docs/example_team.md     - Example Team file structure and content"
+        Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
+        Write-Host ""
+        Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage"
         exit 0
     }
 
@@ -245,6 +269,16 @@ switch ($Command) {
                 }
             }
         }
+
+        Write-Host ""
+        Write-Host "Docs (read before creating/managing Teams):"
+        Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"
+        Write-Host "  docs/create_workflow.md  - Create OASIS workflow YAML (graph, persona types, examples)"
+        Write-Host "  docs/cli.md              - Complete CLI command reference and examples"
+        Write-Host "  docs/example_team.md     - Example Team file structure and content"
+        Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
+        Write-Host ""
+        Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage"
 
         exit 0
     }

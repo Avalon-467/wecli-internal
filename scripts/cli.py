@@ -2039,6 +2039,17 @@ def build_parser():
         prog="teamclaw",
         description="TeamClaw CLI — 命令行控制工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+次级文档 (执行操作前请先阅读):
+  docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)
+  docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
+  docs/cli.md              - 完整 CLI 命令参考和示例
+  docs/example_team.md     - 示例 Team 文件结构和内容
+  docs/openclaw-commands.md - OpenClaw agent 集成命令
+  docs/ports.md            - 端口配置和冲突处理
+
+提示: 使用 'teamclaw <command> --help' 查看各命令的详细用法
+""",
     )
     p.add_argument("-u", "--user", default=DEFAULT_USER, help="用户名 (默认: admin, chat 时必须显式指定)")
     sub = p.add_subparsers(dest="command", help="子命令")
@@ -2107,7 +2118,14 @@ def build_parser():
     c.add_argument("--after-id", help="增量获取消息 (messages 时)")
 
     # openclaw
-    c = sub.add_parser("openclaw", help="OpenClaw Agent 管理")
+    c = sub.add_parser("openclaw", help="OpenClaw Agent 管理",
+                       epilog="""
+相关文档:
+  docs/openclaw-commands.md - OpenClaw agent 集成命令详解
+  docs/build_team.md        - 将 OpenClaw agent 加入 Team
+  docs/cli.md               - 完整 CLI 命令参考
+""",
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="sessions",
                    choices=["sessions", "add", "default-workspace",
                             "workspace-files", "workspace-file-read",
@@ -2158,7 +2176,14 @@ def build_parser():
     c.add_argument("--data", help="JSON 数据")
 
     # teams
-    c = sub.add_parser("teams", help="Team 管理")
+    c = sub.add_parser("teams", help="Team 管理",
+                       epilog="""
+相关文档:
+  docs/build_team.md   - 创建/配置 Team (成员、人设、JSON 文件)
+  docs/example_team.md - 示例 Team 文件结构和内容
+  docs/cli.md          - 完整 CLI 命令参考
+""",
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="list",
                    choices=["list", "info", "create", "delete", "members",
                             "add-ext-member", "delete-ext-member",
@@ -2194,7 +2219,13 @@ def build_parser():
     c.add_argument("--team", help="Team 名称")
 
     # workflows
-    c = sub.add_parser("workflows", help="OASIS Workflow 管理")
+    c = sub.add_parser("workflows", help="OASIS Workflow 管理",
+                       epilog="""
+相关文档:
+  docs/create_workflow.md - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
+  docs/cli.md             - 完整 CLI 命令参考
+""",
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="list",
                    choices=["list", "show", "save", "run", "conclusion"],
                    help="操作 (默认: list)")

@@ -108,6 +108,15 @@ case "${1:-help}" in
                 echo ""
                 echo "═══════════════════════════════════════════════════"
                 python scripts/cli.py status
+                echo ""
+                echo "📖 创建/管理 Team 前请先阅读以下文档:"
+                echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
+                echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
+                echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
+                echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
+                echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
+                echo ""
+                echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
                 exit 0
             fi
             echo -n "."
@@ -118,9 +127,17 @@ case "${1:-help}" in
         echo ""
         echo "═══════════════════════════════════════════════════"
         python scripts/cli.py status
+        echo ""
+        echo "📖 创建/管理 Team 前请先阅读以下文档:"
+        echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
+        echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
+        echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
+        echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
+        echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
+        echo ""
+        echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
         exit 0
         ;;
-
     stop)
         if [ -f "$PIDFILE" ]; then
             PID=$(cat "$PIDFILE")
@@ -161,6 +178,15 @@ case "${1:-help}" in
                 fi
             done
             print_wsl_access_hint
+            echo ""
+            echo "📖 创建/管理 Team 前请先阅读以下文档:"
+            echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
+            echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
+            echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
+            echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
+            echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
+            echo ""
+            echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
             exit 0
         else
             echo "❌ Mini TimeBot 未运行"
@@ -426,6 +452,15 @@ case "${1:-help}" in
         echo "  check-openclaw                 检测/安装 OpenClaw 并自动配置集成"
         echo "  cli <command> [args]           命令行控制工具（chat/sessions/settings 等）"
         echo "  help                           显示此帮助"
+        echo ""
+        echo "📖 创建/管理 Team 前请先阅读以下文档:"
+        echo "  docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
+        echo "  docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
+        echo "  docs/cli.md              - 完整 CLI 命令参考和示例"
+        echo "  docs/example_team.md     - 示例 Team 文件结构和内容"
+        echo "  docs/openclaw-commands.md - OpenClaw agent 集成命令"
+        echo ""
+        echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看各命令的详细用法和相关文档"
         exit 0
         ;;
 

@@ -252,6 +252,23 @@ This returns the current status (`discussing` / `concluded` / `error`), round pr
 11. **禁止子agent自动开启子工作流**：子agent除非收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流，防止出现不受控的多级讨论。
 12. **OpenClaw Agent 前置检查**：在将 OpenClaw agent 加入 Team（写入 `external_agents.json`）之前，**必须**先执行 `openclaw sessions` 命令检查已有的 OpenClaw agent 列表，确认目标 agent 的 `global_name` 确实存在。如果不存在，需要先用 `openclaw sessions add` 创建，或选择已有的 agent。
 
+### CLI Help System
+
+All CLI commands support `--help` flag for detailed usage and related documentation:
+
+```bash
+# General help
+uv run scripts/cli.py --help
+
+# Command-specific help (shows usage + related docs)
+uv run scripts/cli.py teams --help
+uv run scripts/cli.py workflows --help
+uv run scripts/cli.py oasis --help
+uv run scripts/cli.py openclaw --help
+```
+
+> 📖 **Important**: When you run `--help`, it will list **related secondary documents** that you should read before performing operations. Always check `--help` output for documentation references.
+
 ### Required Reading (Docs)
 
 Before performing operations, read the corresponding docs:
@@ -270,6 +287,12 @@ Before performing operations, read the corresponding docs:
 ## Standard Install Flow
 
 ### Linux / macOS
+
+```bash
+bash manual_run.sh
+```
+
+Or use the skill script (non-interactive):
 
 ```bash
 bash selfskill/scripts/run.sh setup
@@ -294,6 +317,12 @@ bash selfskill/scripts/run.sh start
 ```
 
 ### Windows PowerShell
+
+```powershell
+powershell -ExecutionPolicy Bypass -File manual_run.ps1
+```
+
+Or use the skill script (non-interactive):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
