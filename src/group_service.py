@@ -413,19 +413,20 @@ class GroupService:
             # Build message - use prompt instructions to guide agent behavior
             agent_identity = f"你是「{session_id}」"
             sender_key = f"ext#{session_id}" if member_type == "ext" else f"{user_id_member}#{session_id}"
-            cli_hint = f"python scripts/cli.py groups send --group-id {group_id} --sender '{sender_key}' --message '你的回复内容'"
+            cli_hint = (f"cd {_PROJECT_ROOT} && "
+                        f"uv run scripts/cli.py groups send --group-id {group_id} --sender '{sender_key}' --message '你的回复内容'")
 
             if mentions and member_key in mentions:
                 msg_prefix = f"[群聊 {group_id}] {sender} @你 说:\n"
                 msg_suffix = (f"\n\n⚠️ 这是专门 @你 的消息，你必须回复！{agent_identity}。\n"
-                              "请使用 CLI 工具发送消息到群里：\n"
+                              "请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
             else:
                 msg_prefix = f"[群聊 {group_id}] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
-                              "如果需要回复，请使用 CLI 工具发送消息到群里：\n"
+                              "如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
@@ -451,8 +452,8 @@ class GroupService:
                 trigger_url = f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/system_trigger"
 
                 # Build trigger message with prompt instructions (similar to external agent)
-                trigger_suffix = ("\n\n如果需要回复，请使用 CLI 工具发送消息到群里：\n"
-                                  f"python scripts/cli.py groups send --group-id {group_id} --sender '{user_id_member}#{session_id}' --message '你的回复内容'\n"
+                trigger_suffix = ("\n\n如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
+                                  f"cd {_PROJECT_ROOT} && uv run scripts/cli.py groups send --group-id {group_id} --sender '{user_id_member}#{session_id}' --message '你的回复内容'\n"
                                   "注意：系统不会自动发布你的回复到群里，必须使用 CLI 工具。\n"
                                   "[end padding]\n[end padding]\n[end padding]")
 
