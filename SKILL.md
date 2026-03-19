@@ -239,18 +239,19 @@ This returns the current status (`discussing` / `concluded` / `error`), round pr
 
 ## Agent Rules
 
-1. Install and configure TeamClaw first. Do not spend time on unrelated feature explanations unless the user asks.
-2. Ask for `LLM_API_KEY` and `LLM_BASE_URL` before starting services if they are not already configured.
-3. Do not create a password user unless the user explicitly wants password-based login.
-4. Do not install or configure OpenClaw unless the user explicitly asks for it.
-5. Do not start Cloudflare Tunnel unless the user explicitly asks for public access.
-6. On Windows, prefer the PowerShell flow. Use WSL only if the user prefers it or native Windows tooling is unsuitable.
-7. If the user did not specify `LLM_MODEL`, do not auto-select and do not ask the user to choose one first.
-8. When `LLM_MODEL` is missing, print all available models only, let the caller or agent read the output and decide, then run `configure LLM_MODEL <model>`.
-9. If the user wants OpenAI audio features, prefer `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, and `STT_MODEL=whisper-1` unless the user explicitly asks for different audio models.
-10. **禁止自动重复开启工作流**：即使工作流看似没有结果或出现错误，也**不得**自动重复开启相同的工作流。必须使用 `topics show` 检查工作流状态，确认确实失败后再决定是否重试。
-11. **禁止子agent自动开启子工作流**：子agent除非收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流，防止出现不受控的多级讨论。
-12. **OpenClaw Agent 前置检查**：在将 OpenClaw agent 加入 Team（写入 `external_agents.json`）之前，**必须**先执行 `openclaw sessions` 命令检查已有的 OpenClaw agent 列表，确认目标 agent 的 `global_name` 确实存在。如果不存在，需要先用 `openclaw sessions add` 创建，或选择已有的 agent。
+1. Before every TeamClaw install, check whether `openclaw` is already installed. If it is missing, tell the user TeamClaw can still run without it, but OpenClaw agents and visual orchestration need it, then show the OpenClaw install flow in this document.
+2. Install and configure TeamClaw first. Do not spend time on unrelated feature explanations unless the user asks.
+3. Ask for `LLM_API_KEY` and `LLM_BASE_URL` before starting services if they are not already configured.
+4. Do not create a password user unless the user explicitly wants password-based login.
+5. Do not install or configure OpenClaw unless the user explicitly asks for it.
+6. Do not start Cloudflare Tunnel unless the user explicitly asks for public access.
+7. On Windows, prefer the PowerShell flow. Use WSL only if the user prefers it or native Windows tooling is unsuitable.
+8. If the user did not specify `LLM_MODEL`, do not auto-select and do not ask the user to choose one first.
+9. When `LLM_MODEL` is missing, print all available models only, let the caller or agent read the output and decide, then run `configure LLM_MODEL <model>`.
+10. If the user wants OpenAI audio features, prefer `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, and `STT_MODEL=whisper-1` unless the user explicitly asks for different audio models.
+11. **禁止自动重复开启工作流**：即使工作流看似没有结果或出现错误，也**不得**自动重复开启相同的工作流。必须使用 `topics show` 检查工作流状态，确认确实失败后再决定是否重试。
+12. **禁止子agent自动开启子工作流**：子agent除非收到点名要求开启子工作流，否则不得自行开启任何子讨论或子工作流，防止出现不受控的多级讨论。
+13. **OpenClaw Agent 前置检查**：在将 OpenClaw agent 加入 Team（写入 `external_agents.json`）之前，**必须**先执行 `openclaw sessions` 命令检查已有的 OpenClaw agent 列表，确认目标 agent 的 `global_name` 确实存在。如果不存在，需要先用 `openclaw sessions add` 创建，或选择已有的 agent。
 
 ### CLI Help System
 
@@ -286,6 +287,35 @@ Before performing operations, read the corresponding docs:
 
 ## Standard Install Flow
 
+### OpenClaw Preflight
+
+Before every TeamClaw install, first check whether OpenClaw is already present:
+
+- Linux / macOS: `command -v openclaw >/dev/null 2>&1`
+- Windows PowerShell: `Get-Command openclaw -ErrorAction SilentlyContinue`
+
+If `openclaw` is missing and the user wants OpenClaw integration, tell them to use this flow:
+
+1. Ensure `Node.js >= 22`
+2. Install the CLI: `npm install -g openclaw@latest --ignore-scripts`
+3. Ensure the npm global `bin` directory is on `PATH` (`$(npm prefix -g)/bin`)
+4. Run the official initializer: `openclaw onboard --install-daemon`
+   If the user wants to reuse TeamClaw's OpenAI key, choose `openai-api-key` in the wizard.
+5. Enable the HTTP compatibility endpoint: `openclaw config set gateway.http.endpoints.chatCompletions.enabled true`
+6. Restart the gateway: `openclaw gateway restart`
+7. Sync TeamClaw integration:
+   Linux / macOS: `bash selfskill/scripts/run.sh check-openclaw`
+   Windows PowerShell: `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw`
+
+The integration sync step now also performs a lightweight OpenClaw health pass:
+
+- verifies `systemd linger` status when available
+- checks whether `sessions.json` contains entries whose transcripts are missing
+- automatically prunes only those broken session indexes
+- does not delete valid sessions or workspace files
+
+If the user does not want OpenClaw, continue with TeamClaw's built-in lightweight agents.
+
 ### Linux / macOS
 
 ```bash
@@ -295,6 +325,8 @@ bash manual_run.sh
 Or use the skill script (non-interactive):
 
 ```bash
+# Optional preflight:
+# command -v openclaw >/dev/null 2>&1 || true
 bash selfskill/scripts/run.sh setup
 bash selfskill/scripts/run.sh configure --init
 
@@ -325,6 +357,8 @@ powershell -ExecutionPolicy Bypass -File manual_run.ps1
 Or use the skill script (non-interactive):
 
 ```powershell
+# Optional preflight:
+# Get-Command openclaw -ErrorAction SilentlyContinue
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
 
@@ -488,10 +522,12 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
 
 ```bash
 bash selfskill/scripts/run.sh check-openclaw
+python selfskill/scripts/configure_openclaw.py --repair-health
 ```
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw
+powershell -ExecutionPolicy Bypass -Command ".venv\Scripts\python.exe selfskill/scripts/configure_openclaw.py --repair-health"
 ```
 
 **Configuring OpenClaw Agent in OASIS Canvas:**

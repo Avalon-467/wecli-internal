@@ -8,6 +8,8 @@ API token 等配置，并写入 TeamClaw 的 config/.env。
 用法:
     python selfskill/scripts/configure_openclaw.py --auto-detect       # 自动探测并配置（含 workspace 初始化）
     python selfskill/scripts/configure_openclaw.py --status            # 仅显示检测状态
+    python selfskill/scripts/configure_openclaw.py --install-guide     # 输出 OpenClaw 安装/初始化流程
+    python selfskill/scripts/configure_openclaw.py --repair-health     # 检查并修复轻量健康问题
     python selfskill/scripts/configure_openclaw.py --init-workspace    # 仅初始化 workspace 默认模板
 """
 
@@ -21,6 +23,13 @@ import sys
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 ENV_PATH = os.path.join(PROJECT_ROOT, "config", ".env")
+OPENCLAW_HOME = os.path.expanduser(os.getenv("OPENCLAW_HOME", "~/.openclaw"))
+OPENCLAW_CONFIG_PATH = os.path.join(OPENCLAW_HOME, "openclaw.json")
+DEFAULT_GATEWAY_PORT = 18789
+DEFAULT_WORKSPACE_PATH = os.path.join(OPENCLAW_HOME, "workspace")
+DEFAULT_SESSIONS_FILE = os.path.join(
+    OPENCLAW_HOME, "agents", "main", "sessions", "sessions.json"
+)
 
 # 添加到 sys.path 以便复用 configure.py
 sys.path.insert(0, SCRIPT_DIR)
@@ -78,6 +87,175 @@ def run_cmd(cmd, timeout=15):
         return -3, "", str(e)
 
 
+def mask_secret(value):
+    """掩码显示敏感信息。"""
+    if not value:
+        return "****"
+    if len(value) <= 8:
+        return "****"
+    return value[:4] + "****" + value[-4:]
+
+
+def load_openclaw_config():
+    """读取 ~/.openclaw/openclaw.json。"""
+    if not os.path.isfile(OPENCLAW_CONFIG_PATH):
+        return {}
+
+    try:
+        with open(OPENCLAW_CONFIG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def get_config_value(*path):
+    """从 openclaw.json 中读取嵌套配置。"""
+    data = load_openclaw_config()
+    current = data
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            return None
+        current = current[key]
+    return current
+
+
+def parse_non_banner_value(raw):
+    """过滤 CLI banner / 噪声，只取有效值。"""
+    if not raw:
+        return None
+
+    for line in raw.splitlines():
+        value = line.strip()
+        if not value:
+            continue
+        if value.startswith("openclaw") or value.startswith("🦞"):
+            continue
+        if value.startswith("=") or value.startswith("Docs:"):
+            continue
+        return value
+    return None
+
+
+def parse_json_output(raw):
+    """解析命令输出中的 JSON。"""
+    if not raw:
+        return None
+
+    text = raw.strip()
+    if not text:
+        return None
+
+    for candidate in (text, text[text.find("{") :] if "{" in text else ""):
+        if not candidate:
+            continue
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def print_install_guide():
+    """输出推荐的 OpenClaw 安装与初始化流程。"""
+    print("OpenClaw 安装流程（本地推荐）:")
+    print("  1. 确保 Node.js >= 22")
+    print("  2. 安装 CLI: npm install -g openclaw@latest --ignore-scripts")
+    print("  3. 确认 openclaw 已在 PATH 中；必要时把 $(npm prefix -g)/bin 加入 PATH")
+    print("  4. 运行初始化向导: openclaw onboard --install-daemon")
+    print("     如果要复用 TeamClaw 的 OpenAI key，向导里选择 openai-api-key")
+    print("  5. 启用 HTTP Chat Completions: openclaw config set gateway.http.endpoints.chatCompletions.enabled true")
+    print("  6. 重启 Gateway: openclaw gateway restart")
+    print("  7. 完成后执行: python selfskill/scripts/configure_openclaw.py --auto-detect")
+    print("     这一步会自动同步 TeamClaw .env，并清理缺失 transcript 的 session 坏索引")
+    print("")
+    print("自动化安装时，可使用最小本地模式：")
+    print("  TOKEN=$(python - <<'PY'")
+    print("import secrets")
+    print("print(secrets.token_hex(24))")
+    print("PY")
+    print("  )")
+    print(
+        "  openclaw onboard --non-interactive --accept-risk --mode local "
+        "--auth-choice skip --gateway-auth token --gateway-bind loopback "
+        f"--gateway-port {DEFAULT_GATEWAY_PORT} --gateway-token \"$TOKEN\" "
+        "--skip-channels --skip-search --skip-skills --skip-ui --skip-health "
+        f"--skip-daemon --workspace {DEFAULT_WORKSPACE_PATH} --json"
+    )
+    print("")
+    print("若需要 HTTP 回退链路常驻运行，再执行:")
+    print("  openclaw gateway install --force")
+    print("  openclaw gateway start")
+
+
+def detect_gateway_runtime():
+    """检测 gateway 运行状态。"""
+    rc, out, _ = run_cmd(["openclaw", "gateway", "status"], timeout=20)
+    if rc != 0:
+        return None
+    if "Runtime: running" in out:
+        return "running"
+    if "Runtime: stopped" in out or "Gateway not running" in out:
+        return "stopped"
+    return None
+
+
+def detect_linger_status():
+    """检测 systemd linger 状态。"""
+    username = os.getenv("USER") or os.getenv("LOGNAME")
+    if not username:
+        return None
+
+    rc, out, _ = run_cmd(
+        ["loginctl", "show-user", username, "--property=Linger", "--value"],
+        timeout=10,
+    )
+    if rc != 0:
+        return None
+
+    value = parse_non_banner_value(out) or out.strip()
+    if value in {"yes", "no"}:
+        return value
+    return None
+
+
+def is_chat_completions_enabled():
+    """检测 OpenAI Chat Completions 兼容端点是否开启。"""
+    enabled = get_config_value(
+        "gateway", "http", "endpoints", "chatCompletions", "enabled"
+    )
+    if isinstance(enabled, bool):
+        return enabled
+    if isinstance(enabled, str):
+        return enabled.lower() == "true"
+    return False
+
+
+def enable_chat_completions_endpoint():
+    """开启 Gateway 的 /v1/chat/completions 兼容端点。"""
+    if is_chat_completions_enabled():
+        return True, False
+
+    rc, out, err = run_cmd(
+        [
+            "openclaw",
+            "config",
+            "set",
+            "gateway.http.endpoints.chatCompletions.enabled",
+            "true",
+        ],
+        timeout=20,
+    )
+    if rc != 0:
+        return False, False
+
+    runtime = detect_gateway_runtime()
+    if runtime == "running":
+        run_cmd(["openclaw", "gateway", "restart"], timeout=30)
+
+    return True, True
+
+
 def detect_openclaw_bin():
     """检测 openclaw 可执行文件路径"""
     oc_bin = shutil.which("openclaw")
@@ -112,6 +290,7 @@ def detect_openclaw_bin():
 
     # 常见位置
     for path in [
+        os.path.expanduser("~/.local/bin/openclaw"),
         os.path.expanduser("~/.npm/node_modules/bin/openclaw"),
         os.path.expanduser("~/.npm-global/bin/openclaw"),
         "/usr/local/bin/openclaw",
@@ -123,6 +302,12 @@ def detect_openclaw_bin():
 
 def detect_gateway_port():
     """探测 OpenClaw gateway 端口"""
+    port = get_config_value("gateway", "port")
+    if isinstance(port, int):
+        return port
+    if isinstance(port, str) and port.isdigit():
+        return int(port)
+
     rc, out, err = run_cmd(["openclaw", "config", "get", "gateway.port"])
     if rc == 0:
         for line in out.splitlines():
@@ -134,29 +319,32 @@ def detect_gateway_port():
 
 def detect_gateway_token():
     """探测 OpenClaw gateway token"""
-    # 尝试从 OpenClaw 配置中获取
+    token = get_config_value("gateway", "auth", "token")
+    if isinstance(token, str) and token and token != "__OPENCLAW_REDACTED__":
+        return token
+
     rc, out, err = run_cmd(["openclaw", "config", "get", "gateway.auth.token"])
     if rc == 0 and out.strip():
-        token = out.strip()
-        # 过滤掉 banner 行，只取有效值
-        for line in token.splitlines():
-            line = line.strip()
-            if line and not line.startswith("openclaw") and not line.startswith("="):
-                return line
+        token = parse_non_banner_value(out)
+        if token and token != "__OPENCLAW_REDACTED__":
+            return token
     return None
 
 
 def detect_workspace_path():
     """探测 OpenClaw workspace 路径"""
+    workspace = get_config_value("agents", "defaults", "workspace")
+    if isinstance(workspace, str) and workspace.strip():
+        return workspace.strip()
+
     rc, out, err = run_cmd(["openclaw", "config", "get", "agents.defaults.workspace"])
     if rc == 0 and out.strip():
-        for line in out.splitlines():
-            line = line.strip()
-            if line and os.path.sep in line:
-                return line
+        workspace = parse_non_banner_value(out)
+        if workspace and os.path.sep in workspace:
+            return workspace
 
     # 默认路径
-    default_ws = os.path.expanduser("~/.openclaw/workspace")
+    default_ws = DEFAULT_WORKSPACE_PATH
     if os.path.isdir(default_ws):
         return default_ws
 
@@ -165,26 +353,142 @@ def detect_workspace_path():
 
 def detect_sessions_file():
     """探测 OpenClaw sessions.json 文件路径"""
-    # 尝试从 openclaw 的配置目录找
     home = os.path.expanduser("~")
     candidates = [
-        os.path.join(home, ".openclaw", "agents", "main", "sessions", "sessions.json"),
+        DEFAULT_SESSIONS_FILE,
         os.path.join(home, ".moltbot", "agents", "main", "sessions", "sessions.json"),
         "/projects/.moltbot/agents/main/sessions/sessions.json",
         "/projects/.openclaw/agents/main/sessions/sessions.json",
     ]
 
-    # 也检查 openclaw config 获取的 workspace 上级目录
     workspace = detect_workspace_path()
     if workspace:
-        parent = os.path.dirname(workspace)  # ~/.openclaw
-        candidates.insert(0, os.path.join(parent, "agents", "main", "sessions", "sessions.json"))
+        parent = os.path.dirname(workspace)
+        candidates.insert(
+            0, os.path.join(parent, "agents", "main", "sessions", "sessions.json")
+        )
 
+    unique_candidates = []
+    seen = set()
     for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        unique_candidates.append(path)
+
+    for path in unique_candidates:
         if os.path.isfile(path):
             return path
 
+    for path in unique_candidates:
+        if os.path.isdir(os.path.dirname(path)):
+            return path
+
     return None
+
+
+def inspect_sessions_health(store_path):
+    """检查 sessions 索引健康状态。"""
+    if not store_path or not os.path.isfile(store_path):
+        return None
+
+    rc, out, _ = run_cmd(
+        [
+            "openclaw",
+            "sessions",
+            "cleanup",
+            "--store",
+            store_path,
+            "--dry-run",
+            "--fix-missing",
+            "--json",
+        ],
+        timeout=20,
+    )
+    if rc != 0:
+        return None
+    data = parse_json_output(out)
+    return data if isinstance(data, dict) else None
+
+
+def repair_sessions_health(store_path):
+    """清理缺失 transcript 的 sessions 坏索引。"""
+    report = inspect_sessions_health(store_path)
+    if not isinstance(report, dict):
+        return None
+
+    missing = int(report.get("missing", 0) or 0)
+    would_mutate = bool(report.get("wouldMutate"))
+    result = {
+        "checked": True,
+        "missing": missing,
+        "wouldMutate": would_mutate,
+        "repaired": False,
+        "storePath": store_path,
+    }
+
+    if missing <= 0 or not would_mutate:
+        return result
+
+    rc, out, err = run_cmd(
+        [
+            "openclaw",
+            "sessions",
+            "cleanup",
+            "--store",
+            store_path,
+            "--enforce",
+            "--fix-missing",
+            "--json",
+        ],
+        timeout=20,
+    )
+    if rc != 0:
+        result["error"] = err or out or "unknown error"
+        return result
+
+    applied = parse_json_output(out)
+    if isinstance(applied, dict):
+        result["repaired"] = bool(applied.get("applied"))
+        result["afterCount"] = applied.get("afterCount")
+        result["appliedCount"] = applied.get("appliedCount")
+    return result
+
+
+def print_health_status(sessions_file=None, repair=False):
+    """输出轻量健康状态；可选自动修复 sessions 坏索引。"""
+    print("\n🔍 检查 OpenClaw 轻量健康状态...")
+
+    linger = detect_linger_status()
+    if linger == "yes":
+        print("   ✅ systemd linger 已开启")
+    elif linger == "no":
+        print("   ⚠️ systemd linger 未开启，登出后 Gateway 可能停止")
+        print("   可执行: loginctl enable-linger $(whoami)")
+    else:
+        print("   ℹ️ 未能检测 systemd linger 状态")
+
+    if not sessions_file or not os.path.isfile(sessions_file):
+        print("   ℹ️ sessions.json 尚未落盘，跳过索引体检")
+        return
+
+    report = repair_sessions_health(sessions_file) if repair else inspect_sessions_health(sessions_file)
+    if not isinstance(report, dict):
+        print("   ℹ️ 未能读取 sessions 索引健康状态")
+        return
+
+    missing = int(report.get("missing", 0) or 0)
+    if missing <= 0:
+        print("   ✅ Sessions 索引健康")
+        return
+
+    if repair and report.get("repaired"):
+        print(f"   ✅ 已清理 {missing} 条缺失 transcript 的会话索引")
+        return
+
+    print(f"   ⚠️ Sessions 索引存在 {missing} 条缺失 transcript 的坏索引")
+    print("   可执行:")
+    print(f"   openclaw sessions cleanup --store {sessions_file} --enforce --fix-missing")
 
 
 def auto_detect_and_configure():
@@ -192,7 +496,8 @@ def auto_detect_and_configure():
     oc_bin = detect_openclaw_bin()
     if not oc_bin:
         print("❌ OpenClaw 未安装，无法自动配置")
-        print("   请先运行: bash selfskill/scripts/run.sh check-openclaw")
+        print("")
+        print_install_guide()
         return False
 
     print(f"📍 OpenClaw 路径: {oc_bin}")
@@ -201,8 +506,24 @@ def auto_detect_and_configure():
     rc, out, _ = run_cmd([oc_bin, "--version"])
     if rc == 0:
         print(f"📌 版本: {out.splitlines()[0] if out else 'unknown'}")
+    if os.path.isfile(OPENCLAW_CONFIG_PATH):
+        print(f"📁 配置: {OPENCLAW_CONFIG_PATH}")
 
     changes = 0
+
+    print("\n🔍 检查 OpenAI Chat Completions 兼容端点...")
+    enabled, changed = enable_chat_completions_endpoint()
+    if enabled:
+        if changed:
+            print("   ✅ 已启用 gateway.http.endpoints.chatCompletions.enabled=true")
+            print("   ℹ️ TeamClaw 的 HTTP 回退链路现在可使用 /v1/chat/completions")
+        else:
+            print("   ✅ /v1/chat/completions 兼容端点已开启")
+    else:
+        print("   ⚠️ 无法自动开启 /v1/chat/completions 兼容端点")
+        print("   请手动执行:")
+        print("   openclaw config set gateway.http.endpoints.chatCompletions.enabled true")
+        print("   openclaw gateway restart")
 
     # 1. 探测 gateway 端口 → OPENCLAW_API_URL
     print("\n🔍 探测 Gateway 端口...")
@@ -226,8 +547,7 @@ def auto_detect_and_configure():
     print("\n🔍 探测 Gateway Token...")
     token = detect_gateway_token()
     if token:
-        display = token[:4] + "****" + token[-4:] if len(token) > 8 else "****"
-        print(f"   Token: {display}")
+        print(f"   Token: {mask_secret(token)}")
         set_env_with_validation("OPENCLAW_GATEWAY_TOKEN", token)
         changes += 1
     else:
@@ -244,13 +564,27 @@ def auto_detect_and_configure():
         print(f"   Sessions: {sessions_file}")
         set_env_with_validation("OPENCLAW_SESSIONS_FILE", sessions_file)
         changes += 1
+        if not os.path.isfile(sessions_file):
+            print("   ℹ️ sessions.json 尚未生成；首次创建/运行 agent session 后会落盘")
     else:
         _, kvs = read_env()
         if "OPENCLAW_SESSIONS_FILE" in kvs:
             print(f"   ⚠️ 未找到 sessions.json，保留现有配置: {kvs['OPENCLAW_SESSIONS_FILE']}")
         else:
             print("   ⚠️ 未找到 sessions.json 文件")
-            print("   提示: 首次运行 openclaw onboard 后会自动创建")
+            print("   提示: 首次创建/运行 OpenClaw agent session 后会自动创建")
+
+    print_health_status(sessions_file=sessions_file, repair=True)
+
+    runtime = detect_gateway_runtime()
+    if runtime == "running":
+        print("\n✅ Gateway 运行中：HTTP 回退链路可直接使用")
+    elif runtime == "stopped":
+        print("\n⚠️ Gateway 当前未运行：CLI 集成可用，HTTP 回退链路暂不可用")
+        print("   如需启用 HTTP 回退链路，请执行:")
+        print("   openclaw gateway start")
+    else:
+        print("\nℹ️ 未能确认 Gateway 运行状态")
 
     # 总结
     print(f"\n{'=' * 50}")
@@ -529,8 +863,7 @@ def init_workspace_templates(workspace_path: str | None = None):
         workspace_path = detect_workspace_path()
 
     if not workspace_path:
-        # 使用默认路径
-        workspace_path = os.path.expanduser("~/.openclaw/workspace")
+        workspace_path = DEFAULT_WORKSPACE_PATH
 
     # 确保目录存在
     os.makedirs(workspace_path, exist_ok=True)
@@ -567,13 +900,16 @@ def show_status():
 
     if not oc_bin:
         print("❌ OpenClaw: 未安装")
-        print("   安装: bash selfskill/scripts/run.sh check-openclaw")
+        print("")
+        print_install_guide()
         return
 
     rc, out, _ = run_cmd([oc_bin, "--version"])
     version = out.splitlines()[0] if out and rc == 0 else "unknown"
     print(f"✅ OpenClaw: {version}")
     print(f"   路径: {oc_bin}")
+    if os.path.isfile(OPENCLAW_CONFIG_PATH):
+        print(f"   配置: {OPENCLAW_CONFIG_PATH}")
 
     port = detect_gateway_port()
     if port:
@@ -581,18 +917,50 @@ def show_status():
     else:
         print("⚠️ Gateway 端口: 未检测到（gateway 可能未运行）")
 
+    if is_chat_completions_enabled():
+        print("✅ HTTP Chat Completions: 已开启")
+    else:
+        print("⚠️ HTTP Chat Completions: 未开启")
+
     token = detect_gateway_token()
     if token:
-        display = token[:4] + "****" + token[-4:] if len(token) > 8 else "****"
-        print(f"✅ Gateway Token: {display}")
+        print(f"✅ Gateway Token: {mask_secret(token)}")
     else:
         print("ℹ️ Gateway Token: 未配置（CLI 模式不需要）")
 
     sessions = detect_sessions_file()
     if sessions:
-        print(f"✅ Sessions 文件: {sessions}")
+        label = "✅ Sessions 文件" if os.path.isfile(sessions) else "ℹ️ Sessions 文件（预期路径）"
+        print(f"{label}: {sessions}")
     else:
         print("⚠️ Sessions 文件: 未找到")
+
+    linger = detect_linger_status()
+    if linger == "yes":
+        print("✅ Systemd linger: 已开启")
+    elif linger == "no":
+        print("⚠️ Systemd linger: 未开启")
+    else:
+        print("ℹ️ Systemd linger: 未知")
+
+    if sessions and os.path.isfile(sessions):
+        health = inspect_sessions_health(sessions)
+        if isinstance(health, dict):
+            missing = int(health.get("missing", 0) or 0)
+            if missing > 0:
+                print(f"⚠️ Sessions 索引: {missing} 条缺失 transcript，可用 --repair-health 清理")
+            else:
+                print("✅ Sessions 索引: 正常")
+        else:
+            print("ℹ️ Sessions 索引: 未知")
+
+    runtime = detect_gateway_runtime()
+    if runtime == "running":
+        print("✅ Gateway 状态: 运行中")
+    elif runtime == "stopped":
+        print("⚠️ Gateway 状态: 未运行")
+    else:
+        print("ℹ️ Gateway 状态: 未知")
 
     # 检查 .env 中的配置
     _, kvs = read_env()
@@ -616,6 +984,11 @@ def main():
         auto_detect_and_configure()
     elif cmd == "--status":
         show_status()
+    elif cmd == "--install-guide":
+        print_install_guide()
+    elif cmd == "--repair-health":
+        sessions_file = detect_sessions_file()
+        print_health_status(sessions_file=sessions_file, repair=True)
     elif cmd == "--init-workspace":
         ws = sys.argv[2] if len(sys.argv) > 2 else None
         init_workspace_templates(ws)

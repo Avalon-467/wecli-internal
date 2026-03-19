@@ -251,10 +251,7 @@ case "${1:-help}" in
         echo "⚠️  OpenClaw 未安装"
         echo ""
         echo "OpenClaw 是一个本地 AI 助手，TeamClaw 可以通过它进行可视化工作流编排。"
-        echo "安装 OpenClaw 需要："
-        echo "  - Node.js ≥ 22"
-        echo "  - npm install -g openclaw@latest"
-        echo "  - openclaw onboard --install-daemon"
+        python selfskill/scripts/configure_openclaw.py --install-guide
         echo ""
 
         # 3. 检测 Node.js
