@@ -21,6 +21,7 @@
     <!-- iOS splash screens -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="https://img.icons8.com/fluency/32/robot-2.png" type="image/png">
     
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
@@ -275,7 +276,7 @@
                 <div class="group-chat-area" id="group-chat-area">
                     <div class="group-empty-state" id="group-empty-placeholder">
                         <div class="empty-icon">💬</div>
-                        <div class="empty-text" data-i18n="group_create_hint">创建或导入一个团队进行群聊</div>
+                        <div class="empty-text" data-i18n="group_create_hint">创建或导入一个团队进行管理</div>
                     </div>
                     <!-- Active group chat (hidden initially) -->
                     <div id="group-active-chat" style="display:none; flex-direction:column; height:100%;">
@@ -360,10 +361,10 @@
         <!-- === Orchestration Page === -->
         <div id="page-orchestrate" class="orch-page">
             <div class="orch-layout">
-                <!-- Left: Expert Pool -->
+                <!-- Left: 人设池 -->
                 <div class="orch-sidebar" style="overflow-y:auto;">
                     <div class="orch-sidebar-header" style="display:flex;align-items:center;justify-content:space-between;user-select:none;">
-                        <span class="text-sm font-bold text-gray-700">🧑‍💼 <span data-i18n="orch_expert_pool_text">专家池</span></span>
+                        <span class="text-sm font-bold text-gray-700">🧑‍💼 <span data-i18n="orch_expert_pool_text">人设池</span></span>
                     </div>
                     <!-- Control nodes bar: uniform size, visually distinct -->
                     <div class="orch-control-nodes-bar">
@@ -436,7 +437,7 @@
                     </div>
                 </div>
 
-                <!-- Divider: 左侧专家池 ↔ 画布 -->
+                <!-- Divider: 左侧人设池 ↔ 画布 -->
                 <div class="orch-divider" id="orch-divider-left"></div>
 
                 <!-- Center: Canvas -->
@@ -462,7 +463,7 @@
                     </div>
                     <div class="orch-canvas" id="orch-canvas-area">
                         <!-- 移动端 toggle 按钮 -->
-                        <div class="orch-mobile-toggle left" onclick="orchToggleMobileSidebar()">☰ <span class="orch-toggle-label" data-i18n="orch_expert_pool_text">Expert Pool</span></div>
+                        <div class="orch-mobile-toggle left" onclick="orchToggleMobileSidebar()">☰ <span class="orch-toggle-label" data-i18n="orch_expert_pool_text">人设池</span></div>
                         <div class="orch-mobile-toggle right" onclick="orchToggleMobilePanel()">⚙ <span class="orch-toggle-label" data-i18n="orch_btn_ai">AI编排</span></div>
                         <div class="orch-canvas-inner" id="orch-canvas-inner">
                             <svg id="orch-edge-svg" style="width:10000px;height:10000px;position:absolute;top:0;left:0;z-index:5;pointer-events:none;">
