@@ -873,7 +873,7 @@ def _parse_expert_name(raw: str) -> dict:
             "tag": tag or "",
             "name": oasis_val,
             "agent_name": oasis_val,
-            "emoji": "💬",
+            "emoji": "🤖",
             "temperature": 0.5,
             "instance": inst,
             "session_id": "",
@@ -1007,18 +1007,45 @@ def _yaml_v2_to_layout(data: dict) -> dict:
             # Mark selector nodes
             if step.get("selector") or step_id in selector_step_ids:
                 node["isSelector"] = True
+                node["emoji"] = "🎯"
         elif "manual" in step:
             manual = step["manual"]
-            node = {
-                "id": node_id,
-                "x": 0, "y": 0,
-                "type": "manual", "tag": "manual",
-                "name": "手动注入", "emoji": "📝",
-                "temperature": 0, "instance": 1, "session_id": "",
-                "author": manual.get("author", "主持人") if isinstance(manual, dict) else "主持人",
-                "content": manual.get("content", "") if isinstance(manual, dict) else "",
-                "source": "",
-            }
+            _author = manual.get("author", "主持人") if isinstance(manual, dict) else "主持人"
+            _content = manual.get("content", "") if isinstance(manual, dict) else ""
+            # Detect start / end special manual nodes by author
+            if _author in ("begin", "bstart"):
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "开始", "emoji": "🚀",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "begin",
+                    "content": _content,
+                    "source": "",
+                }
+            elif _author == "bend":
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "结束", "emoji": "🏁",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "bend",
+                    "content": _content,
+                    "source": "",
+                }
+            else:
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "手动注入", "emoji": "📝",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": _author,
+                    "content": _content,
+                    "source": "",
+                }
         elif "all_experts" in step:
             node = {
                 "id": node_id,
@@ -1222,16 +1249,41 @@ def _yaml_dag_to_layout(plan: list, repeat: bool) -> dict:
                     node["headers"] = step["headers"]
         elif "manual" in step:
             manual = step["manual"]
-            node = {
-                "id": node_id,
-                "x": 0, "y": 0,
-                "type": "manual", "tag": "manual",
-                "name": "手动注入", "emoji": "📝",
-                "temperature": 0, "instance": 1, "session_id": "",
-                "author": manual.get("author", "主持人") if isinstance(manual, dict) else "主持人",
-                "content": manual.get("content", "") if isinstance(manual, dict) else "",
-                "source": "",
-            }
+            _author = manual.get("author", "主持人") if isinstance(manual, dict) else "主持人"
+            _content = manual.get("content", "") if isinstance(manual, dict) else ""
+            if _author in ("begin", "bstart"):
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "开始", "emoji": "🚀",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "begin",
+                    "content": _content,
+                    "source": "",
+                }
+            elif _author == "bend":
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "结束", "emoji": "🏁",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "bend",
+                    "content": _content,
+                    "source": "",
+                }
+            else:
+                node = {
+                    "id": node_id,
+                    "x": 0, "y": 0,
+                    "type": "manual", "tag": "manual",
+                    "name": "手动注入", "emoji": "📝",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": _author,
+                    "content": _content,
+                    "source": "",
+                }
         elif "all_experts" in step:
             node = {
                 "id": node_id,
@@ -1499,21 +1551,44 @@ def _yaml_linear_to_layout(plan: list, repeat: bool) -> dict:
         elif "manual" in step:
             manual = step["manual"]
             node_id = f"on{nid}"; nid += 1
-            node = {
-                "id": node_id,
-                "x": cursor_x,
-                "y": BASE_Y,
-                "type": "manual",
-                "tag": "manual",
-                "name": "手动注入",
-                "emoji": "📝",
-                "temperature": 0,
-                "instance": 1,
-                "session_id": "",
-                "author": manual.get("author", "主持人") if isinstance(manual, dict) else "主持人",
-                "content": manual.get("content", "") if isinstance(manual, dict) else "",
-                "source": "",
-            }
+            _author = manual.get("author", "主持人") if isinstance(manual, dict) else "主持人"
+            _content = manual.get("content", "") if isinstance(manual, dict) else ""
+            if _author in ("begin", "bstart"):
+                node = {
+                    "id": node_id,
+                    "x": cursor_x,
+                    "y": BASE_Y,
+                    "type": "manual", "tag": "manual",
+                    "name": "开始", "emoji": "🚀",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "begin",
+                    "content": _content,
+                    "source": "",
+                }
+            elif _author == "bend":
+                node = {
+                    "id": node_id,
+                    "x": cursor_x,
+                    "y": BASE_Y,
+                    "type": "manual", "tag": "manual",
+                    "name": "结束", "emoji": "🏁",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": "bend",
+                    "content": _content,
+                    "source": "",
+                }
+            else:
+                node = {
+                    "id": node_id,
+                    "x": cursor_x,
+                    "y": BASE_Y,
+                    "type": "manual", "tag": "manual",
+                    "name": "手动注入", "emoji": "📝",
+                    "temperature": 0, "instance": 1, "session_id": "",
+                    "author": _author,
+                    "content": _content,
+                    "source": "",
+                }
             nodes.append(node)
             for pid in prev_node_ids:
                 edges.append({"id": f"oe{eid}", "source": pid, "target": node_id})

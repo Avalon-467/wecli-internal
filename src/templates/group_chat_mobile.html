@@ -363,6 +363,70 @@
   .drawer-actions button:active { background: #e8e8e8; }
   .drawer-actions button.danger { color: #f55; border-color: #f55; }
 
+  /* ── Agent Detail Modal ── */
+  .agent-detail-overlay {
+    position: fixed; inset: 0; z-index: 10000;
+    background: rgba(0,0,0,.45);
+    display: flex; align-items: center; justify-content: center;
+    animation: fadeIn .15s ease;
+  }
+  .agent-detail-dialog {
+    background: #fff; border-radius: 14px;
+    width: 92vw; max-width: 480px; max-height: 82vh;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.2);
+    overflow: hidden;
+  }
+  .agent-detail-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;
+  }
+  .agent-detail-header h3 { font-size: 15px; font-weight: 700; color: #111; margin: 0; }
+  .agent-detail-close {
+    background: none; border: none; font-size: 22px; color: #9ca3af;
+    cursor: pointer; padding: 2px 8px; border-radius: 6px; line-height: 1;
+  }
+  .agent-detail-close:hover { background: #f3f4f6; color: #374151; }
+  .agent-detail-body {
+    flex: 1; overflow-y: auto; padding: 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .agent-detail-section { margin-bottom: 16px; }
+  .agent-detail-section:last-child { margin-bottom: 0; }
+  .agent-detail-label {
+    font-size: 11px; font-weight: 600; color: #6b7280;
+    text-transform: uppercase; letter-spacing: .5px;
+    margin-bottom: 6px;
+  }
+  .agent-detail-value {
+    font-size: 13px; color: #1f2937; line-height: 1.5;
+    background: #f8fafc; border: 1px solid #e2e8f0;
+    border-radius: 8px; padding: 8px 12px;
+    word-break: break-word;
+  }
+  .agent-detail-value.mono {
+    font-family: 'SF Mono', 'Menlo', 'Consolas', monospace;
+    font-size: 12px; white-space: pre-wrap;
+  }
+  .agent-detail-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 12px; font-weight: 500; margin: 2px 4px 2px 0;
+  }
+  .agent-detail-tag.blue { background: #dbeafe; color: #1d4ed8; }
+  .agent-detail-tag.green { background: #dcfce7; color: #15803d; }
+  .agent-detail-tag.orange { background: #fef3c7; color: #b45309; }
+  .agent-detail-tag.gray { background: #f3f4f6; color: #4b5563; }
+  .agent-detail-loading {
+    display: flex; align-items: center; justify-content: center;
+    padding: 40px; color: #9ca3af; font-size: 14px;
+  }
+  .agent-detail-error {
+    padding: 20px; text-align: center; color: #ef4444; font-size: 13px;
+  }
+  .msg-avatar.clickable, .member-avatar.clickable { cursor: pointer; }
+  .msg-avatar.clickable:hover { opacity: .8; box-shadow: 0 0 0 2px rgba(64,158,255,.4); }
+  .member-avatar.clickable:hover { opacity: .8; box-shadow: 0 0 0 2px rgba(64,158,255,.4); }
+
   /* ── Workflow selector popup ── */
   .workflow-popup {
     position: fixed;
@@ -789,6 +853,19 @@
   </div>
 </div>
 
+<!-- Agent Detail Modal (click avatar to view) -->
+<div id="agent-detail-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeAgentDetail()">
+  <div class="agent-detail-dialog">
+    <div class="agent-detail-header">
+      <h3 id="agent-detail-title">🤖 Agent 详情</h3>
+      <button class="agent-detail-close" onclick="closeAgentDetail()">&times;</button>
+    </div>
+    <div class="agent-detail-body" id="agent-detail-body">
+      <div class="agent-detail-loading">加载中...</div>
+    </div>
+  </div>
+</div>
+
 <!-- Workflow selector popup -->
 <div class="workflow-popup" id="workflow-popup">
   <div class="workflow-popup-header">
@@ -1129,7 +1206,7 @@ function renderOneMsgHTML(m) {
 
   return `
     <div class="msg-row ${colorClass}">
-      <div class="msg-avatar ${isSelf ? '' : ''}" style="background:${stringToColor(sender)}">${initial}</div>
+      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetail('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(sender)}</div>
         <div class="msg-bubble">${content}</div>
@@ -1992,9 +2069,10 @@ function renderMembers(members) {
     const sid = m.session_id || '';
     const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
     const initial = getInitial(name);
+    const isAgent = type !== 'owner';
     return `
       <div class="member-item" onclick="insertMention('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
-        <div class="member-avatar ${type}">${initial}</div>
+        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail('${uid.replace(/'/g, "\\'")}#${sid.replace(/'/g, "\\'")}')" title="查看详情"` : ''}>${initial}</div>
         <div class="member-info">
           <div class="member-name">${esc(name)}</div>
           <div class="member-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
@@ -2229,6 +2307,159 @@ function stringToColor(str) {
   for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
   const hue = Math.abs(hash) % 360;
   return `hsl(${hue}, 55%, 55%)`;
+}
+
+// ── Agent Detail Modal ──
+async function showAgentDetail(agentKey) {
+  const overlay = document.getElementById('agent-detail-overlay');
+  const body = document.getElementById('agent-detail-body');
+  const title = document.getElementById('agent-detail-title');
+  overlay.style.display = 'flex';
+  body.innerHTML = '<div class="agent-detail-loading">加载中...</div>';
+  title.textContent = `🤖 ${agentKey}`;
+
+  // Try to find agent info from currentMembers
+  const member = currentMembers.find(m => {
+    const key = `${m.user_id || ''}#${m.session_id || ''}`;
+    return key === agentKey || m.user_id === agentKey;
+  });
+  const memberType = member ? (member.member_type || 'oasis') : 'unknown';
+  const memberTitle = member ? (member.title || member.session_id || member.user_id) : agentKey;
+  title.textContent = `🤖 ${memberTitle}`;
+
+  // For internal (oasis) agents, try fetching detailed config from openclaw
+  if (memberType === 'oasis' || memberType === 'unknown') {
+    // The agent name for openclaw lookup — use user_id (which is the agent global name)
+    const lookupName = member ? (member.user_id || agentKey) : agentKey;
+    try {
+      const resp = await fetch(`/proxy_openclaw_agent_detail?name=${encodeURIComponent(lookupName)}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.ok) {
+          body.innerHTML = renderAgentDetailBody(memberTitle, lookupName, memberType, data);
+          return;
+        }
+      }
+    } catch (e) { /* fallback below */ }
+  }
+
+  // Fallback: show basic info from member data
+  body.innerHTML = renderAgentBasicInfo(memberTitle, agentKey, memberType, member);
+}
+
+function closeAgentDetail() {
+  document.getElementById('agent-detail-overlay').style.display = 'none';
+}
+
+function renderAgentDetailBody(name, agentId, memberType, data) {
+  const config = data.config || {};
+  const tools = config.tools || {};
+  const model = config.model || {};
+  const skills = config.skills || [];
+  const skillsAll = config.skills_all;
+  const wsFiles = data.workspace_files || {};
+  const profile = tools.profile || '';
+  const alsoAllow = tools.alsoAllow || [];
+  const deny = tools.deny || [];
+
+  let html = '';
+
+  // Basic info
+  const typeLabel = memberType === 'ext' ? '外部 Agent' : memberType === 'owner' ? '群主' : '内部 Agent';
+  const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
+  html += `<div class="agent-detail-section">
+    <div class="agent-detail-label">基本信息</div>
+    <div class="agent-detail-value">
+      <div><strong>${esc(name)}</strong></div>
+      <div style="margin-top:4px;"><span class="agent-detail-tag ${typeColor}">${typeLabel}</span>
+      <span class="agent-detail-tag gray">${esc(agentId)}</span></div>
+    </div>
+  </div>`;
+
+  // Model
+  const modelStr = typeof model === 'object' ? (model.primary || JSON.stringify(model)) : String(model);
+  if (modelStr && modelStr !== '{}') {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">模型</div>
+      <div class="agent-detail-value"><code>${esc(modelStr)}</code></div>
+    </div>`;
+  }
+
+  // Profile
+  if (profile) {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">Profile</div>
+      <div class="agent-detail-value mono">${esc(profile)}</div>
+    </div>`;
+  }
+
+  // Tools
+  if (alsoAllow.length || deny.length) {
+    let toolsHtml = '';
+    if (alsoAllow.length) {
+      toolsHtml += '<div style="margin-bottom:4px;">✅ Allow: ' + alsoAllow.map(t => `<span class="agent-detail-tag green">${esc(t)}</span>`).join('') + '</div>';
+    }
+    if (deny.length) {
+      toolsHtml += '<div>🚫 Deny: ' + deny.map(t => `<span class="agent-detail-tag orange">${esc(t)}</span>`).join('') + '</div>';
+    }
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">工具权限</div>
+      <div class="agent-detail-value">${toolsHtml}</div>
+    </div>`;
+  }
+
+  // Skills
+  if (skills.length || skillsAll) {
+    const skillsContent = skillsAll ? '<span class="agent-detail-tag blue">全部技能</span>' :
+      skills.map(s => `<span class="agent-detail-tag blue">${esc(s)}</span>`).join('');
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">技能</div>
+      <div class="agent-detail-value">${skillsContent}</div>
+    </div>`;
+  }
+
+  // Workspace files (show IDENTITY.md, CLAUDE.md etc.)
+  const importantFiles = ['IDENTITY.md', '.claude/CLAUDE.md', 'custom_instructions.md'];
+  for (const fname of importantFiles) {
+    if (wsFiles[fname]) {
+      const content = wsFiles[fname].length > 800 ? wsFiles[fname].slice(0, 800) + '\n...(截断)' : wsFiles[fname];
+      html += `<div class="agent-detail-section">
+        <div class="agent-detail-label">📄 ${esc(fname)}</div>
+        <div class="agent-detail-value mono">${esc(content)}</div>
+      </div>`;
+    }
+  }
+
+  if (!html) html = '<div class="agent-detail-error">未获取到详细信息</div>';
+  return html;
+}
+
+function renderAgentBasicInfo(name, agentKey, memberType, member) {
+  const typeLabel = memberType === 'ext' ? '外部 Agent' : memberType === 'owner' ? '群主' : '内部 Agent';
+  const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
+  let html = `<div class="agent-detail-section">
+    <div class="agent-detail-label">基本信息</div>
+    <div class="agent-detail-value">
+      <div><strong>${esc(name)}</strong></div>
+      <div style="margin-top:4px;">
+        <span class="agent-detail-tag ${typeColor}">${typeLabel}</span>
+        <span class="agent-detail-tag gray">${esc(agentKey)}</span>
+      </div>
+    </div>
+  </div>`;
+  if (member) {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">成员 ID</div>
+      <div class="agent-detail-value">${esc(member.user_id || '')}#${esc(member.session_id || '')}</div>
+    </div>`;
+  }
+  if (memberType === 'ext') {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">说明</div>
+      <div class="agent-detail-value">此为外部 Agent（通过 ACP/HTTP 连接），详细配置请查看外部 Agent 配置文件。</div>
+    </div>`;
+  }
+  return html;
 }
 
 function formatTime(ts) {

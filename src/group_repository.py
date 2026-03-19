@@ -35,6 +35,13 @@ async def init_group_db(group_db_path: str) -> None:
                 FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE
             )
         """)
+        # Migration: add member_type column if it doesn't exist (old table lacked it)
+        try:
+            await db.execute(
+                "ALTER TABLE group_members ADD COLUMN member_type TEXT NOT NULL DEFAULT 'oasis'"
+            )
+        except Exception:
+            pass  # Column already exists
         await db.execute("""
             CREATE TABLE IF NOT EXISTS group_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
