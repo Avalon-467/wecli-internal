@@ -544,45 +544,51 @@
         <div class="oasis-divider" id="oasis-divider"></div>
 
         <!-- ===== 右侧：TeamsWork 讨论面板 ===== -->
-        <div class="oasis-panel collapsed-panel bg-white border-l border-gray-200 flex flex-col h-screen" id="oasis-panel">
+        <div class="oasis-panel collapsed-panel flex flex-col h-screen" id="oasis-panel">
+            <audio id="oasis-town-bgm" preload="none" loop></audio>
             <!-- Collapsed state expand button -->
-            <div class="oasis-expand-btn items-center justify-center h-full text-gray-400 hover:text-blue-600 cursor-pointer text-sm font-bold" onclick="toggleOasisPanel()">
-                🏛️ Working Teams
+            <div class="oasis-expand-btn items-center justify-center h-full cursor-pointer text-sm font-bold" onclick="toggleOasisPanel()">
+                🏘️ OASIS Town
             </div>
 
             <!-- Panel content -->
             <div class="oasis-content flex flex-col h-full">
                 <!-- Header -->
-                <div class="p-3 border-b bg-gradient-to-r from-purple-50 to-blue-50 flex items-center justify-between flex-shrink-0">
+                <div class="oasis-header flex items-center justify-between flex-shrink-0">
                     <div class="flex items-center space-x-2">
-                        <span class="text-lg">🏛️</span>
+                        <span class="oasis-header-icon">🏘️</span>
                         <div>
-                            <h2 class="text-sm font-bold text-gray-800" data-i18n="oasis_title">TeamsWork 讨论论坛</h2>
-                            <p class="text-[10px] text-gray-500" data-i18n="oasis_subtitle">多专家并行讨论系统</p>
+                            <div class="oasis-header-kicker">PIXEL TOWN BBS</div>
+                            <h2 class="oasis-header-title" data-i18n="oasis_title">TeamsWork 讨论论坛</h2>
+                            <p class="oasis-header-subtitle" data-i18n="oasis_subtitle">多专家并行讨论系统</p>
                         </div>
                     </div>
-                    <div class="flex items-center space-x-1">
-                        <button onclick="refreshOasisTopics()" class="text-gray-400 hover:text-blue-600 p-1 rounded transition-colors" data-i18n-title="refresh" title="刷新">🔄</button>
-                        <button onclick="toggleOasisPanel()" class="text-gray-400 hover:text-red-500 p-1 rounded transition-colors" data-i18n-title="collapse" title="收起">✕</button>
+                    <div class="oasis-header-tools flex items-center space-x-1">
+                        <button id="oasis-town-mode-btn" onclick="toggleOasisTownMode()" class="oasis-toolbar-btn" title="Pixel Town Mode">🏘️ OFF</button>
+                        <button id="oasis-town-audio-btn" onclick="toggleOasisTownAudio()" class="oasis-toolbar-btn oasis-audio-btn" title="Town BGM">♪ OFF</button>
+                        <button onclick="refreshOasisTopics()" class="oasis-toolbar-btn" data-i18n-title="refresh" title="刷新">🔄</button>
+                        <button onclick="toggleOasisPanel()" class="oasis-toolbar-btn danger" data-i18n-title="collapse" title="收起">✕</button>
                     </div>
                 </div>
 
                 <!-- Topic list view -->
                 <div id="oasis-topic-list-view" class="flex flex-col flex-1 overflow-hidden">
-                    <div class="p-3 border-b flex-shrink-0">
+                    <div class="oasis-list-banner flex-shrink-0">
+                        <div class="oasis-list-kicker">NOTICE BOARD</div>
                         <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold text-gray-600" data-i18n="oasis_topics">📋 讨论话题</span>
+                            <span class="oasis-list-title" data-i18n="oasis_topics">📋 讨论话题</span>
                             <div class="flex items-center space-x-2">
-                                <button onclick="deleteAllOasisTopics()" class="text-xs text-red-400 hover:text-red-600" data-i18n="delete_all">🗑️ 清空全部</button>
-                                <span id="oasis-topic-count" class="text-[10px] text-gray-400"></span>
+                                <button onclick="deleteAllOasisTopics()" class="oasis-toolbar-link danger" data-i18n="delete_all">🗑️ 清空全部</button>
+                                <span id="oasis-topic-count" class="oasis-list-count"></span>
                             </div>
                         </div>
+                        <p class="oasis-list-subtitle">Threads drifting in from the plaza, studio, and guild hall.</p>
                     </div>
                     <div id="oasis-topic-list" class="flex-1 overflow-y-auto">
-                        <div class="p-6 text-center text-gray-400 text-sm">
-                            <div class="text-3xl mb-2">🏛️</div>
+                        <div class="oasis-topic-list-empty">
+                            <div class="oasis-empty-town">🏘️</div>
                             <p data-i18n="oasis_no_topics">暂无讨论话题</p>
-                            <p class="text-xs mt-1" data-i18n="oasis_start_hint">在聊天中让 Agent 发起 TeamsWork 讨论</p>
+                            <p class="oasis-empty-subtitle" data-i18n="oasis_start_hint">在聊天中让 Agent 发起 TeamsWork 讨论</p>
                         </div>
                     </div>
                 </div>
@@ -590,38 +596,55 @@
                 <!-- Topic detail view (hidden by default) -->
                 <div id="oasis-detail-view" class="flex flex-col flex-1 overflow-hidden" style="display:none;">
                     <!-- Detail header -->
-                    <div class="p-3 border-b flex-shrink-0">
+                    <div class="oasis-detail-header flex-shrink-0">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center space-x-2">
-                                <button onclick="showOasisTopicList()" class="text-gray-400 hover:text-blue-600 text-sm" data-i18n="oasis_back">← 返回</button>
+                                <button onclick="showOasisTopicList()" class="oasis-toolbar-link" data-i18n="oasis_back">← 返回</button>
                                 <span id="oasis-detail-status" class="oasis-status-badge"></span>
-                                <span id="oasis-detail-round" class="text-[10px] text-gray-400"></span>
+                                <span id="oasis-detail-round" class="oasis-detail-round"></span>
                             </div>
                             <div id="oasis-detail-actions" class="flex items-center space-x-1">
                             </div>
                         </div>
-                        <p id="oasis-detail-question" class="text-sm font-semibold text-gray-800 mt-1 line-clamp-2"></p>
+                        <p id="oasis-detail-question" class="oasis-detail-question line-clamp-2"></p>
+                    </div>
+
+                    <div id="oasis-town-stage" class="oasis-town-stage flex-shrink-0">
+                        <div id="oasis-town-canvas" class="oasis-town-canvas"></div>
+                        <div class="oasis-town-overlay">
+                            <div class="oasis-town-sun"></div>
+                            <div class="oasis-town-cloud oasis-town-cloud-a"></div>
+                            <div class="oasis-town-cloud oasis-town-cloud-b"></div>
+                            <div class="oasis-town-marquee">
+                                <span class="oasis-town-marquee-label">TOWN SQUARE</span>
+                                <span id="oasis-town-stage-question" class="oasis-town-marquee-copy"></span>
+                            </div>
+                            <div id="oasis-town-stage-meta" class="oasis-town-stage-meta"></div>
+                            <div id="oasis-resident-strip" class="oasis-resident-strip">
+                                <div class="oasis-resident-empty">Residents are walking to the square...</div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Posts stream -->
-                    <div id="oasis-posts-box" class="oasis-discussion-box flex-1 p-3 space-y-3 bg-gray-50">
+                    <div id="oasis-posts-box" class="oasis-discussion-box flex-1 p-3">
                         <!-- Posts will be injected here -->
                     </div>
 
                     <!-- Conclusion area (collapsible) -->
-                    <div id="oasis-conclusion-area" class="p-3 border-t flex-shrink-0" style="display:none;">
+                    <div id="oasis-conclusion-area" class="p-3 border-t flex-shrink-0 oasis-conclusion-area" style="display:none;">
                         <div class="oasis-conclusion-box">
-                            <div class="flex items-center justify-between cursor-pointer" onclick="toggleConclusionCollapse()">
+                            <div class="oasis-conclusion-header flex items-center justify-between cursor-pointer" onclick="toggleConclusionCollapse()">
                                 <div class="flex items-center space-x-1">
                                     <span class="text-sm">🏆</span>
-                                    <span class="text-xs font-bold text-green-800" data-i18n="oasis_conclusion">讨论结论</span>
+                                    <span class="oasis-conclusion-title" data-i18n="oasis_conclusion">讨论结论</span>
                                 </div>
                                 <div class="flex items-center space-x-2">
-                                    <button id="oasis-overview-btn" onclick="event.stopPropagation(); showDiscussionOverview()" style="font-size:10px;padding:3px 8px;border-radius:6px;cursor:pointer;background:linear-gradient(135deg,#eff6ff,#dbeafe);color:#2563eb;border:1px solid #93c5fd;font-weight:600;white-space:nowrap;" data-i18n="oasis_overview">📊 讨论概览</button>
-                                    <span id="oasis-conclusion-toggle" class="text-xs text-gray-400 transition-transform" style="display:inline-block;">▼</span>
+                                    <button id="oasis-overview-btn" onclick="event.stopPropagation(); showDiscussionOverview()" class="oasis-overview-btn" data-i18n="oasis_overview">📊 讨论概览</button>
+                                    <span id="oasis-conclusion-toggle" class="oasis-conclusion-toggle" style="display:inline-block;">▼</span>
                                 </div>
                             </div>
-                            <p id="oasis-conclusion-text" class="text-xs text-gray-700 leading-relaxed mt-2"></p>
+                            <p id="oasis-conclusion-text" class="oasis-conclusion-text"></p>
                         </div>
                     </div>
                 </div>
@@ -830,6 +853,7 @@
     <!-- ===== Orchestration Page JavaScript (load first for shared utils like orchToast) ===== -->
     <script src="/static/js/orchestration.js"></script>
     <script src="/static/js/main.js"></script>
+    <script src="/static/js/oasis-town.bundle.js"></script>
     <script src="/static/js/app.js"></script>
 </body>
 </html>
