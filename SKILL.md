@@ -134,6 +134,13 @@ data/user_files/{user_id}/teams/{team_name}/
 ### Quick Reference (CLI)
 
 **Build Team:**
+
+> 📖 **必读文档**：在创建 Team 之前，**必须**先阅读以下文档：
+> - `docs/build_team.md` — Team 配置详解（成员类型、人设配置、JSON 文件结构）
+> - `docs/create_workflow.md` — OASIS 工作流 YAML 格式（人设类型、图结构、示例）
+>
+> ⚠️ **重要**：不阅读这些文档将导致配置错误，如 expert 字段格式错误、agent 类型混淆等。
+
 ```bash
 # Create team
 uv run scripts/cli.py teams create --team-name <TEAM>
@@ -319,14 +326,6 @@ If the user does not want OpenClaw, continue with TeamClaw's built-in lightweigh
 ### Linux / macOS
 
 ```bash
-bash manual_run.sh
-```
-
-Or use the skill script (non-interactive):
-
-```bash
-# Optional preflight:
-# command -v openclaw >/dev/null 2>&1 || true
 bash selfskill/scripts/run.sh setup
 bash selfskill/scripts/run.sh configure --init
 
@@ -351,14 +350,6 @@ bash selfskill/scripts/run.sh start
 ### Windows PowerShell
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File manual_run.ps1
-```
-
-Or use the skill script (non-interactive):
-
-```powershell
-# Optional preflight:
-# Get-Command openclaw -ErrorAction SilentlyContinue
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
 

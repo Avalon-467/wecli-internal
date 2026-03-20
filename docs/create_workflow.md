@@ -112,6 +112,7 @@ plan:
 | **Cycles** | The graph supports cycles via conditional/selector edges (for loops and debates) |
 | **Fan-in** | A node with multiple incoming edges waits for ALL predecessors to complete |
 | **Fan-out** | A node with multiple outgoing edges triggers ALL successors |
+| **Selector edges** | Selector nodes (`selector: true`) MUST use `selector_edges` for outgoing connections, NOT regular `edges`. Regular edges after a selector will cause incorrect behavior. |
 
 ---
 
@@ -464,3 +465,4 @@ uv run scripts/cli.py topics watch --topic-id <TOPIC_ID>
 5. **Stateless for debates**: Use `#temp#` mode for lightweight discussion personas where memory is not needed.
 6. **External agents for specialized work**: Use `#ext#` for delegating to other OpenClaw agents or external APIs with their own tools.
 7. **Edge ordering**: Selector node outgoing edges should be defined in `selector_edges`, not in regular `edges`.
+8. **⚠️ Selector edge restriction**: Selector nodes (`selector: true`) must NOT have outgoing edges defined in the regular `edges` section. All outgoing edges from a selector MUST be defined in `selector_edges`. This is a critical rule — violating it will cause the workflow to behave incorrectly.

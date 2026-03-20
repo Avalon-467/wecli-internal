@@ -61,6 +61,15 @@ TeamClaw supports **3 types** of agents: Internal, OpenClaw, and External.
 
 ### 3.1 Internal Agent (Lightweight)
 
+> **关键概念区分**：
+> - **`#oasis#` 格式 = Internal Agent**：在 OASIS 工作流 YAML 中，使用 `#oasis#` 格式引用的是 **Internal Agent**（团队内部已定义的 session agent）。
+>   - 例如：`architect#oasis#my_architect` 表示使用 tag 为 `architect` 的人设，通过名为 `my_architect` 的 internal session agent 执行。
+>   - Internal Agent 需要预先在 `internal_agents.json` 中定义。
+> - **`#temp#` 格式 = 临时人设**：不需要预先定义 Internal Agent，只需要有对应的人设 prompt 即可。
+>   - 例如：`creative#temp#1` 表示使用 tag 为 `creative` 的人设，创建一个临时的、无状态的实例。
+>   - **Temp Agent 不需要预先定义**，只要 `oasis_experts.json` 或公共人设中存在该 tag 的 prompt 即可使用。
+>   - 适合用于辩论、头脑风暴等不需要跨轮次记忆的场景。
+
 **Add an Internal Agent:**
 ```bash
 uv run scripts/cli.py internal-agents add \
