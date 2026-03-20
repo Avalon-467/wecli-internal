@@ -11,41 +11,55 @@
 <style>
   /* ── Reset & Variables ── */
   :root {
-    --bg: #f5f5f5;
+    --bg: #ededed;
     --bg-card: #ffffff;
-    --bg-chat: #ededed;
+    --bg-chat: #f0f0f0;
+    --bg-nav: #f7f7f7;
     --primary: #07c160;
     --primary-dark: #06ad56;
     --text: #1a1a1a;
     --text-secondary: #888;
     --text-hint: #bbb;
-    --border: #e8e8e8;
+    --border: #e5e5e5;
     --msg-self: #95ec69;
     --msg-other: #ffffff;
     --msg-system: rgba(0,0,0,0.06);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --header-h: 52px;
-    --input-h: 56px;
+    --header-h: 48px;
+    --input-h: 52px;
+    --tab-h: 54px;
     --oasis-width: 320px;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
     height: 100%; width: 100%;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-    background: var(--bg);
+    background: #e3e3e3;
     color: var(--text);
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
+  /* ── PC centered container ── */
+  .app-container {
+    max-width: 480px; margin: 0 auto;
+    height: 100%; position: relative;
+    background: var(--bg); overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,0,0,0.08);
+  }
+  @media (max-width: 768px) {
+    .app-container { max-width: 100%; box-shadow: none; }
+  }
+  @media (min-width: 769px) {
+    body { display: flex; align-items: center; justify-content: center; }
+  }
 
-  /* ── Shared header bar ── */
+  /* ── Shared header bar (WeChat style) ── */
   .header {
-    position: fixed; top: 0; left: 0; right: 0;
+    position: absolute; top: 0; left: 0; right: 0;
     height: var(--header-h);
-    background: var(--bg-card);
+    background: #ededed;
     display: flex; align-items: center;
     padding: 0 12px;
-    border-bottom: 1px solid var(--border);
     z-index: 100;
   }
   .header-title {
@@ -54,56 +68,78 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .header-btn {
-    min-width: 36px; height: 36px; border: none; background: none;
+    min-width: 32px; height: 32px; border: none; background: none;
     display: flex; align-items: center; justify-content: center;
-    cursor: pointer; font-size: 20px; color: var(--text);
-    border-radius: 8px; padding: 0 8px; white-space: nowrap;
+    cursor: pointer; font-size: 18px; color: var(--text);
+    border-radius: 6px; padding: 0 6px; white-space: nowrap; flex-shrink: 0;
   }
-  .header-btn:active { background: rgba(0,0,0,0.05); }
-  .header-btn-primary {
-    background: var(--primary); color: #fff; font-size: 14px; font-weight: 500;
-    padding: 0 16px; height: 34px; border-radius: 17px;
-  }
-  .header-btn-primary:active { background: var(--primary-dark); }
-  .header-btn-icon {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: #fff; font-size: 13px; font-weight: 600;
-    padding: 0 12px; height: 32px; border-radius: 16px;
-    gap: 4px;
-  }
-  .header-btn-icon:active { opacity: 0.9; }
+  .header-btn:active { background: rgba(0,0,0,0.06); }
 
-  /* ── Page transitions ── */
-  .page {
-    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  /* ── Bottom Tab Bar (WeChat style) ── */
+  .tab-bar {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: calc(var(--tab-h) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+    background: var(--bg-nav);
+    border-top: 0.5px solid #d5d5d5;
+    display: flex; z-index: 100;
+  }
+  .tab-item {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    cursor: pointer; gap: 2px;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .tab-item:active { opacity: 0.7; }
+  .tab-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .tab-icon svg { width: 24px; height: 24px; fill: #8c8c8c; }
+  .tab-item.active .tab-icon svg { fill: var(--primary); }
+  .tab-label { font-size: 10px; color: #8c8c8c; line-height: 1; }
+  .tab-item.active .tab-label { color: var(--primary); }
+  .tab-badge {
+    position: absolute; top: -3px; right: -8px;
+    min-width: 16px; height: 16px; padding: 0 5px;
+    background: #f44; color: #fff; font-size: 10px;
+    border-radius: 8px; display: none; align-items: center; justify-content: center;
+  }
+  .tab-badge.show { display: flex; }
+  .tab-bar.hidden { display: none; }
+
+  /* ── Tab pages ── */
+  .tab-page {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: var(--bg); display: none; flex-direction: column;
+  }
+  .tab-page.active { display: flex; }
+
+  /* ── Sub-page slide transition ── */
+  .sub-page {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
     background: var(--bg);
-    transition: transform 0.3s ease, opacity 0.3s ease;
-    will-change: transform, opacity;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 200; display: flex; flex-direction: column;
   }
-  .page.hidden { transform: translateX(100%); opacity: 0; pointer-events: none; }
+  .sub-page.offscreen { transform: translateX(100%); pointer-events: none; }
 
-  /* ── Group List page ── */
-  #page-list .content {
-    margin-top: var(--header-h);
-    height: calc(100% - var(--header-h));
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 8px 0;
+  /* ── Group List area ── */
+  .group-list-area {
+    flex: 1; margin-top: var(--header-h);
+    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   .group-item {
     display: flex; align-items: center;
-    padding: 14px 16px;
+    padding: 12px 16px;
     background: var(--bg-card);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 0.5px solid var(--border);
     cursor: pointer;
-    transition: background 0.15s;
   }
-  .group-item:active { background: #f0f0f0; }
+  .group-item:active { background: #ececec; }
   .group-avatar {
-    width: 48px; height: 48px; border-radius: 8px;
+    width: 46px; height: 46px; border-radius: 6px;
     background: var(--primary);
     display: flex; align-items: center; justify-content: center;
-    font-size: 20px; color: #fff; font-weight: 700;
+    font-size: 18px; color: #fff; font-weight: 700;
     flex-shrink: 0;
   }
   .group-info { flex: 1; margin-left: 12px; overflow: hidden; }
@@ -123,25 +159,24 @@
   }
   .group-badge.hidden { display: none; }
 
-  /* Empty state */
   .empty-state {
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     height: 60%; color: var(--text-hint);
   }
-  .empty-state .icon { font-size: 64px; margin-bottom: 16px; }
+  .empty-state .icon { font-size: 56px; margin-bottom: 16px; }
   .empty-state .text { font-size: 15px; }
 
   /* ── Chat page ── */
-  #page-chat { background: var(--bg-chat); }
-  #page-chat .header { background: var(--bg-card); }
+  .chat-page { background: var(--bg-chat); z-index: 60; }
+  .chat-page .header { background: #ededed; }
 
   .chat-body {
+    flex: 1;
     margin-top: var(--header-h);
-    height: calc(100% - var(--header-h) - var(--input-h) - var(--safe-bottom));
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    padding: 12px 10px 8px;
+    padding: 10px 12px 8px;
   }
 
   /* Message bubbles */
@@ -153,15 +188,15 @@
   }
 
   .msg-avatar {
-    width: 38px; height: 38px; border-radius: 6px;
+    width: 40px; height: 40px; border-radius: 4px;
     background: #c8c8c8;
     display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; color: #fff;
+    font-size: 15px; font-weight: 700; color: #fff;
     flex-shrink: 0;
   }
   .msg-row.self .msg-avatar { background: var(--primary); }
 
-  .msg-body { max-width: 68%; margin: 0 8px; }
+  .msg-body { max-width: 65%; margin: 0 10px; }
   .msg-sender {
     font-size: 12px; color: var(--text-secondary);
     margin-bottom: 2px;
@@ -170,9 +205,9 @@
 
   .msg-bubble {
     display: inline-block;
-    padding: 9px 12px;
-    border-radius: 6px;
-    font-size: 15px; line-height: 1.5;
+    padding: 9px 13px;
+    border-radius: 4px;
+    font-size: 15px; line-height: 1.55;
     word-break: break-word;
     white-space: pre-wrap;
     position: relative;
@@ -195,27 +230,24 @@
 
   /* ── Input bar ── */
   .input-bar {
-    position: fixed; bottom: 0; left: 0; right: 0;
-    height: calc(var(--input-h) + var(--safe-bottom));
-    padding-bottom: var(--safe-bottom);
-    background: var(--bg-card);
-    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+    height: var(--input-h);
+    background: #f7f7f7;
+    border-top: 0.5px solid #d5d5d5;
     display: flex; align-items: center;
-    padding-left: 10px; padding-right: 10px;
-    gap: 8px;
-    z-index: 100;
+    padding: 0 8px; gap: 6px;
   }
   .input-bar textarea {
-    flex: 1; height: 38px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
+    flex: 1; height: 36px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 7px 10px;
     font-size: 15px; line-height: 1.3;
     resize: none; outline: none;
-    background: var(--bg);
+    background: #fff;
     font-family: inherit;
   }
-  .input-bar textarea:focus { border-color: var(--primary); }
+  .input-bar textarea:focus { border-color: #bbb; }
 
   /* ── Mention popup ── */
   .mention-popup {
@@ -256,7 +288,7 @@
     background: rgba(7, 193, 96, 0.1);
   }
   .mention-item-avatar {
-    width: 36px; height: 36px; border-radius: 6px;
+    width: 36px; height: 36px; border-radius: 4px;
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 700; color: #fff;
     flex-shrink: 0;
@@ -273,9 +305,9 @@
   }
 
   .send-btn {
-    width: 60px; height: 38px;
+    width: 56px; height: 36px;
     background: var(--primary);
-    color: #fff; border: none; border-radius: 6px;
+    color: #fff; border: none; border-radius: 4px;
     font-size: 15px; font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
@@ -285,13 +317,14 @@
   .send-btn:disabled { background: #c8c8c8; cursor: default; }
 
   .workflow-btn {
-    width: 38px; height: 38px;
+    height: 36px;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: #fff; border: none; border-radius: 6px;
-    font-size: 16px;
+    color: #fff; border: none; border-radius: 4px;
+    font-size: 12px; font-weight: 600;
     cursor: pointer;
     flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: center;
+    padding: 0 10px;
   }
   .workflow-btn:active { opacity: 0.9; }
   .workflow-btn.active { box-shadow: 0 0 0 2px #667eea; }
@@ -318,8 +351,9 @@
     height: var(--header-h);
     display: flex; align-items: center;
     padding: 0 14px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 0.5px solid var(--border);
     font-size: 16px; font-weight: 600;
+    background: #ededed;
   }
   .drawer-body {
     flex: 1; overflow-y: auto;
@@ -338,7 +372,7 @@
     padding: 10px 14px;
   }
   .member-avatar {
-    width: 36px; height: 36px; border-radius: 6px;
+    width: 38px; height: 38px; border-radius: 4px;
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 700; color: #fff;
     flex-shrink: 0;
@@ -774,27 +808,197 @@
     text-align: center; padding: 10px;
     font-size: 13px; color: var(--text-hint);
   }
+
+  /* ── Contacts Tab ── */
+  .contacts-area {
+    flex: 1; margin-top: var(--header-h);
+    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  .contacts-team-switcher {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; background: var(--bg-card);
+    border-bottom: 0.5px solid var(--border);
+  }
+  .contacts-team-switcher select {
+    flex: 1; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 6px;
+    font-size: 14px; background: var(--bg-card);
+  }
+  .contact-section-title {
+    padding: 6px 16px;
+    font-size: 12px; font-weight: 600; color: var(--text-secondary);
+    background: var(--bg); position: sticky; top: 0; z-index: 1;
+  }
+  .contact-item {
+    display: flex; align-items: center;
+    padding: 12px 16px; background: var(--bg-card);
+    border-bottom: 0.5px solid var(--border); cursor: pointer;
+  }
+  .contact-item:active { background: #ececec; }
+  .contact-avatar {
+    width: 40px; height: 40px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: #fff; flex-shrink: 0;
+  }
+  .contact-avatar.oasis { background: #409eff; }
+  .contact-avatar.ext { background: #e6a23c; }
+  .contact-name { margin-left: 12px; font-size: 16px; flex: 1; }
+  .contact-tag {
+    font-size: 11px; padding: 2px 6px; border-radius: 3px;
+    color: var(--text-secondary); background: #f0f0f0;
+  }
+  .contacts-empty {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    height: 200px; color: var(--text-hint); font-size: 14px;
+  }
+
+  /* ── Profile Tab ── */
+  .profile-area {
+    flex: 1; margin-top: var(--header-h);
+    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  .profile-card {
+    display: flex; align-items: center;
+    padding: 20px 16px; background: var(--bg-card); margin-bottom: 8px;
+  }
+  .profile-avatar-large {
+    width: 64px; height: 64px; border-radius: 8px;
+    background: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; color: #fff; font-weight: 700; flex-shrink: 0;
+  }
+  .profile-info { margin-left: 16px; flex: 1; }
+  .profile-name { font-size: 20px; font-weight: 600; }
+  .profile-id { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .profile-section { background: var(--bg-card); margin-bottom: 8px; }
+  .profile-section-title {
+    padding: 10px 16px 6px;
+    font-size: 12px; font-weight: 600; color: var(--text-secondary);
+  }
+  .profile-row {
+    display: flex; align-items: center;
+    padding: 14px 16px; border-bottom: 0.5px solid var(--border); cursor: pointer;
+  }
+  .profile-row:last-child { border-bottom: none; }
+  .profile-row:active { background: #ececec; }
+  .profile-row-icon { font-size: 20px; width: 28px; text-align: center; margin-right: 12px; }
+  .profile-row-label { flex: 1; font-size: 16px; }
+  .profile-row-value { font-size: 14px; color: var(--text-secondary); margin-right: 8px; }
+  .profile-row-arrow { color: #c8c8c8; font-size: 14px; }
+  .profile-content-box {
+    margin: 0 16px 12px; padding: 12px;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
+    font-size: 13px; line-height: 1.6; color: #374151;
+    white-space: pre-wrap; word-break: break-word;
+    max-height: 300px; overflow-y: auto;
+  }
+  .profile-logout-btn {
+    display: block; width: calc(100% - 32px);
+    margin: 20px 16px; padding: 12px;
+    background: var(--bg-card); color: #f44;
+    border: none; border-radius: 8px;
+    font-size: 16px; cursor: pointer; text-align: center;
+  }
+  .profile-logout-btn:active { background: #f0f0f0; }
 </style>
 </head>
 <body>
 
-<!-- ═══════════════ Group List Page ═══════════════ -->
-<div id="page-list" class="page">
+<div class="app-container">
+
+<!-- ═══════════════ Tab: 对话 (Chats) ═══════════════ -->
+<div id="tab-chats" class="tab-page active">
   <div class="header">
-    <div style="width:36px"></div>
+    <div style="width:32px"></div>
     <div class="header-title">团队群聊</div>
-    <div style="display:flex;gap:6px;">
-      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">🏛️ OASIS: Working Tasks</button>
-      <button class="header-btn header-btn-icon" onclick="openTeamStudio()" title="Team Studio"
-          style="background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);">🎨 Team Studio</button>
-      <button class="header-btn header-btn-primary" onclick="showCreateGroupModal()">+ 新建</button>
-      <button class="header-btn" onclick="refreshGroups()" title="刷新">⟳</button>
+    <div style="display:flex;gap:4px;">
+      <button class="header-btn" onclick="showCreateGroupModal()" title="新建群聊">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
     </div>
   </div>
-  <div class="content" id="group-list-container">
-    <!-- Group items will be rendered here -->
+  <div class="group-list-area" id="group-list-container"></div>
+</div>
+
+<!-- ═══ Chat Page (slides in from right, covers entire app) ═══ -->
+<div id="chat-page" class="sub-page chat-page offscreen">
+  <div class="header">
+    <button class="header-btn" onclick="goBack()" title="返回">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="header-title" id="chat-title">群聊</div>
+    <div style="display:flex;gap:4px;">
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS" style="font-size:16px;">🏛️</button>
+      <button class="header-btn" onclick="toggleDrawer()" title="成员">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="chat-body" id="chat-body"></div>
+  <div class="input-bar">
+    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
+    <textarea id="msg-input" placeholder="输入消息…" rows="1"
+              onkeydown="handleInputKey(event)"
+              oninput="handleInputForMention()"></textarea>
+    <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
   </div>
 </div>
+
+<!-- ═══════════════ Tab: 通讯录 (Contacts) ═══════════════ -->
+<div id="tab-contacts" class="tab-page">
+  <div class="header">
+    <div style="width:32px"></div>
+    <div class="header-title">通讯录</div>
+    <button class="header-btn" onclick="refreshContacts()" title="刷新" style="font-size:16px;">↻</button>
+  </div>
+  <div class="contacts-area" id="contacts-area">
+    <div class="contacts-team-switcher">
+      <select id="contacts-team-select" onchange="loadContactsForTeam()">
+        <option value="">公共 Agent</option>
+      </select>
+    </div>
+    <div id="contacts-list"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ Tab: 我 (Profile) ═══════════════ -->
+<div id="tab-profile" class="tab-page">
+  <div class="header">
+    <div style="width:32px"></div>
+    <div class="header-title">我</div>
+    <div style="width:32px"></div>
+  </div>
+  <div class="profile-area" id="profile-area"></div>
+</div>
+
+<!-- ═══════════════ Bottom Tab Bar ═══════════════ -->
+<div class="tab-bar">
+  <div class="tab-item active" data-tab="chats" onclick="switchTab('chats')">
+    <div class="tab-icon">
+      <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.2L4 17.2V4h16v12z"/><path d="M7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg>
+      <span class="tab-badge" id="chat-badge"></span>
+    </div>
+    <span class="tab-label">对话</span>
+  </div>
+  <div class="tab-item" data-tab="contacts" onclick="switchTab('contacts')">
+    <div class="tab-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+    </div>
+    <span class="tab-label">通讯录</span>
+  </div>
+  <div class="tab-item" data-tab="profile" onclick="switchTab('profile')">
+    <div class="tab-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+    </div>
+    <span class="tab-label">我</span>
+  </div>
+</div>
+
+</div><!-- end app-container -->
 
 <!-- ═══════════════ Create Group Modal ═══════════════ -->
 <div class="drawer-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
@@ -816,28 +1020,6 @@
       <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);">请选择团队</div>
     </div>
     <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">创建群聊</button>
-  </div>
-</div>
-
-<!-- ═══════════════ Chat Page ═══════════════ -->
-<div id="page-chat" class="page hidden">
-  <div class="header">
-    <button class="header-btn" onclick="goBack()" title="返回">←</button>
-    <div class="header-title" id="chat-title">群聊</div>
-    <div style="display:flex;gap:6px;">
-      <button class="header-btn header-btn-icon" onclick="toggleOasisSidebar()" title="Working Tasks">🏛️ OASIS</button>
-      <button class="header-btn" onclick="toggleDrawer()" title="成员">👥</button>
-    </div>
-  </div>
-  <div class="chat-body" id="chat-body">
-    <!-- Messages will be rendered here -->
-  </div>
-  <div class="input-bar">
-    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流" style="width:auto;padding:0 10px;font-size:12px;font-weight:600;">Workflow</button>
-    <textarea id="msg-input" placeholder="输入消息…" rows="1"
-              onkeydown="handleInputKey(event)"
-              oninput="handleInputForMention()"></textarea>
-    <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
   </div>
 </div>
 
@@ -982,6 +1164,20 @@ let mentionState = {
 };
 let selectedWorkflow = null;  // Selected workflow for context
 let workflows = [];  // Available workflows
+let contactsTeamList = [];  // teams for contacts
+let contactsLoaded = false;
+let profileLoaded = false;
+let userProfileText = '';
+
+// ── Tab switching ──
+function switchTab(tab) {
+  document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.querySelector(`.tab-item[data-tab="${tab}"]`).classList.add('active');
+  if (tab === 'contacts' && !contactsLoaded) loadContacts();
+  if (tab === 'profile' && !profileLoaded) loadProfile();
+}
 
 // ── API helpers ──
 const API = '';  // same origin
@@ -1144,7 +1340,8 @@ async function openChat(groupId, name) {
 
   document.getElementById('chat-title').textContent = name;
   document.getElementById('chat-body').innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
-  document.getElementById('page-chat').classList.remove('hidden');
+  document.getElementById('chat-page').classList.remove('offscreen');
+  document.querySelector('.tab-bar').classList.add('hidden');
 
   try {
     const data = await api('GET', `/proxy_groups/${groupId}`);
@@ -1168,7 +1365,8 @@ async function openChat(groupId, name) {
 function goBack() {
   stopPolling();
   stopOasisPolling();
-  document.getElementById('page-chat').classList.add('hidden');
+  document.getElementById('chat-page').classList.add('offscreen');
+  document.querySelector('.tab-bar').classList.remove('hidden');
   document.getElementById('oasis-sidebar').classList.remove('show');
   currentGroupId = null;
   currentTeamName = '';
@@ -2600,6 +2798,197 @@ function formatTime(ts) {
 function scrollToBottom() {
   const body = document.getElementById('chat-body');
   requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+}
+
+// ══════════════════════════════════════════════════════════
+// Contacts (通讯录)
+// ══════════════════════════════════════════════════════════
+async function loadContacts() {
+  contactsLoaded = true;
+  // Load teams for the selector
+  try {
+    const data = await api('GET', '/teams');
+    contactsTeamList = data.teams || data || [];
+    const select = document.getElementById('contacts-team-select');
+    select.innerHTML = '<option value="">公共 Agent</option>' +
+      contactsTeamList.map(t => `<option value="${t}">${t}</option>`).join('');
+  } catch (e) { console.error('Load teams for contacts failed:', e); }
+  await loadContactsForTeam();
+}
+
+async function refreshContacts() {
+  contactsLoaded = false;
+  await loadContacts();
+  toast('已刷新通讯录');
+}
+
+async function loadContactsForTeam() {
+  const team = document.getElementById('contacts-team-select').value;
+  const container = document.getElementById('contacts-list');
+  container.innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
+
+  try {
+    let internalAgents = [];
+    let externalAgents = [];
+
+    if (team) {
+      // Load team members (both internal + external)
+      const data = await api('GET', `/teams/${encodeURIComponent(team)}/members`);
+      const members = data.members || [];
+      internalAgents = members.filter(m => m.type === 'oasis');
+      externalAgents = members.filter(m => m.type === 'ext');
+    } else {
+      // Public agents (no team)
+      const data = await api('GET', '/internal_agents');
+      internalAgents = (data.agents || []).map(a => ({
+        name: (a.meta && a.meta.name) || a.session || '未命名',
+        type: 'oasis',
+        tag: (a.meta && a.meta.tag) || '',
+        global_name: a.session || ''
+      }));
+    }
+
+    let html = '';
+
+    if (internalAgents.length > 0) {
+      html += '<div class="contact-section-title">内部 Agent (' + internalAgents.length + ')</div>';
+      html += internalAgents.map(a => {
+        const name = a.name || a.global_name || '未命名';
+        const initial = (name[0] || '?').toUpperCase();
+        const key = a.global_name || a.name || '';
+        return `
+          <div class="contact-item" onclick="showAgentDetail('${esc(key)}')">
+            <div class="contact-avatar oasis">${initial}</div>
+            <div class="contact-name">${esc(name)}</div>
+            ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    if (externalAgents.length > 0) {
+      html += '<div class="contact-section-title">外部 Agent (' + externalAgents.length + ')</div>';
+      html += externalAgents.map(a => {
+        const name = a.name || a.global_name || '未命名';
+        const initial = (name[0] || '?').toUpperCase();
+        const key = a.global_name || a.name || '';
+        return `
+          <div class="contact-item" onclick="showAgentDetail('${esc(key)}')">
+            <div class="contact-avatar ext">${initial}</div>
+            <div class="contact-name">${esc(name)}</div>
+            ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    if (!html) {
+      html = '<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">👤</span><span>暂无 Agent</span></div>';
+    }
+
+    container.innerHTML = html;
+  } catch (e) {
+    container.innerHTML = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">⚠️</span><span>${esc(e.message)}</span></div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// Profile (我)
+// ══════════════════════════════════════════════════════════
+async function loadProfile() {
+  profileLoaded = true;
+  const container = document.getElementById('profile-area');
+  const userId = window.__currentUser || '未登录';
+  const initial = (userId[0] || '?').toUpperCase();
+
+  // Try to load user profile
+  userProfileText = '';
+  try {
+    const resp = await fetch('/proxy_user_profile');
+    if (resp.ok) {
+      const data = await resp.json();
+      userProfileText = data.profile || '';
+    }
+  } catch (e) { /* silent */ }
+
+  container.innerHTML = `
+    <div class="profile-card">
+      <div class="profile-avatar-large">${initial}</div>
+      <div class="profile-info">
+        <div class="profile-name">${esc(userId)}</div>
+        <div class="profile-id">ID: ${esc(userId)}</div>
+      </div>
+    </div>
+
+    <div class="profile-section">
+      <div class="profile-row" onclick="openTeamStudio()">
+        <span class="profile-row-icon">🎨</span>
+        <span class="profile-row-label">Team Studio</span>
+        <span class="profile-row-arrow">›</span>
+      </div>
+      <div class="profile-row" onclick="switchTab('contacts')">
+        <span class="profile-row-icon">👥</span>
+        <span class="profile-row-label">通讯录</span>
+        <span class="profile-row-arrow">›</span>
+      </div>
+    </div>
+
+    <div class="profile-section">
+      <div class="profile-section-title">用户画像</div>
+      <div class="profile-row" onclick="toggleProfileContent()" id="profile-toggle-row">
+        <span class="profile-row-icon">📋</span>
+        <span class="profile-row-label">查看用户画像</span>
+        <span class="profile-row-value" id="profile-status">${userProfileText ? '已设置' : '未设置'}</span>
+        <span class="profile-row-arrow" id="profile-arrow">›</span>
+      </div>
+      <div class="profile-content-box" id="profile-content" style="display:none;">${userProfileText ? esc(userProfileText) : '暂无用户画像数据。\n用户画像文件位于 data/user_files/' + esc(userId) + '/user_profile.txt'}</div>
+    </div>
+
+    <div class="profile-section">
+      <div class="profile-section-title">设置</div>
+      <div class="profile-row" onclick="showSettingsInfo()">
+        <span class="profile-row-icon">⚙️</span>
+        <span class="profile-row-label">系统设置</span>
+        <span class="profile-row-arrow">›</span>
+      </div>
+      <div class="profile-row" onclick="showAbout()">
+        <span class="profile-row-icon">ℹ️</span>
+        <span class="profile-row-label">关于</span>
+        <span class="profile-row-arrow">›</span>
+      </div>
+    </div>
+
+    <button class="profile-logout-btn" onclick="doLogout()">退出登录</button>
+  `;
+}
+
+function toggleProfileContent() {
+  const el = document.getElementById('profile-content');
+  const arrow = document.getElementById('profile-arrow');
+  if (el.style.display === 'none') {
+    el.style.display = '';
+    arrow.textContent = '∨';
+  } else {
+    el.style.display = 'none';
+    arrow.textContent = '›';
+  }
+}
+
+function showSettingsInfo() {
+  toast('请访问主页面进行详细设置');
+  window.open('/', '_blank');
+}
+
+function showAbout() {
+  toast('Agent 指挥中心 v1.0');
+}
+
+async function doLogout() {
+  if (!confirm('确定要退出登录吗？')) return;
+  try {
+    await api('POST', '/proxy_logout');
+    window.location.href = '/?redirect=group_chat';
+  } catch (e) {
+    toast('退出失败: ' + e.message);
+  }
 }
 
 // ── Init ──

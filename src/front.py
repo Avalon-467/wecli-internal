@@ -704,6 +704,23 @@ def proxy_restart_services():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/proxy_user_profile", methods=["GET"])
+def proxy_user_profile():
+    """读取当前用户的用户画像文本（user_profile.txt）"""
+    user_id = session.get("user_id", "")
+    if not user_id:
+        return jsonify({"error": "not logged in"}), 401
+    profile_path = os.path.join(root_dir, "data", "user_files", user_id, "user_profile.txt")
+    profile_text = ""
+    try:
+        if os.path.isfile(profile_path):
+            with open(profile_path, "r", encoding="utf-8") as f:
+                profile_text = f.read().strip()
+    except Exception:
+        pass
+    return jsonify({"user_id": user_id, "profile": profile_text})
+
+
 @app.route("/proxy_openclaw_sessions")
 def proxy_openclaw_sessions():
     """Proxy to fetch OpenClaw session list from OASIS server."""
