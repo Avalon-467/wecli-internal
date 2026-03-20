@@ -235,10 +235,12 @@ async def add_group_member(
     member_type: str = "oasis",
     joined_at: float,
 ) -> None:
+    # owner 不是 agent，不应被广播触发
+    is_agent = 0 if member_type == "owner" else 1
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 1, ?, ?)",
-            (group_id, user_id, session_id, member_type, joined_at),
+            "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (group_id, user_id, session_id, is_agent, member_type, joined_at),
         )
         await db.commit()
 

@@ -492,6 +492,7 @@ class GroupService:
             logger.info("群 %s 已静音，跳过广播", group_id)
             return
         members = await list_group_member_targets(self.group_db_path, group_id)
+        member_count = len(members)
 
         # Load external agent configs for ACP/HTTP communication
         external_agents_map: dict[str, dict] = {}
@@ -527,7 +528,7 @@ class GroupService:
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
             else:
-                msg_prefix = f"[群聊 {group_id}] {sender} 说:\n"
+                msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
                               "如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
@@ -577,12 +578,12 @@ class GroupService:
                     attach_hint = f"\n\n[随消息附件]\n{attach_desc}"
 
                 if mentions and member_key in mentions:
-                    trigger_msg = (f"[群聊 {group_id}] {sender} @你 说:\n{content}{attach_hint}\n\n"
+                    trigger_msg = (f"[群聊 {group_id} 成员数:{member_count}] {sender} @你 说:\n{content}{attach_hint}\n\n"
                                    f"(⚠️ 这是专门 @你 的消息，你必须回复！"
                                    f"你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。)"
                                    f"{trigger_suffix}")
                 else:
-                    trigger_msg = (f"[群聊 {group_id}] {sender} 说:\n{content}{attach_hint}\n\n"
+                    trigger_msg = (f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n{content}{attach_hint}\n\n"
                                    f"(你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
                                    f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
                                    f"才需要回复。其他情况请忽略，不要回应。)"

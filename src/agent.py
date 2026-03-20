@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import copy
 import asyncio
@@ -178,6 +179,10 @@ class MiniTimeAgent:
             "base_system_subagent": "base_system_subagent.txt",
             "system_trigger": "system_trigger.txt",
             "tool_status": "tool_status.txt",
+            "group_chat_rules": "group_chat_rules.txt",
+            "group_chat_small": "group_chat_small.txt",
+            "group_chat_large": "group_chat_large.txt",
+            "private_chat_rules": "private_chat_rules.txt",
         }
         loaded = {}
         for key, filename in prompt_files.items():
@@ -251,6 +256,42 @@ class MiniTimeAgent:
             skill_lines.append("如需添加技能，请在技能清单文件中添加技能信息。")
 
         return "\n".join(skill_lines)
+
+    def _build_chat_rules(self, state: AgentState) -> str:
+        """根据消息上下文动态组装聊天行为规则。
+
+        - 检测最后一条 HumanMessage 是否包含 [群聊 xxx 成员数:N] 前缀
+        - 群聊：注入群聊通用规则 + 根据成员数选择小群/大群规则
+        - 私聊：注入私聊规则
+        """
+        messages = state.get("messages", [])
+        # 从最后一条 HumanMessage 中检测群聊标记
+        last_human_text = ""
+        for m in reversed(messages):
+            if isinstance(m, HumanMessage):
+                last_human_text = m.content if isinstance(m.content, str) else str(m.content)
+                break
+
+        # 匹配 [群聊 xxx 成员数:N] 格式
+        group_match = re.search(r"\[群聊\s+\S+\s+成员数:(\d+)\]", last_human_text)
+        if group_match:
+            member_count = int(group_match.group(1))
+            # 选择小群或大群规则
+            if member_count <= 5:
+                size_rules = self._prompts.get("group_chat_small", "")
+            else:
+                size_rules = self._prompts.get("group_chat_large", "")
+
+            group_rules = self._prompts.get("group_chat_rules", "")
+            return group_rules.replace("{size_specific_rules}", size_rules)
+        else:
+            # 兼容旧格式 [群聊 xxx]（不含成员数）
+            if "[群聊" in last_human_text:
+                size_rules = self._prompts.get("group_chat_large", "")
+                group_rules = self._prompts.get("group_chat_rules", "")
+                return group_rules.replace("{size_specific_rules}", size_rules)
+            # 私聊场景
+            return self._prompts.get("private_chat_rules", "")
 
     # ------------------------------------------------------------------
     # Properties
@@ -427,8 +468,11 @@ class MiniTimeAgent:
                 f"【可用工具列表】\n{all_tool_list_str}\n"
             )
         else:
+            # 检测最后消息是否来自群聊，用于选择不同的聊天行为规则
+            chat_rules = self._build_chat_rules(state)
+            base_system_text = self._prompts["base_system"].replace("{chat_rules}", chat_rules)
             base_prompt = (
-                self._prompts["base_system"] + "\n\n"
+                base_system_text + "\n\n"
                 f"【默认可用工具列表】\n{all_tool_list_str}\n"
                 "以上工具默认全部启用。如果后续有工具状态变更，系统会另行通知。\n"
             )
