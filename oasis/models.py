@@ -44,6 +44,14 @@ class CreateTopicRequest(BaseModel):
     team: Optional[str] = None  # Team name for scoped agent storage
 
 
+class ManualPostRequest(BaseModel):
+    """Request body for injecting a live manual post into a running topic."""
+    user_id: str = "anonymous"
+    author: Optional[str] = None
+    content: str = Field(min_length=1, max_length=8000)
+    reply_to: Optional[int] = None
+
+
 class PostInfo(BaseModel):
     """Single post in a discussion thread."""
     id: int

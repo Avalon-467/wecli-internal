@@ -183,71 +183,95 @@
             </div>
             <!-- === Chat Page === -->
             <div id="page-chat" class="chat-page hidden-page" style="display:none;">
-
-            <div id="chat-box" class="chat-container overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6 flex-grow bg-gray-50">
-                <div class="flex justify-start">
-                    <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700" data-i18n="welcome_message">
-                        你好！我是 TeamBot 智能助手。我已经准备好为你服务，请输入你的指令。
-                    </div>
-                </div>
-            </div>
-
-            <!-- 聊天区上方小刷新按钮 -->
-            <div style="position:relative;">
-                <button id="refresh-chat-btn" class="refresh-chat-btn" onclick="handleNewMsgRefresh()" title="刷新消息" data-i18n-title="refresh_chat">
-                    🔄
-                </button>
-            </div>
-
-            <div class="p-2 sm:p-4 border-t bg-white flex-shrink-0">
-                <!-- Tool List Panel -->
-                <div id="tool-panel-wrapper" class="mb-2" style="display:none;">
-                    <div class="flex items-center justify-between mb-1">
-                        <div class="tool-toggle-btn flex items-center space-x-1 text-sm text-gray-500 font-medium" onclick="toggleToolPanel()">
-                            <span data-i18n="available_tools">🧰 可用工具</span>
-                            <span id="tool-count" class="text-xs text-gray-400"></span>
-                            <span id="tool-toggle-icon" class="tool-toggle-icon text-xs">▼</span>
+            <div id="oasis-chat-town-shell" class="oasis-chat-town-shell hud-hidden">
+                <div id="oasis-chat-town-hud" class="oasis-chat-town-hud">
+                    <div class="oasis-chat-town-panel">
+                        <div class="oasis-chat-town-chip-row">
+                            <span class="oasis-chat-town-mode-chip">OASIS TOWN</span>
+                            <span class="oasis-chat-town-mode-subchip">LIVE VIEW</span>
                         </div>
-                    </div>
-                    <div id="tool-panel" class="tool-panel collapsed">
-                        <div id="tool-list" class="flex flex-wrap gap-2 p-2 bg-gray-50 rounded-xl border border-gray-200">
-                            <!-- tools will be injected here -->
+                        <div class="oasis-chat-town-status">
+                            <span id="oasis-chat-town-search-copy" class="oasis-chat-town-search-copy">Idle plaza. Start a new discussion from below.</span>
+                        </div>
+                        <div class="oasis-chat-town-stats">
+                            <span class="oasis-chat-town-stat-chip"><span class="oasis-chat-town-stat-dot live"></span><span class="oasis-chat-town-stat-label">LIVE</span><span id="oasis-chat-town-stat-residents">0</span></span>
+                            <span class="oasis-chat-town-stat-chip"><span class="oasis-chat-town-stat-dot posts"></span><span class="oasis-chat-town-stat-label">POSTS</span><span id="oasis-chat-town-stat-posts">0</span></span>
                         </div>
                     </div>
                 </div>
-                <div id="image-preview-area" class="image-preview-area" style="display:none;"></div>
-                <div id="file-preview-area" class="image-preview-area" style="display:none;"></div>
-                <div id="audio-preview-area" class="image-preview-area" style="display:none;"></div>
-                <div id="workflow-preview-area"></div>
-                <div id="persona-preview-area"></div>
-                <div class="flex items-end space-x-2 sm:space-x-3">
-                    <label class="image-upload-btn" title="上传图片/文件/音频">
-                        📎
-                        <input type="file" id="image-input" accept="image/*,.pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.html,.css,.java,.c,.cpp,.h,.go,.rs,.sh,.bat,.ini,.toml,.cfg,.conf,.sql,.r,.rb,.mp3,.wav,.ogg,.m4a,.webm,.flac,.aac,.avi,.mp4,.mkv,.mov" multiple style="display:none;" onchange="handleFileSelect(event)">
-                    </label>
-                    <button id="record-btn" class="audio-record-btn" data-i18n-title="recording_title" title="录音" onclick="toggleRecording()">🎤</button>
-                    <button id="workflow-add-btn" class="workflow-add-btn" data-i18n-title="wf_btn_title" title="添加工作流" onclick="showWorkflowPopup()"><span class="wf-icon">📋</span><span class="wf-label" data-i18n="wf_btn_label">+ 工作流</span></button>
-                    <button id="persona-add-btn" class="persona-add-btn" data-i18n-title="persona_btn_title" title="引入专家人设" onclick="showPersonaPopup()"><span class="persona-icon">🎭</span><span class="persona-label" data-i18n="persona_btn_label">+ 人设</span></button>
-                    <div class="flex-grow">
-                        <textarea id="user-input" rows="1" 
-                            class="w-full p-2 sm:p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none transition-all text-sm sm:text-base"
-                            data-i18n-placeholder="input_placeholder" placeholder="输入指令...（可粘贴图片/上传文件/录音）"></textarea>
+                <div class="oasis-chat-town-top-actions">
+                    <button id="oasis-chat-town-hide-btn" onclick="toggleOasisTownHudVisibility()" class="oasis-chat-town-top-btn">SHOW UI</button>
+                    <button onclick="toggleOasisTownMode()" class="oasis-chat-town-top-btn danger">CHAT MODE</button>
+                </div>
+                <div id="oasis-chat-town-host" class="oasis-chat-town-host"></div>
+            </div>
+
+            <div id="chat-standard-shell" class="chat-standard-shell flex flex-col flex-1 min-h-0">
+                <div id="chat-box" class="chat-container overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6 flex-grow bg-gray-50">
+                    <div class="flex justify-start">
+                        <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700" data-i18n="welcome_message">
+                            你好！我是 TeamBot 智能助手。我已经准备好为你服务，请输入你的指令。
+                        </div>
                     </div>
-                    <button onclick="handleSend()" id="send-btn"
-                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl transition-all font-bold shadow-lg h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
-                        data-i18n="send_btn">发送
-                    </button>
-                    <button onclick="handleCancel()" id="cancel-btn"
-                        class="bg-red-500 hover:bg-red-600 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl transition-all font-bold shadow-lg h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
-                        style="display:none;" data-i18n="cancel_btn">终止
-                    </button>
-                    <button id="busy-btn" disabled
-                        class="busy-indicator-btn h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
-                        style="display:none;" data-i18n="busy_btn">
-                        <span class="busy-spinner"></span>系统占用中
+                </div>
+
+                <!-- 聊天区上方小刷新按钮 -->
+                <div style="position:relative;">
+                    <button id="refresh-chat-btn" class="refresh-chat-btn" onclick="handleNewMsgRefresh()" title="刷新消息" data-i18n-title="refresh_chat">
+                        🔄
                     </button>
                 </div>
-                <p class="text-[10px] text-center text-gray-400 mt-2 sm:mt-3 font-mono hidden sm:block" data-i18n="secure_footer">Secured by Nginx Reverse Proxy & SSH Tunnel</p>
+
+                <div class="p-2 sm:p-4 border-t bg-white flex-shrink-0">
+                    <!-- Tool List Panel -->
+                    <div id="tool-panel-wrapper" class="mb-2" style="display:none;">
+                        <div class="flex items-center justify-between mb-1">
+                            <div class="tool-toggle-btn flex items-center space-x-1 text-sm text-gray-500 font-medium" onclick="toggleToolPanel()">
+                                <span data-i18n="available_tools">🧰 可用工具</span>
+                                <span id="tool-count" class="text-xs text-gray-400"></span>
+                                <span id="tool-toggle-icon" class="tool-toggle-icon text-xs">▼</span>
+                            </div>
+                        </div>
+                        <div id="tool-panel" class="tool-panel collapsed">
+                            <div id="tool-list" class="flex flex-wrap gap-2 p-2 bg-gray-50 rounded-xl border border-gray-200">
+                                <!-- tools will be injected here -->
+                            </div>
+                        </div>
+                    </div>
+                    <div id="image-preview-area" class="image-preview-area" style="display:none;"></div>
+                    <div id="file-preview-area" class="image-preview-area" style="display:none;"></div>
+                    <div id="audio-preview-area" class="image-preview-area" style="display:none;"></div>
+                    <div id="workflow-preview-area"></div>
+                    <div id="persona-preview-area"></div>
+                    <div class="flex items-end space-x-2 sm:space-x-3">
+                        <label class="image-upload-btn" title="上传图片/文件/音频">
+                            📎
+                            <input type="file" id="image-input" accept="image/*,.pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.py,.js,.ts,.html,.css,.java,.c,.cpp,.h,.go,.rs,.sh,.bat,.ini,.toml,.cfg,.conf,.sql,.r,.rb,.mp3,.wav,.ogg,.m4a,.webm,.flac,.aac,.avi,.mp4,.mkv,.mov" multiple style="display:none;" onchange="handleFileSelect(event)">
+                        </label>
+                        <button id="record-btn" class="audio-record-btn" data-i18n-title="recording_title" title="录音" onclick="toggleRecording()">🎤</button>
+                        <button id="workflow-add-btn" class="workflow-add-btn" data-i18n-title="wf_btn_title" title="添加工作流" onclick="showWorkflowPopup()"><span class="wf-icon">📋</span><span class="wf-label" data-i18n="wf_btn_label">+ 工作流</span></button>
+                        <button id="persona-add-btn" class="persona-add-btn" data-i18n-title="persona_btn_title" title="引入专家人设" onclick="showPersonaPopup()"><span class="persona-icon">🎭</span><span class="persona-label" data-i18n="persona_btn_label">+ 人设</span></button>
+                        <div class="flex-grow">
+                            <textarea id="user-input" rows="1" 
+                                class="w-full p-2 sm:p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none transition-all text-sm sm:text-base"
+                                data-i18n-placeholder="input_placeholder" placeholder="输入指令...（可粘贴图片/上传文件/录音）"></textarea>
+                        </div>
+                        <button onclick="handleSend()" id="send-btn"
+                            class="bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl transition-all font-bold shadow-lg h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
+                            data-i18n="send_btn">发送
+                        </button>
+                        <button onclick="handleCancel()" id="cancel-btn"
+                            class="bg-red-500 hover:bg-red-600 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl transition-all font-bold shadow-lg h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
+                            style="display:none;" data-i18n="cancel_btn">终止
+                        </button>
+                        <button id="busy-btn" disabled
+                            class="busy-indicator-btn h-[42px] sm:h-[50px] text-sm sm:text-base flex-shrink-0"
+                            style="display:none;" data-i18n="busy_btn">
+                            <span class="busy-spinner"></span>系统占用中
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-center text-gray-400 mt-2 sm:mt-3 font-mono hidden sm:block" data-i18n="secure_footer">Secured by Nginx Reverse Proxy & SSH Tunnel</p>
+                </div>
             </div>
         </div>
         <!-- end of chat-page -->
@@ -609,42 +633,63 @@
                         <p id="oasis-detail-question" class="oasis-detail-question line-clamp-2"></p>
                     </div>
 
-                    <div id="oasis-town-stage" class="oasis-town-stage flex-shrink-0">
-                        <div id="oasis-town-canvas" class="oasis-town-canvas"></div>
-                        <div class="oasis-town-overlay">
-                            <div class="oasis-town-sun"></div>
-                            <div class="oasis-town-cloud oasis-town-cloud-a"></div>
-                            <div class="oasis-town-cloud oasis-town-cloud-b"></div>
-                            <div class="oasis-town-marquee">
-                                <span class="oasis-town-marquee-label">TOWN SQUARE</span>
-                                <span id="oasis-town-stage-question" class="oasis-town-marquee-copy"></span>
-                            </div>
-                            <div id="oasis-town-stage-meta" class="oasis-town-stage-meta"></div>
-                            <div id="oasis-resident-strip" class="oasis-resident-strip">
-                                <div class="oasis-resident-empty">Residents are walking to the square...</div>
+                    <div id="oasis-detail-shell" class="oasis-detail-shell">
+                        <div id="oasis-detail-main" class="oasis-detail-main">
+                            <div id="oasis-detail-town-host" class="oasis-detail-town-host">
+                                <div id="oasis-town-stage" class="oasis-town-stage">
+                                    <div id="oasis-town-canvas" class="oasis-town-canvas"></div>
+                                    <div class="oasis-town-overlay">
+                                        <div class="oasis-town-sun"></div>
+                                        <div class="oasis-town-cloud oasis-town-cloud-a"></div>
+                                        <div class="oasis-town-cloud oasis-town-cloud-b"></div>
+                                        <div class="oasis-town-marquee">
+                                            <span class="oasis-town-marquee-label">TOWN SQUARE</span>
+                                            <span id="oasis-town-stage-question" class="oasis-town-marquee-copy"></span>
+                                        </div>
+                                        <div id="oasis-town-stage-meta" class="oasis-town-stage-meta"></div>
+                                        <div id="oasis-resident-strip" class="oasis-resident-strip">
+                                            <div class="oasis-resident-empty">Residents are walking to the square...</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="oasis-town-composer" class="oasis-town-composer">
+                                    <div class="oasis-town-composer-card">
+                                        <div class="oasis-town-composer-header">
+                                            <div>
+                                                <div id="oasis-town-composer-title" class="oasis-town-composer-title">LIVE PROMPT</div>
+                                                <p id="oasis-town-composer-note" class="oasis-town-composer-note">Town will accept new nudges while the discussion is running.</p>
+                                            </div>
+                                            <button id="oasis-town-submit-btn" onclick="submitOasisTopicPost()" class="oasis-town-submit-btn" type="button">NUDGE</button>
+                                        </div>
+                                        <textarea id="oasis-town-input" class="oasis-town-input" rows="3" placeholder="Push the next angle into the town..." onkeydown="handleOasisTownComposerKeydown(event)"></textarea>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- Posts stream -->
-                    <div id="oasis-posts-box" class="oasis-discussion-box flex-1 p-3">
-                        <!-- Posts will be injected here -->
-                    </div>
+                        <div id="oasis-detail-sidebar" class="oasis-detail-sidebar">
+                            <!-- Posts stream -->
+                            <div id="oasis-posts-box" class="oasis-discussion-box flex-1 p-3">
+                                <!-- Posts will be injected here -->
+                            </div>
 
-                    <!-- Conclusion area (collapsible) -->
-                    <div id="oasis-conclusion-area" class="p-3 border-t flex-shrink-0 oasis-conclusion-area" style="display:none;">
-                        <div class="oasis-conclusion-box">
-                            <div class="oasis-conclusion-header flex items-center justify-between cursor-pointer" onclick="toggleConclusionCollapse()">
-                                <div class="flex items-center space-x-1">
-                                    <span class="text-sm">🏆</span>
-                                    <span class="oasis-conclusion-title" data-i18n="oasis_conclusion">讨论结论</span>
-                                </div>
-                                <div class="flex items-center space-x-2">
-                                    <button id="oasis-overview-btn" onclick="event.stopPropagation(); showDiscussionOverview()" class="oasis-overview-btn" data-i18n="oasis_overview">📊 讨论概览</button>
-                                    <span id="oasis-conclusion-toggle" class="oasis-conclusion-toggle" style="display:inline-block;">▼</span>
+                            <!-- Conclusion area (collapsible) -->
+                            <div id="oasis-conclusion-area" class="p-3 border-t flex-shrink-0 oasis-conclusion-area" style="display:none;">
+                                <div class="oasis-conclusion-box">
+                                    <div class="oasis-conclusion-header flex items-center justify-between cursor-pointer" onclick="toggleConclusionCollapse()">
+                                        <div class="flex items-center space-x-1">
+                                            <span class="text-sm">🏆</span>
+                                            <span class="oasis-conclusion-title" data-i18n="oasis_conclusion">讨论结论</span>
+                                        </div>
+                                        <div class="flex items-center space-x-2">
+                                            <button id="oasis-overview-btn" onclick="event.stopPropagation(); showDiscussionOverview()" class="oasis-overview-btn" data-i18n="oasis_overview">📊 讨论概览</button>
+                                            <span id="oasis-conclusion-toggle" class="oasis-conclusion-toggle" style="display:inline-block;">▼</span>
+                                        </div>
+                                    </div>
+                                    <p id="oasis-conclusion-text" class="oasis-conclusion-text"></p>
                                 </div>
                             </div>
-                            <p id="oasis-conclusion-text" class="oasis-conclusion-text"></p>
                         </div>
                     </div>
                 </div>

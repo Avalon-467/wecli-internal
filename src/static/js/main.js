@@ -3648,6 +3648,7 @@ async function showPersonaPopup() {
 // ===== OASIS 讨论面板逻辑 =====
 // ================================================================
 
+let currentPage = 'group'; // 'chat' or 'group' or 'orchestrate'
 let oasisPanelOpen = false;
 let oasisCurrentTopicId = null;
 let oasisPollingTimer = null;
@@ -3655,6 +3656,8 @@ let oasisStreamReader = null;
 let oasisTownModeEnabled = localStorage.getItem('oasisTownModeEnabled') === '1';
 let oasisTownAudioEnabled = localStorage.getItem('oasisTownAudioEnabled') === '1';
 let oasisTownMountedTopicId = null;
+let oasisManualPostSubmitting = false;
+let _oasisExpertsCache = null;
 let _overviewDetailCache = null;
 
 // BroadcastChannel for cross-tab OASIS data sharing
@@ -3724,6 +3727,7 @@ function destroyOasisTownRuntime() {
 }
 
 function syncOasisTownRuntime(detail) {
+    ensureOasisTownPlacement();
     const canvas = document.getElementById('oasis-town-canvas');
     if (!oasisTownModeEnabled || !detail || !canvas) {
         destroyOasisTownRuntime();
@@ -3743,6 +3747,92 @@ function syncOasisTownRuntime(detail) {
     }
 }
 
+function isOasisTownHostedInChat() {
+    return oasisTownModeEnabled && currentPage === 'chat';
+}
+
+function ensureOasisPanelOpen() {
+    if (!oasisPanelOpen) {
+        toggleOasisPanel();
+    }
+}
+
+function ensureOasisTownPlacement() {
+    const stage = document.getElementById('oasis-town-stage');
+    const composer = document.getElementById('oasis-town-composer');
+    const chatHost = document.getElementById('oasis-chat-town-host');
+    const detailHost = document.getElementById('oasis-detail-town-host');
+    const panel = document.getElementById('oasis-panel');
+    const chatPage = document.getElementById('page-chat');
+    const hostInChat = isOasisTownHostedInChat();
+    const target = hostInChat ? chatHost : detailHost;
+    if (panel) panel.classList.toggle('oasis-town-chat-mode', hostInChat);
+    if (chatPage) chatPage.classList.toggle('oasis-town-active', hostInChat);
+    if (target && stage && stage.parentElement !== target) target.appendChild(stage);
+    if (target && composer && composer.parentElement !== target) target.appendChild(composer);
+}
+
+function renderOasisTownIdleState() {
+    const stageQuestionEl = document.getElementById('oasis-town-stage-question');
+    if (stageQuestionEl) {
+        stageQuestionEl.textContent = currentLang === 'zh-CN'
+            ? '在这里输入一个新话题，直接把专家们叫到广场里。'
+            : 'Type a new idea here to call the experts into the plaza.';
+    }
+    const metaEl = document.getElementById('oasis-town-stage-meta');
+    if (metaEl) {
+        metaEl.innerHTML = `
+            <span class="oasis-stage-chip">${currentLang === 'zh-CN' ? '🟡 未选中运行中的讨论' : '🟡 No live discussion selected'}</span>
+            <span class="oasis-stage-chip">${currentLang === 'zh-CN' ? '✍️ 发送即可开启新话题' : '✍️ Submit to start a topic'}</span>
+        `;
+    }
+    const stripEl = document.getElementById('oasis-resident-strip');
+    if (stripEl) {
+        stripEl.innerHTML = `<div class="oasis-resident-empty">${
+            currentLang === 'zh-CN'
+                ? '广场现在空着。左侧输入会新开一个 OASIS 讨论，并把详细发言放到右侧。'
+                : 'The plaza is idle. Submitting from the left starts a fresh OASIS thread on the right.'
+        }</div>`;
+    }
+    destroyOasisTownRuntime();
+    updateOasisChatTownHud(null);
+}
+
+function updateOasisChatTownHud(detail) {
+    const copyEl = document.getElementById('oasis-chat-town-search-copy');
+    const residentEl = document.getElementById('oasis-chat-town-stat-residents');
+    const postsEl = document.getElementById('oasis-chat-town-stat-posts');
+    const hideBtn = document.getElementById('oasis-chat-town-hide-btn');
+    if (hideBtn) {
+        const hidden = document.getElementById('oasis-chat-town-shell')?.classList.contains('hud-hidden');
+        hideBtn.textContent = hidden ? 'SHOW UI' : 'HIDE UI';
+    }
+    if (!copyEl || !residentEl || !postsEl) return;
+
+    const participants = detail ? collectOasisParticipants(detail) : [];
+    const postCount = detail && detail.posts ? detail.posts.length : 0;
+    const liveCount = detail && (detail.status === 'discussing' || detail.status === 'pending')
+        ? participants.length
+        : 0;
+
+    residentEl.textContent = String(liveCount);
+    postsEl.textContent = String(postCount);
+    copyEl.textContent = detail && detail.question
+        ? `${currentLang === 'zh-CN'
+            ? (detail.status === 'concluded' ? '已归档话题' : '实时话题')
+            : (detail.status === 'concluded' ? 'Archived thread' : 'Live thread')}: ${detail.question}`
+        : (currentLang === 'zh-CN'
+            ? 'Idle plaza. 从左侧输入一句话，直接开启新的 OASIS 讨论。'
+            : 'Idle plaza. Start a fresh OASIS discussion from the town composer.');
+}
+
+function toggleOasisTownHudVisibility() {
+    const shell = document.getElementById('oasis-chat-town-shell');
+    if (!shell) return;
+    shell.classList.toggle('hud-hidden');
+    updateOasisChatTownHud(_overviewDetailCache && _overviewDetailCache.topic_id === oasisCurrentTopicId ? _overviewDetailCache : null);
+}
+
 function applyOasisTownMode() {
     const panel = document.getElementById('oasis-panel');
     const btn = document.getElementById('oasis-town-mode-btn');
@@ -3753,8 +3843,18 @@ function applyOasisTownMode() {
     }
     if (!oasisTownModeEnabled) {
         destroyOasisTownRuntime();
-    } else if (_overviewDetailCache && oasisCurrentTopicId) {
+    } else if (currentPage === 'chat') {
+        ensureOasisPanelOpen();
+    }
+    ensureOasisTownPlacement();
+    if (oasisTownModeEnabled && _overviewDetailCache && oasisCurrentTopicId) {
         syncOasisTownRuntime(_overviewDetailCache);
+        updateOasisTownComposer(_overviewDetailCache);
+        updateOasisChatTownHud(_overviewDetailCache);
+    } else if (oasisTownModeEnabled) {
+        renderOasisTownIdleState();
+        updateOasisTownComposer(null);
+        updateOasisChatTownHud(null);
     }
     syncOasisTownAudioState(!oasisTownModeEnabled || !oasisPanelOpen);
 }
@@ -3984,6 +4084,10 @@ function showOasisTopicList() {
     destroyOasisTownRuntime();
     document.getElementById('oasis-detail-view').style.display = 'none';
     document.getElementById('oasis-topic-list-view').style.display = 'flex';
+    if (oasisTownModeEnabled) {
+        renderOasisTownIdleState();
+        updateOasisTownComposer(null);
+    }
     refreshOasisTopics();
 }
 
@@ -4030,6 +4134,45 @@ function collectOasisParticipants(detail) {
     });
 }
 
+async function loadOasisExperts(force = false) {
+    if (_oasisExpertsCache && !force) return _oasisExpertsCache;
+    const resp = await fetch('/proxy_oasis/experts');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    _oasisExpertsCache = data.experts || [];
+    return _oasisExpertsCache;
+}
+
+function pickTownDefaultExpertTags(experts) {
+    const preferred = ['creative', 'critical', 'data', 'synthesis'];
+    const available = [...new Set((experts || []).map(e => e.tag).filter(Boolean))];
+    const tags = [];
+    if (selectedPersona && selectedPersona.tag && available.includes(selectedPersona.tag)) {
+        tags.push(selectedPersona.tag);
+    }
+    preferred.forEach(tag => {
+        if (available.includes(tag) && !tags.includes(tag)) tags.push(tag);
+    });
+    available.forEach(tag => {
+        if (!tags.includes(tag)) tags.push(tag);
+    });
+    return tags.slice(0, Math.min(4, Math.max(available.length, 1)));
+}
+
+function buildTownQuickStartYaml(tags) {
+    const lines = [
+        'version: 1',
+        'discussion: true',
+        'repeat: true',
+        'plan:',
+        '  - parallel:',
+    ];
+    tags.forEach((tag, idx) => {
+        lines.push(`      - "${tag}#temp#${idx + 1}"`);
+    });
+    return lines.join('\n');
+}
+
 function renderOasisTownStage(detail) {
     const stageQuestionEl = document.getElementById('oasis-town-stage-question');
     if (stageQuestionEl) {
@@ -4074,6 +4217,52 @@ function renderOasisTownStage(detail) {
     }).join('');
 }
 
+function updateOasisTownComposer(detail) {
+    const input = document.getElementById('oasis-town-input');
+    const note = document.getElementById('oasis-town-composer-note');
+    const title = document.getElementById('oasis-town-composer-title');
+    const submitBtn = document.getElementById('oasis-town-submit-btn');
+    if (!input || !note || !title || !submitBtn) return;
+
+    const topicId = detail && detail.topic_id ? detail.topic_id : '';
+    const sameTopic = input.dataset.topicId === topicId;
+    if (!sameTopic) {
+        input.value = '';
+    }
+    input.dataset.topicId = topicId;
+
+    const status = detail && detail.status ? detail.status : '';
+    const isLive = topicId && topicId === oasisCurrentTopicId && status === 'discussing';
+    const isBusy = oasisManualPostSubmitting;
+    title.textContent = currentLang === 'zh-CN' ? '实时引导' : 'LIVE PROMPT';
+
+    if (isLive) {
+        note.textContent = currentLang === 'zh-CN'
+            ? '输入一句新观点后回车或点按钮，正在进行的讨论会立刻收到这条发言。'
+            : 'Press Enter or click the button to inject a new angle into the running discussion.';
+        note.className = 'oasis-town-composer-note is-live';
+        input.placeholder = currentLang === 'zh-CN'
+            ? '例如：请从成本、风险和用户体验三个角度继续争论'
+            : 'Example: keep debating from cost, risk, and user experience.';
+    } else {
+        note.textContent = currentLang === 'zh-CN'
+            ? '当前没有选中运行中的 topic。直接发送会新开一个 OASIS 讨论，并在右侧打开详细发言流。'
+            : 'No live topic is selected. Submit here to start a fresh OASIS discussion on the right.';
+        note.className = 'oasis-town-composer-note is-live';
+        input.placeholder = currentLang === 'zh-CN'
+            ? '例如：围绕这个想法拉起一场新的专家讨论'
+            : 'Example: start a new expert discussion around this idea.';
+    }
+
+    input.disabled = isBusy;
+    submitBtn.disabled = isBusy;
+    submitBtn.textContent = isBusy
+        ? (currentLang === 'zh-CN' ? '发送中' : 'SENDING')
+        : (isLive
+            ? (currentLang === 'zh-CN' ? '推动发帖' : 'NUDGE')
+            : (currentLang === 'zh-CN' ? '开启讨论' : 'START TOPIC'));
+}
+
 function renderTopicDetail(detail) {
     // Cache detail for overview visualization
     cacheOverviewDetail(detail);
@@ -4085,6 +4274,8 @@ function renderTopicDetail(detail) {
     document.getElementById('oasis-detail-round').textContent = roundText;
     document.getElementById('oasis-detail-question').textContent = detail.question;
     renderOasisTownStage(detail);
+    updateOasisTownComposer(detail);
+    updateOasisChatTownHud(detail);
     syncOasisTownRuntime(detail);
 
     // Render action buttons in detail header
@@ -4379,8 +4570,93 @@ function fmtElapsed(sec) {
     return 'T+' + m + 'm' + (s % 60) + 's';
 }
 
+function handleOasisTownComposerKeydown(event) {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    submitOasisTopicPost();
+}
+
+async function createOasisTopicFromTownPrompt(question) {
+    const experts = await loadOasisExperts();
+    const tags = pickTownDefaultExpertTags(experts);
+    if (!tags.length) {
+        throw new Error(currentLang === 'zh-CN' ? '没有可用的 OASIS 专家' : 'No OASIS experts available');
+    }
+    const resp = await fetch('/proxy_oasis/topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            question,
+            max_rounds: 5,
+            discussion: true,
+            schedule_yaml: buildTownQuickStartYaml(tags),
+        }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        throw new Error(data.error || data.detail || data.message || `HTTP ${resp.status}`);
+    }
+    return data;
+}
+
+async function submitOasisTopicPost() {
+    if (oasisManualPostSubmitting) return;
+    const detail = _overviewDetailCache && _overviewDetailCache.topic_id === oasisCurrentTopicId
+        ? _overviewDetailCache
+        : null;
+    const isLive = !!(detail && detail.status === 'discussing' && detail.topic_id === oasisCurrentTopicId);
+
+    const input = document.getElementById('oasis-town-input');
+    if (!input) return;
+    const content = (input.value || '').trim();
+    if (!content) {
+        input.focus();
+        return;
+    }
+
+    oasisManualPostSubmitting = true;
+    updateOasisTownComposer(detail);
+    try {
+        ensureOasisPanelOpen();
+        if (isLive) {
+            const resp = await fetch(`/proxy_oasis/topics/${oasisCurrentTopicId}/posts`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                throw new Error(data.error || data.detail || data.message || `HTTP ${resp.status}`);
+            }
+            input.value = '';
+            await loadTopicDetail(oasisCurrentTopicId);
+        } else {
+            const created = await createOasisTopicFromTownPrompt(content);
+            input.value = '';
+            await refreshOasisTopics();
+            if (created.topic_id) {
+                await openOasisTopic(created.topic_id);
+            }
+        }
+        refreshOasisTopics();
+        input.focus();
+    } catch (e) {
+        alert((currentLang === 'zh-CN' ? 'Town 提交失败' : 'Town submit failed') + ': ' + e.message);
+    } finally {
+        oasisManualPostSubmitting = false;
+        const latest = _overviewDetailCache && _overviewDetailCache.topic_id === oasisCurrentTopicId
+            ? _overviewDetailCache
+            : detail;
+        updateOasisTownComposer(latest);
+    }
+}
+
 function renderPosts(posts, timeline, isDiscussion) {
     const box = document.getElementById('oasis-posts-box');
+    if (!box) return;
+    const sameTopic = box.dataset.topicId === (oasisCurrentTopicId || '');
+    const shouldStickToBottom = !sameTopic || (box.scrollHeight - box.scrollTop - box.clientHeight < 96);
+    box.dataset.topicId = oasisCurrentTopicId || '';
     box.classList.add('oasis-town-feed');
 
     if (posts.length === 0 && (!timeline || timeline.length === 0)) {
@@ -4458,8 +4734,9 @@ function renderPosts(posts, timeline, isDiscussion) {
             </div>`;
     }).join('');
 
-    // Auto-scroll to bottom
-    box.scrollTop = box.scrollHeight;
+    if (shouldStickToBottom) {
+        box.scrollTop = box.scrollHeight;
+    }
 
     // Highlight code blocks in rendered markdown
     box.querySelectorAll('pre code').forEach(el => {
@@ -4677,7 +4954,6 @@ function applyAgentColor(el, sender) {
     el.querySelectorAll('.group-msg-content code').forEach(code => { code.style.color = c.code; });
 }
 
-let currentPage = 'group'; // 'chat' or 'group' or 'orchestrate'
 let currentGroupId = null;
 let groupPollingTimer = null;
 let groupLastMsgId = 0;
@@ -4814,6 +5090,7 @@ async function switchPage(page) {
             if (!window._orchInitialized) { orchInit(); window._orchInitialized = true; }
         }
     } finally {
+        applyOasisTownMode();
         hidePageLoading();
     }
 }

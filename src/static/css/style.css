@@ -473,6 +473,32 @@ header {
     font-weight: 700;
     color: var(--oasis-pixel-text);
 }
+.oasis-detail-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.oasis-detail-town-host {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+}
+.oasis-detail-main,
+.oasis-detail-sidebar {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.oasis-detail-main {
+    flex: 0 0 auto;
+}
+.oasis-detail-sidebar {
+    flex: 1 1 auto;
+}
 .oasis-town-stage {
     position: relative;
     min-height: 330px;
@@ -676,8 +702,91 @@ header {
     border-radius: 12px;
     background: rgba(29,43,83,0.58);
 }
+.oasis-town-composer {
+    display: none;
+    padding: 14px 16px 16px;
+    border-top: 2px solid rgba(95,87,79,0.9);
+    background: linear-gradient(180deg, rgba(14,19,38,0.82), rgba(29,43,83,0.96));
+}
+.oasis-town-composer-card {
+    border: 3px solid var(--oasis-pixel-border);
+    border-radius: 16px;
+    background: rgba(255,241,232,0.98);
+    box-shadow: 0 6px 0 rgba(95,87,79,0.28);
+    padding: 12px;
+}
+.oasis-town-composer-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.oasis-town-composer-title {
+    font-family: "Press Start 2P", monospace;
+    font-size: 8px;
+    line-height: 1.7;
+    color: #312936;
+}
+.oasis-town-composer-note {
+    margin-top: 6px;
+    font-size: 8px;
+    line-height: 1.7;
+    color: #6d6875;
+}
+.oasis-town-composer-note.is-live {
+    color: #176836;
+}
+.oasis-town-composer-note.is-disabled {
+    color: #83769c;
+}
+.oasis-town-input {
+    width: 100%;
+    margin-top: 12px;
+    resize: vertical;
+    min-height: 84px;
+    border: 3px solid rgba(95,87,79,0.9);
+    border-radius: 12px;
+    background: #fffdf8;
+    color: #312936;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.7;
+    outline: none;
+}
+.oasis-town-input:focus {
+    border-color: #29adff;
+    box-shadow: 0 0 0 4px rgba(41,173,255,0.18);
+}
+.oasis-town-input:disabled {
+    background: #f1ece8;
+    color: #9f96a8;
+    cursor: not-allowed;
+}
+.oasis-town-submit-btn {
+    flex-shrink: 0;
+    border: 3px solid var(--oasis-pixel-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: linear-gradient(180deg, #8cf29a, #4ecb71);
+    color: #17371f;
+    font-family: "Press Start 2P", monospace;
+    font-size: 8px;
+    line-height: 1.4;
+    box-shadow: 0 4px 0 rgba(23,55,31,0.28);
+    cursor: pointer;
+}
+.oasis-town-submit-btn:hover:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 3px 0 rgba(23,55,31,0.24);
+}
+.oasis-town-submit-btn:disabled {
+    opacity: 0.58;
+    cursor: not-allowed;
+    box-shadow: none;
+}
 .oasis-discussion-box {
     height: calc(100vh - 420px);
+    min-height: 0;
     overflow-y: auto;
     background:
         linear-gradient(180deg, rgba(126,200,227,0.18) 0 12%, rgba(255,255,255,0) 12%),
@@ -832,18 +941,34 @@ header {
     white-space: nowrap;
 }
 .oasis-panel.oasis-town-mode {
-    width: min(68vw, 920px);
-    min-width: 520px;
+    width: 420px;
+    min-width: 340px;
 }
 .oasis-panel.oasis-town-mode .oasis-town-stage {
-    min-height: 62vh;
+    min-height: 52vh;
 }
 .oasis-panel.oasis-town-mode .oasis-town-overlay {
-    min-height: 62vh;
-    padding: 20px;
+    min-height: 52vh;
+    padding: 18px;
+}
+.oasis-panel.oasis-town-mode .oasis-town-composer {
+    display: block;
 }
 .oasis-panel.oasis-town-mode .oasis-discussion-box {
     min-height: 200px;
+}
+.oasis-panel.oasis-town-chat-mode {
+    width: 420px;
+    min-width: 340px;
+}
+.oasis-panel.oasis-town-chat-mode .oasis-detail-main {
+    display: none;
+}
+.oasis-panel.oasis-town-chat-mode .oasis-detail-sidebar {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    border-left: 0;
 }
 .oasis-panel:not(.oasis-town-mode) {
     background: #ffffff;
@@ -1080,6 +1205,176 @@ header {
 .oasis-panel:not(.oasis-town-mode) .oasis-conclusion-text {
     color: #374151;
 }
+.oasis-chat-town-shell {
+    display: none;
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    background:
+        linear-gradient(180deg, rgba(36,49,102,0.94), rgba(20,27,53,0.98)),
+        radial-gradient(circle at top, rgba(126,200,227,0.22), transparent 50%);
+}
+.oasis-chat-town-hud {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    z-index: 6;
+    pointer-events: none;
+}
+.oasis-chat-town-panel {
+    width: min(250px, calc(100vw - 120px));
+    padding: 10px;
+    border: 2px solid rgba(8, 12, 26, 0.94);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(5,8,18,0.84), rgba(18,24,46,0.8));
+    box-shadow: 0 10px 24px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.04);
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+}
+.oasis-chat-town-chip-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.oasis-chat-town-mode-chip,
+.oasis-chat-town-mode-subchip,
+.oasis-chat-town-top-btn {
+    font-family: "Press Start 2P", monospace;
+    font-size: 8px;
+    line-height: 1.5;
+    border-radius: 6px;
+}
+.oasis-chat-town-mode-chip,
+.oasis-chat-town-mode-subchip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 5px;
+    color: #fff1e8;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.08);
+}
+.oasis-chat-town-mode-subchip {
+    color: #c2c3c7;
+}
+.oasis-chat-town-top-btn {
+    border: 0;
+    background: transparent;
+    color: #83769c;
+    padding: 3px 4px;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+}
+.oasis-chat-town-top-btn:hover {
+    background: rgba(255,255,255,0.05);
+    color: #fff1e8;
+}
+.oasis-chat-town-status {
+    margin-top: 10px;
+    padding: 8px 9px;
+    border-radius: 10px;
+    border: 1px solid rgba(54, 83, 168, 0.5);
+    background: linear-gradient(180deg, rgba(21,29,62,0.82), rgba(15,22,48,0.82));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.03);
+}
+.oasis-chat-town-search-copy {
+    display: block;
+    min-width: 0;
+    color: rgba(235, 241, 250, 0.82);
+    font-size: 9px;
+    line-height: 1.6;
+    white-space: normal;
+    overflow: hidden;
+}
+.oasis-chat-town-stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    justify-content: flex-start;
+}
+.oasis-chat-town-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.04);
+    color: #ecf3ff;
+    font-family: "Press Start 2P", monospace;
+    font-size: 8px;
+}
+.oasis-chat-town-stat-label {
+    color: #c2c3c7;
+}
+.oasis-chat-town-stat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.06);
+}
+.oasis-chat-town-stat-dot.live { background: #4ade80; }
+.oasis-chat-town-stat-dot.posts { background: #facc15; }
+.oasis-chat-town-top-actions {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.oasis-chat-town-top-btn {
+    padding: 5px 7px;
+    border-radius: 9px;
+    border: 1px solid rgba(8,12,26,0.94);
+    background: rgba(8,12,26,0.62);
+    color: #83769c;
+    box-shadow: 0 6px 14px rgba(0,0,0,0.14);
+}
+.oasis-chat-town-top-btn.danger {
+    color: #c2c3c7;
+}
+.oasis-chat-town-shell.hud-hidden .oasis-chat-town-hud {
+    display: none;
+}
+.oasis-chat-town-shell.hud-hidden .oasis-chat-town-top-actions .danger {
+    display: none;
+}
+.oasis-chat-town-host {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+}
+.chat-page.oasis-town-active .oasis-chat-town-shell {
+    display: flex;
+}
+.chat-page.oasis-town-active .chat-standard-shell {
+    display: none !important;
+}
+.chat-page.oasis-town-active .oasis-town-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-bottom: 0;
+}
+.chat-page.oasis-town-active .oasis-town-overlay {
+    min-height: 100%;
+    height: 100%;
+    padding: 20px;
+}
+.chat-page.oasis-town-active .oasis-town-composer {
+    display: block;
+}
+@media (max-width: 1200px) {
+    .oasis-panel.oasis-town-chat-mode {
+        width: 380px;
+        min-width: 320px;
+    }
+}
 @media (max-width: 768px) {
     .oasis-panel {
         border-left: none;
@@ -1107,6 +1402,25 @@ header {
     }
     .oasis-discussion-box {
         height: auto;
+    }
+    .oasis-town-composer {
+        padding: 12px;
+    }
+    .oasis-town-composer-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .oasis-chat-town-hud {
+        top: 12px;
+        left: 12px;
+    }
+    .oasis-chat-town-panel {
+        width: min(210px, calc(100vw - 88px));
+    }
+    .oasis-chat-town-top-actions {
+        top: auto;
+        right: 12px;
+        bottom: 12px;
     }
     .oasis-resident-card {
         min-width: 70px;

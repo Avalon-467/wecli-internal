@@ -70,6 +70,7 @@ def _get_env(key: str, default: str = "") -> str:
 
 from oasis.models import (
     CreateTopicRequest,
+    ManualPostRequest,
     TopicDetail,
     TopicSummary,
     PostInfo,
@@ -383,6 +384,38 @@ async def purge_all_topics(user_id: str = Query(...)):
             deleted_count += 1
 
     return {"deleted_count": deleted_count, "message": f"Deleted {deleted_count} topics"}
+
+
+@app.post("/topics/{topic_id}/posts", response_model=PostInfo)
+async def add_manual_post(topic_id: str, req: ManualPostRequest):
+    """Inject a live user post into a running discussion."""
+    forum = _get_forum_or_404(topic_id)
+    _check_owner(forum, req.user_id)
+
+    task = tasks.get(topic_id)
+    engine = engines.get(topic_id)
+    if forum.status != "discussing" or not engine or not task or task.done():
+        raise HTTPException(409, "Only actively running discussions accept live posts")
+
+    content = (req.content or "").strip()
+    if not content:
+        raise HTTPException(400, "Post content cannot be empty")
+
+    author = (req.author or req.user_id or "主持人").strip() or "主持人"
+    forum.log_event("manual_post", agent=author)
+    post = await forum.publish(author=author[:80], content=content, reply_to=req.reply_to)
+    forum.save()
+
+    return PostInfo(
+        id=post.id,
+        author=post.author,
+        content=post.content,
+        reply_to=post.reply_to,
+        upvotes=post.upvotes,
+        downvotes=post.downvotes,
+        timestamp=post.timestamp,
+        elapsed=post.elapsed,
+    )
 
 
 @app.get("/topics/{topic_id}", response_model=TopicDetail)
