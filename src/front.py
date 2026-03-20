@@ -721,6 +721,25 @@ def proxy_user_profile():
     return jsonify({"user_id": user_id, "profile": profile_text})
 
 
+@app.route("/proxy_user_profile", methods=["PUT"])
+def proxy_save_user_profile():
+    """保存当前用户的用户画像文本到 user_profile.txt"""
+    user_id = session.get("user_id", "")
+    if not user_id:
+        return jsonify({"error": "not logged in"}), 401
+    data = request.get_json() or {}
+    profile_text = data.get("profile", "")
+    profile_dir = os.path.join(root_dir, "data", "user_files", user_id)
+    profile_path = os.path.join(profile_dir, "user_profile.txt")
+    try:
+        os.makedirs(profile_dir, exist_ok=True)
+        with open(profile_path, "w", encoding="utf-8") as f:
+            f.write(profile_text)
+        return jsonify({"ok": True, "profile": profile_text})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route("/proxy_openclaw_sessions")
 def proxy_openclaw_sessions():
     """Proxy to fetch OpenClaw session list from OASIS server."""

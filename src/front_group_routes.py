@@ -29,6 +29,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             headers = _group_auth_headers()
             headers["Content-Type"] = "application/json"
             body = request.get_json(silent=True) or {}
+            print(f"[DEBUG proxy_create_group] body={body}")
             # Validate required fields before forwarding
             if not body.get("name") or not body.get("team_name"):
                 return jsonify({"error": "缺少必填字段: name 和 team_name"}), 400
@@ -57,14 +58,17 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
 
     @app.route("/proxy_groups/<group_id>", methods=["GET"])
     def proxy_get_group(group_id):
+        print(f"[DEBUG proxy_get_group] group_id={repr(group_id)}")
         try:
             r = requests.get(
                 "http://127.0.0.1:{port}/groups/{group_id}".format(port=port_agent, group_id=group_id),
                 headers=_group_auth_headers(),
                 timeout=20,  # larger timeout for messages with attachments
             )
+            print(f"[DEBUG proxy_get_group] agent_status={r.status_code} body={r.text[:200]}")
             return jsonify(r.json()), r.status_code
         except Exception as e:
+            print(f"[DEBUG proxy_get_group] exception={e}")
             return jsonify({"error": str(e)}), 500
 
     @app.route("/proxy_groups/<group_id>", methods=["PUT"])

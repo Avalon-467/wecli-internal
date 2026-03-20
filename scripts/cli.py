@@ -458,6 +458,51 @@ def cmd_groups(args):
             _err(code, body)
 
 
+# ── profile: 用户画像 ────────────────────────────────────────────────
+def cmd_profile(args):
+    """用户画像管理：读取或写入用户画像
+
+    profile get   - 读取当前用户画像
+    profile set   - 写入用户画像（支持 -c/--content 或 stdin）
+    profile path  - 显示用户画像文件路径
+    """
+    user_id = args.user
+    act = args.action
+
+    # Build profile path
+    profile_path = os.path.join(PROJECT_ROOT, "data", "user_files", user_id, "user_profile.txt")
+
+    if act == "path":
+        print(f"用户画像路径: {profile_path}")
+        return
+
+    if act == "get":
+        if not os.path.isfile(profile_path):
+            print("（暂无用户画像）")
+            return
+        with open(profile_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        print(content or "（空）")
+        return
+
+    if act == "set":
+        if args.content:
+            text = args.content
+        elif args.file:
+            with open(args.file, "r", encoding="utf-8") as f:
+                text = f.read()
+        else:
+            print("❌ 请通过 -c/--content 指定内容，或 --file <文件路径>", file=sys.stderr)
+            return
+        os.makedirs(os.path.dirname(profile_path), exist_ok=True)
+        with open(profile_path, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"✅ 用户画像已保存（{len(text)} 字符）")
+        return
+
+    print(f"❌ 未知操作: {act}", file=sys.stderr)
+
+
 # ── sessions-status: 所有会话忙碌状态 ────────────────────────────────
 def cmd_sessions_status(args):
     """查看所有会话的忙碌状态"""
@@ -2117,6 +2162,13 @@ def build_parser():
     c.add_argument("--data", help="JSON 数据")
     c.add_argument("--after-id", help="增量获取消息 (messages 时)")
 
+    # profile
+    c = sub.add_parser("profile", help="用户画像管理")
+    c.add_argument("action", nargs="?", default="get", choices=["get", "set", "path"],
+                   help="操作 (默认: get)")
+    c.add_argument("-c", "--content", help="画像内容 (set 时)")
+    c.add_argument("-f", "--file", dest="file", help="从文件读取画像内容 (set 时)")
+
     # openclaw
     c = sub.add_parser("openclaw", help="OpenClaw Agent 管理",
                        epilog="""
@@ -2292,6 +2344,7 @@ def main():
         "cancel": cmd_cancel,
         "restart": cmd_restart,
         "groups": cmd_groups,
+        "profile": cmd_profile,
         "openclaw": cmd_openclaw,
         "openclaw-snapshot": cmd_openclaw_snapshot,
         "visual": cmd_visual,

@@ -1052,7 +1052,7 @@
 <div id="tab-chats" class="tab-page active">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">团队群聊</div>
+    <div class="header-title">Agent消息</div>
     <div style="display:flex;gap:4px;">
       <button class="header-btn" onclick="showCreateGroupModal()" title="新建群聊">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1070,10 +1070,10 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
       <span>返回</span>
     </button>
-    <div class="header-title" id="chat-title">群聊</div>
+    <div class="header-title" id="chat-title">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;">
       <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
-      <button class="header-btn" id="chat-more-btn" onclick="toggleChatActions()" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
+      <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
@@ -1179,7 +1179,7 @@
 <!-- ═══════════════ Create Group Modal ═══════════════ -->
 <div class="drawer-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
 <div class="drawer" id="create-modal">
-  <div class="drawer-header">创建团队群聊</div>
+  <div class="drawer-header">创建群聊</div>
   <div class="drawer-body" style="padding:16px;">
     <div style="margin-bottom:16px;">
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">选择团队</label>
@@ -1189,7 +1189,7 @@
     </div>
     <div style="margin-bottom:16px;">
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">自定义标识 <span style="color:var(--text-hint);">(可选)</span></label>
-      <input type="text" id="create-custom-name" placeholder="用于区分同名群聊，例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" oninput="updateGroupNamePreview()" onkeydown="if(event.key==='Enter')submitCreateGroup()">
+      <input type="text" id="create-custom-name" placeholder="用于区分同一团队的不同群聊，例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" oninput="updateGroupNamePreview()" onkeydown="if(event.key==='Enter')submitCreateGroup()">
     </div>
     <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:8px;border:1px solid var(--border);">
       <label style="display:block;font-size:12px;color:var(--text-hint);margin-bottom:4px;">群聊名称预览</label>
@@ -1214,13 +1214,22 @@
 
 <!-- Add Agent Modal -->
 <div id="add-agent-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeAddAgentModal()">
-  <div class="agent-detail-dialog" style="max-width:400px;">
+  <div class="agent-detail-dialog" style="max-width:400px;max-height:85vh;">
     <div class="agent-detail-header">
-      <h3>➕ 添加 Agent 到群聊</h3>
+      <h3>➕ 添加成员</h3>
       <button class="agent-detail-close" onclick="closeAddAgentModal()">&times;</button>
     </div>
-    <div class="agent-detail-body" id="add-agent-body">
-      <div class="agent-detail-loading">加载可用 Session...</div>
+    <div id="add-agent-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <select id="add-agent-team-select" onchange="loadAddAgentMembers()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-size:14px;">
+        <option value="">加载中...</option>
+      </select>
+    </div>
+    <div class="agent-detail-body" id="add-agent-body" style="max-height:50vh;overflow-y:auto;">
+      <div class="agent-detail-loading">加载中...</div>
+    </div>
+    <div id="add-agent-footer" style="padding:12px;border-top:1px solid var(--border);display:none;">
+      <div id="add-agent-selected-info" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;"></div>
+      <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确认添加</button>
     </div>
   </div>
 </div>
@@ -1469,9 +1478,9 @@ function updateGroupNamePreview() {
     return;
   }
 
-  // 群名自动拼接：teamname_customname
+  // 群名自动拼接：team#customname 或 team
   if (customName) {
-    previewEl.textContent = `${teamName}_${customName}`;
+    previewEl.textContent = `${teamName}#${customName}`;
   } else {
     previewEl.textContent = teamName;
   }
@@ -1486,8 +1495,8 @@ async function submitCreateGroup() {
     return;
   }
 
-  // 群名自动拼接：teamname_customname
-  const name = customName ? `${teamName}_${customName}` : teamName;
+  // 群名自动拼接：team#customname 或 team
+  const name = customName ? `${teamName}#${customName}` : teamName;
 
   try {
     const data = await api('POST', '/proxy_groups', {
@@ -2867,42 +2876,231 @@ async function syncMembers() {
   }
 }
 
-// ── Add / Remove single agent ──
+// ── Add Agents (multi-select by team) ──
+let addAgentSelected = new Set(); // session_id set
+
+// ── Private Chat ──────────────────────────────────────────────────
+async function startPrivateChat(agentKey, agentName) {
+  closeAgentDetail();
+  const userId = window.__currentUser;
+  if (!userId) { toast('未登录'); return; }
+
+  // Determine team context from contacts dropdown
+  const team = window.__currentAgentTeam || '';
+
+  // Naming: team#agentName  or  agentName (no team)
+  const groupName = team
+    ? `${team}#${agentName}`
+    : agentName;
+
+  // Build custom_name (without team_name prefix).
+  // Backend computes: group_id = "{team_name}_{custom_name}" = "_private_" + "_" + customName
+  // So the full group_id will be: _private_{customName}
+  const safeKey = agentKey.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 24);
+  const teamPart = team ? `_${team.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 12)}` : '';
+  const customName = `private${teamPart}_${safeKey}`;
+  // Full group_id as backend would compute it: _private_ + _ + customName
+  const fullGroupId = `_private__${customName}`;
+  console.log('[DEBUG startPrivateChat] agentKey=', agentKey, 'customName=', customName, 'fullGroupId=', fullGroupId);
+
+  // Check if group already exists using the full group_id
+  try {
+    const existing = await api('GET', `/proxy_groups/${encodeURIComponent(fullGroupId)}`);
+    console.log('[DEBUG GET found existing]', existing);
+    // Group exists — open it directly
+    await openChat(fullGroupId, groupName);
+    switchTab('chats');
+    toast(`已打开私聊: ${groupName}`);
+    return;
+  } catch (e) {
+    console.log('[DEBUG GET error]', e.message);
+    if (!e.message.includes('404') && !e.message.includes('不存在')) {
+      toast('打开私聊失败: ' + e.message);
+      return;
+    }
+    // 404 — group does not exist, create below
+  }
+
+  // Create private group — send customName (without _private_ prefix) as custom_name
+  try {
+    console.log('[DEBUG POST creating]', { name: groupName, team_name: '_private_', custom_name: customName });
+    const createResp = await api('POST', '/proxy_groups', {
+      name: groupName,
+      team_name: '_private_',
+      custom_name: customName
+    });
+    console.log('[DEBUG POST result]', createResp);
+
+    // Use the group_id returned by backend (authoritative)
+    const actualGroupId = createResp.group_id || createResp.id;
+    if (!actualGroupId) {
+      throw new Error('创建失败: ' + JSON.stringify(createResp));
+    }
+
+    // Add current user as member
+    await api('POST', `/proxy_groups/${encodeURIComponent(actualGroupId)}/members`, {
+      session_id: userId,
+      member_type: 'owner'
+    });
+
+    // Add the agent as member
+    await api('POST', `/proxy_groups/${encodeURIComponent(actualGroupId)}/members`, {
+      session_id: agentKey,
+      member_type: 'oasis'
+    });
+
+    // Navigate to the new private chat
+    await openChat(actualGroupId, groupName);
+    switchTab('chats');
+    toast(`已创建私聊: ${groupName}`);
+  } catch (e) {
+    toast('创建私聊失败: ' + e.message);
+  }
+}
+
 async function showAddAgentModal() {
   if (!currentGroupId) return;
   document.getElementById('add-agent-overlay').style.display = 'flex';
   const body = document.getElementById('add-agent-body');
-  body.innerHTML = '<div class="agent-detail-loading">加载可用 Session...</div>';
+  const select = document.getElementById('add-agent-team-select');
+  const footer = document.getElementById('add-agent-footer');
+  body.innerHTML = '<div class="agent-detail-loading">加载团队...</div>';
+  footer.style.display = 'none';
+  addAgentSelected.clear();
+
+  // Load teams
+  try {
+    const data = await api('GET', '/teams');
+    const teams = data.teams || [];
+    select.innerHTML = '<option value="">公共 Agent</option>' +
+      teams.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  } catch (e) {
+    select.innerHTML = '<option value="">加载失败</option>';
+  }
+
+  await loadAddAgentMembers();
+}
+
+async function loadAddAgentMembers() {
+  const body = document.getElementById('add-agent-body');
+  const footer = document.getElementById('add-agent-footer');
+  const team = document.getElementById('add-agent-team-select').value;
+  body.innerHTML = '<div class="agent-detail-loading">加载成员...</div>';
+  addAgentSelected.clear();
+  footer.style.display = 'none';
 
   try {
-    const data = await api('GET', `/proxy_groups/${currentGroupId}/sessions`);
-    const sessions = data.sessions || [];
-    // 过滤掉已经在群里的 session
-    const existingKeys = new Set(currentMembers.map(m => m.session_id || ''));
-    const available = sessions.filter(s => !existingKeys.has(s.session_id));
+    let agents = [];
+    if (team) {
+      const data = await api('GET', `/teams/${encodeURIComponent(team)}/members`);
+      const members = data.members || [];
+      agents = members.map(m => ({
+        name: m.name || m.global_name || '未命名',
+        global_name: m.global_name || m.name || '',
+        type: m.type,
+        tag: m.tag || ''
+      }));
+    } else {
+      const data = await api('GET', '/internal_agents');
+      agents = (data.agents || []).map(a => ({
+        name: (a.meta && a.meta.name) || a.session || '未命名',
+        global_name: a.session || '',
+        type: 'oasis',
+        tag: (a.meta && a.meta.tag) || ''
+      }));
+    }
+
+    // Filter out already in group
+    const existingKeys = new Set(currentMembers.map(m => m.session_id || m.global_name || ''));
+    const available = agents.filter(a => !existingKeys.has(a.global_name) && !existingKeys.has(a.name));
 
     if (!available.length) {
-      body.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-secondary);">暂无可添加的 Agent Session<br><small>所有 Session 已在群中</small></div>';
+      body.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-secondary);">暂无可添加的成员</div>';
       return;
     }
 
-    body.innerHTML = `
-      <div style="padding:8px 0;">
-        <div style="margin-bottom:10px;font-size:13px;color:var(--text-secondary);">选择一个 Session 添加到群聊：</div>
-        ${available.map(s => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;margin:4px 0;background:var(--bg-secondary);border-radius:10px;cursor:pointer;"
-               onclick="addAgentToGroup('${esc(s.session_id)}')">
-            <div>
-              <div style="font-size:14px;font-weight:500;">${esc(s.title || s.session_id)}</div>
-              <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">${esc(s.session_id)}</div>
-            </div>
-            <span style="color:var(--primary);font-size:18px;">+</span>
-          </div>
-        `).join('')}
-      </div>`;
+    const internalAgents = available.filter(a => a.type === 'oasis' || !a.type);
+    const externalAgents = available.filter(a => a.type === 'ext');
+
+    let html = '';
+    if (internalAgents.length > 0) {
+      html += '<div class="contact-section-title">内部 Agent (' + internalAgents.length + ')</div>';
+      html += internalAgents.map(a => {
+        const key = a.global_name || a.name;
+        const checked = addAgentSelected.has(key) ? 'checked' : '';
+        const initial = (a.name[0] || '?').toUpperCase();
+        return `
+          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+            <input type="checkbox" value="${esc(key)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <div class="contact-avatar oasis">${initial}</div>
+            <div class="contact-name">${esc(a.name)}</div>
+            ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+          </label>`;
+      }).join('');
+    }
+
+    if (externalAgents.length > 0) {
+      html += '<div class="contact-section-title">外部 Agent (' + externalAgents.length + ')</div>';
+      html += externalAgents.map(a => {
+        const key = a.global_name || a.name;
+        const checked = addAgentSelected.has(key) ? 'checked' : '';
+        const initial = (a.name[0] || '?').toUpperCase();
+        return `
+          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+            <input type="checkbox" value="${esc(key)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <div class="contact-avatar ext">${initial}</div>
+            <div class="contact-name">${esc(a.name)}</div>
+            ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+          </label>`;
+      }).join('');
+    }
+
+    body.innerHTML = html || '<div style="text-align:center;padding:30px;color:var(--text-secondary);">暂无成员</div>';
   } catch (e) {
     body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">加载失败: ${esc(e.message)}</div>`;
   }
+}
+
+function toggleAddAgentSelect(key) {
+  if (addAgentSelected.has(key)) {
+    addAgentSelected.delete(key);
+  } else {
+    addAgentSelected.add(key);
+  }
+  const footer = document.getElementById('add-agent-footer');
+  const info = document.getElementById('add-agent-selected-info');
+  if (addAgentSelected.size > 0) {
+    footer.style.display = 'block';
+    info.textContent = `已选择 ${addAgentSelected.size} 个成员`;
+  } else {
+    footer.style.display = 'none';
+  }
+}
+
+async function confirmAddAgents() {
+  if (!currentGroupId || addAgentSelected.size === 0) return;
+  const footer = document.getElementById('add-agent-footer');
+  footer.innerHTML = '<div style="text-align:center;padding:12px;color:var(--text-secondary);">添加中...</div>';
+
+  let success = 0, failed = 0;
+  for (const sessionId of addAgentSelected) {
+    try {
+      await api('POST', `/proxy_groups/${currentGroupId}/members`, {
+        session_id: sessionId,
+        member_type: 'oasis'
+      });
+      success++;
+    } catch (e) {
+      failed++;
+    }
+  }
+
+  toast(failed > 0 ? `✅ 成功 ${success}，失败 ${failed}` : `✅ 已添加 ${success} 个成员`);
+  closeAddAgentModal();
+
+  // Refresh member list
+  const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+  renderMembers(groupData.members || []);
 }
 
 function closeAddAgentModal() {
@@ -3089,6 +3287,11 @@ function renderAgentDetailBody(name, agentId, memberType, data) {
   }
 
   if (!html) html = '<div class="agent-detail-error">未获取到详细信息</div>';
+
+  // Add private chat button — use name as agentKey for lookup
+  html += `<div style="padding:16px;">
+    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+  </div>`;
   return html;
 }
 
@@ -3117,6 +3320,11 @@ function renderAgentBasicInfo(name, agentKey, memberType, member) {
       <div class="agent-detail-value">此为外部 Agent（通过 ACP/HTTP 连接），详细配置请查看外部 Agent 配置文件。</div>
     </div>`;
   }
+
+  // Add private chat button
+  html += `<div style="padding:16px;">
+    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+  </div>`;
   return html;
 }
 
@@ -3158,6 +3366,7 @@ async function refreshContacts() {
 
 async function loadContactsForTeam() {
   const team = document.getElementById('contacts-team-select').value;
+  window.__currentAgentTeam = team; // track for private chat
   const container = document.getElementById('contacts-list');
   container.innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
 
@@ -3273,7 +3482,17 @@ async function loadProfile() {
         <span class="profile-row-value" id="profile-status">${userProfileText ? '已设置' : '未设置'}</span>
         <span class="profile-row-arrow" id="profile-arrow">›</span>
       </div>
-      <div class="profile-content-box" id="profile-content" style="display:none;">${userProfileText ? esc(userProfileText) : '暂无用户画像数据。\n用户画像文件位于 data/user_files/' + esc(userId) + '/user_profile.txt'}</div>
+      <div class="profile-content-box" id="profile-content" style="display:none;">
+        <div id="profile-text-display" style="white-space:pre-wrap;word-break:break-all;">${userProfileText ? esc(userProfileText) : '暂无用户画像数据。'}</div>
+        <div id="profile-edit-area" style="display:none;">
+          <textarea id="profile-textarea" rows="8" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;resize:vertical;box-sizing:border-box;">${userProfileText ? esc(userProfileText) : ''}</textarea>
+          <div style="margin-top:8px;display:flex;gap:8px;">
+            <button onclick="saveProfile()" style="flex:1;padding:10px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:14px;cursor:pointer;">💾 保存</button>
+            <button onclick="cancelProfileEdit()" style="flex:1;padding:10px;background:#f0f0f0;color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+          </div>
+        </div>
+        <button onclick="startProfileEdit()" id="profile-edit-btn" style="margin-top:10px;width:100%;padding:10px;background:var(--bg-secondary);color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">✏️ 编辑用户画像</button>
+      </div>
     </div>
 
     <div class="profile-section">
@@ -3303,6 +3522,48 @@ function toggleProfileContent() {
   } else {
     el.style.display = 'none';
     arrow.textContent = '›';
+  }
+}
+
+function startProfileEdit() {
+  const displayEl = document.getElementById('profile-text-display');
+  const editArea = document.getElementById('profile-edit-area');
+  const editBtn = document.getElementById('profile-edit-btn');
+  displayEl.style.display = 'none';
+  editArea.style.display = 'block';
+  editBtn.style.display = 'none';
+}
+
+function cancelProfileEdit() {
+  const displayEl = document.getElementById('profile-text-display');
+  const editArea = document.getElementById('profile-edit-area');
+  const editBtn = document.getElementById('profile-edit-btn');
+  // Restore original text
+  document.getElementById('profile-textarea').value = userProfileText || '';
+  displayEl.style.display = '';
+  editArea.style.display = 'none';
+  editBtn.style.display = '';
+}
+
+async function saveProfile() {
+  const text = document.getElementById('profile-textarea').value;
+  try {
+    const resp = await fetch('/proxy_user_profile', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({profile: text})
+    });
+    if (resp.ok) {
+      userProfileText = text;
+      document.getElementById('profile-text-display').textContent = text || '暂无用户画像数据。';
+      document.getElementById('profile-status').textContent = text ? '已设置' : '未设置';
+      cancelProfileEdit();
+      toast('✅ 用户画像已保存');
+    } else {
+      toast('保存失败');
+    }
+  } catch (e) {
+    toast('保存失败: ' + e.message);
   }
 }
 

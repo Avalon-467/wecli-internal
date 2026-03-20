@@ -21,13 +21,37 @@ class TaskRegistry:
             if task and not task.done():
                 task.cancel()
                 try:
-                    await asyncio.wait_for(asyncio.shield(task), timeout=timeout_seconds)
+                    await asyncio.wait_for(
+                        asyncio.ensure_future(self._wait_task(task)),
+                        timeout=timeout_seconds,
+                    )
                 except asyncio.TimeoutError:
-                    # Timeout means task still alive; keep it for future cancellation.
-                    return
+                    # 超时：task 仍未结束，再发一次 cancel 并强制移除，
+                    # 避免僵尸协程残留在注册表中。
+                    import logging
+                    logging.getLogger("TaskRegistry").warning(
+                        "Task %s did not finish within %.1fs after cancel; "
+                        "sending another cancel and removing from registry.",
+                        task_key, timeout_seconds,
+                    )
+                    task.cancel()
+                    # 仍然 fall through 到下面的 pop
                 except (asyncio.CancelledError, Exception):
                     pass
             self._active_tasks.pop(task_key, None)
+
+    @staticmethod
+    async def _wait_task(task: asyncio.Task) -> None:
+        """等待 task 结束，吞掉其 CancelledError/Exception。
+
+        与直接 await task 的区别：外层 wait_for 超时时可以正常
+        cancel 这个 wrapper coroutine，而不会影响原 task 本身
+        （原 task 已经在上面收到了 cancel 信号，这里只是旁观等待）。
+        """
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            pass
 
     def register(self, task_key: str, task: asyncio.Task) -> None:
         self._active_tasks[task_key] = task
