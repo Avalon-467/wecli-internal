@@ -39,18 +39,23 @@
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
-  /* ── PC centered container ── */
+  /* ── Layout: mobile full-width, PC centered 480px ── */
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
   .app-container {
-    max-width: 480px; margin: 0 auto;
-    height: 100%; position: relative;
-    background: var(--bg); overflow: hidden;
+    width: 100%;
+    max-width: 480px;
+    height: 100vh;
+    position: relative;
+    background: var(--bg);
+    overflow: hidden;
     box-shadow: 0 0 20px rgba(0,0,0,0.08);
   }
-  @media (max-width: 768px) {
+  @media (max-width: 480px) {
     .app-container { max-width: 100%; box-shadow: none; }
-  }
-  @media (min-width: 769px) {
-    body { display: flex; align-items: center; justify-content: center; }
   }
 
   /* ── Shared header bar (WeChat style) ── */
@@ -60,6 +65,8 @@
     background: #ededed;
     display: flex; align-items: center;
     padding: 0 12px;
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: content-box;
     z-index: 100;
   }
   .header-title {
@@ -74,6 +81,13 @@
     border-radius: 6px; padding: 0 6px; white-space: nowrap; flex-shrink: 0;
   }
   .header-btn:active { background: rgba(0,0,0,0.06); }
+  .header-back-btn {
+    display: flex; align-items: center; justify-content: center; gap: 1px;
+    min-width: 56px; height: 36px; padding: 0 10px; border: none; background: none;
+    cursor: pointer; font-size: 15px; font-weight: 500; color: #07c160;
+    border-radius: 6px; flex-shrink: 0;
+  }
+  .header-back-btn:active { background: rgba(7,193,96,0.15); }
 
   /* ── Bottom Tab Bar (WeChat style) ── */
   .tab-bar {
@@ -168,8 +182,15 @@
   .empty-state .text { font-size: 15px; }
 
   /* ── Chat page ── */
-  .chat-page { background: var(--bg-chat); z-index: 60; }
-  .chat-page .header { background: #ededed; }
+  .chat-page {
+    background: var(--bg-chat);
+    z-index: 200;
+  }
+  .chat-page .header {
+    background: #ededed;
+    z-index: 201;
+    position: relative;
+  }
 
   .chat-body {
     flex: 1;
@@ -248,6 +269,38 @@
     font-family: inherit;
   }
   .input-bar textarea:focus { border-color: #bbb; }
+
+  /* ── Chat Actions Sheet (WeChat style) ── */
+  .chat-actions-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.4);
+    z-index: 250;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .chat-actions-overlay.show {
+    opacity: 1; pointer-events: auto;
+  }
+  .chat-actions-sheet {
+    position: fixed;
+    bottom: -300px; left: 0; right: 0;
+    background: var(--bg-card);
+    border-radius: 12px 12px 0 0;
+    z-index: 251;
+    transition: bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .chat-actions-sheet.show { bottom: 0; }
+  .chat-action-item {
+    display: flex; align-items: center;
+    padding: 14px 20px;
+    border-bottom: 0.5px solid var(--border);
+    cursor: pointer; font-size: 16px;
+  }
+  .chat-action-item:last-child { border-bottom: none; }
+  .chat-action-item:active { background: #f0f0f0; }
+  .chat-action-item.danger { color: #f55; }
+  .chat-action-icon { font-size: 18px; margin-right: 14px; width: 24px; text-align: center; }
 
   /* ── Mention popup ── */
   .mention-popup {
@@ -524,7 +577,7 @@
     width: var(--oasis-width);
     background: var(--bg-card);
     border-left: 1px solid var(--border);
-    z-index: 180;
+    z-index: 300;
     transition: right 0.3s ease;
     display: flex; flex-direction: column;
   }
@@ -927,15 +980,14 @@
 <!-- ═══ Chat Page (slides in from right, covers entire app) ═══ -->
 <div id="chat-page" class="sub-page chat-page offscreen">
   <div class="header">
-    <button class="header-btn" onclick="goBack()" title="返回">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+    <button class="header-back-btn" onclick="goBack()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
     </button>
     <div class="header-title" id="chat-title">群聊</div>
-    <div style="display:flex;gap:4px;">
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS" style="font-size:16px;">🏛️</button>
-      <button class="header-btn" onclick="toggleDrawer()" title="成员">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      </button>
+    <div style="display:flex;gap:2px;align-items:center;">
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <button class="header-btn" id="chat-more-btn" onclick="toggleChatActions()" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
@@ -945,6 +997,31 @@
               onkeydown="handleInputKey(event)"
               oninput="handleInputForMention()"></textarea>
     <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+  </div>
+</div>
+
+<!-- ═══════════════ Chat Actions Sheet (WeChat style bottom popup) ═══════════════ -->
+<div class="chat-actions-overlay" id="chat-actions-overlay" onclick="closeChatActions()"></div>
+<div class="chat-actions-sheet" id="chat-actions-sheet">
+  <div class="chat-action-item" onclick="closeChatActions(); toggleDrawer();">
+    <span class="chat-action-icon">👥</span>
+    <span>查看群成员</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); showAddAgentModal();">
+    <span class="chat-action-icon">➕</span>
+    <span>添加成员</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); toggleMute();">
+    <span class="chat-action-icon" id="mute-action-icon">🔇</span>
+    <span id="mute-action-label">切换静音</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); syncMembers();">
+    <span class="chat-action-icon">🔄</span>
+    <span>同步成员</span>
+  </div>
+  <div class="chat-action-item danger" onclick="closeChatActions(); deleteGroup();">
+    <span class="chat-action-icon">🗑️</span>
+    <span>解散群聊</span>
   </div>
 </div>
 
@@ -965,14 +1042,16 @@
   </div>
 </div>
 
-<!-- ═══════════════ Tab: 我 (Profile) ═══════════════ -->
+<!-- ═══════════════ Tab: 个人 (Profile) ═══════════════ -->
 <div id="tab-profile" class="tab-page">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">我</div>
+    <div class="header-title">个人</div>
     <div style="width:32px"></div>
   </div>
-  <div class="profile-area" id="profile-area"></div>
+  <div class="profile-area" id="profile-area">
+    <!-- content loaded by loadProfile() -->
+  </div>
 </div>
 
 <!-- ═══════════════ Bottom Tab Bar ═══════════════ -->
@@ -990,11 +1069,17 @@
     </div>
     <span class="tab-label">通讯录</span>
   </div>
+  <div class="tab-item" data-tab="studio" onclick="openTeamStudio()">
+    <div class="tab-icon">
+      <svg viewBox="0 0 24 24"><path d="M22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM7.88 3.39L6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM12.5 8H11v6l4.75 2.85.75-1.23-4-2.37V8zM12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+    </div>
+    <span class="tab-label">Team</span>
+  </div>
   <div class="tab-item" data-tab="profile" onclick="switchTab('profile')">
     <div class="tab-icon">
       <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
     </div>
-    <span class="tab-label">我</span>
+    <span class="tab-label">个人</span>
   </div>
 </div>
 
@@ -1166,8 +1251,6 @@ let selectedWorkflow = null;  // Selected workflow for context
 let workflows = [];  // Available workflows
 let contactsTeamList = [];  // teams for contacts
 let contactsLoaded = false;
-let profileLoaded = false;
-let userProfileText = '';
 
 // ── Tab switching ──
 function switchTab(tab) {
@@ -1176,7 +1259,7 @@ function switchTab(tab) {
   document.getElementById('tab-' + tab).classList.add('active');
   document.querySelector(`.tab-item[data-tab="${tab}"]`).classList.add('active');
   if (tab === 'contacts' && !contactsLoaded) loadContacts();
-  if (tab === 'profile' && !profileLoaded) loadProfile();
+  if (tab === 'profile') loadProfile();
 }
 
 // ── API helpers ──
@@ -2284,6 +2367,24 @@ async function pollNewMessages() {
 function toggleDrawer() {
   document.getElementById('drawer').classList.toggle('show');
   document.getElementById('drawer-overlay').classList.toggle('show');
+}
+
+// ── Chat Actions Sheet ──
+function toggleChatActions() {
+  document.getElementById('chat-actions-overlay').classList.toggle('show');
+  document.getElementById('chat-actions-sheet').classList.toggle('show');
+  // Update mute label
+  const muteIcon = document.getElementById('mute-action-icon');
+  const muteLabel = document.getElementById('mute-action-label');
+  if (muteIcon && muteLabel) {
+    muteIcon.textContent = isMuted ? '🔔' : '🔇';
+    muteLabel.textContent = isMuted ? '开启提醒' : '静音';
+  }
+}
+
+function closeChatActions() {
+  document.getElementById('chat-actions-overlay').classList.remove('show');
+  document.getElementById('chat-actions-sheet').classList.remove('show');
 }
 
 function buildSenderNameMap(members) {
