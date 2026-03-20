@@ -241,7 +241,6 @@ header {
 .oasis-resident-name,
 .oasis-resident-role,
 .oasis-conclusion-title,
-.oasis-overview-btn,
 .oasis-conclusion-toggle {
     font-family: "Press Start 2P", monospace;
 }
@@ -266,8 +265,7 @@ header {
 .oasis-header-tools { align-self: flex-start; }
 .oasis-toolbar-btn,
 .oasis-toolbar-link,
-.oasis-detail-action-btn,
-.oasis-overview-btn {
+.oasis-detail-action-btn {
     border: 2px solid var(--oasis-pixel-border);
     background: rgba(0,0,0,0.18);
     color: var(--oasis-pixel-muted-soft);
@@ -281,8 +279,7 @@ header {
 }
 .oasis-toolbar-btn:hover,
 .oasis-toolbar-link:hover,
-.oasis-detail-action-btn:hover,
-.oasis-overview-btn:hover {
+.oasis-detail-action-btn:hover {
     color: var(--oasis-pixel-text);
     border-color: var(--oasis-pixel-blue);
     background: rgba(41,173,255,0.12);
@@ -933,13 +930,6 @@ header {
     line-height: 1.75;
     color: #30453a;
 }
-.oasis-overview-btn {
-    font-size: 8px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    cursor: pointer;
-    white-space: nowrap;
-}
 .oasis-panel.oasis-town-mode {
     width: 420px;
     min-width: 340px;
@@ -996,7 +986,6 @@ header {
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-btn,
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-link,
 .oasis-panel:not(.oasis-town-mode) .oasis-detail-action-btn,
-.oasis-panel:not(.oasis-town-mode) .oasis-overview-btn,
 .oasis-panel:not(.oasis-town-mode) .oasis-conclusion-title,
 .oasis-panel:not(.oasis-town-mode) .oasis-conclusion-toggle {
     font-family: inherit;
@@ -1017,8 +1006,7 @@ header {
 }
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-btn,
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-link,
-.oasis-panel:not(.oasis-town-mode) .oasis-detail-action-btn,
-.oasis-panel:not(.oasis-town-mode) .oasis-overview-btn {
+.oasis-panel:not(.oasis-town-mode) .oasis-detail-action-btn {
     border-width: 1px;
     border-color: #d1d5db;
     background: #ffffff;
@@ -1027,8 +1015,7 @@ header {
 }
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-btn:hover,
 .oasis-panel:not(.oasis-town-mode) .oasis-toolbar-link:hover,
-.oasis-panel:not(.oasis-town-mode) .oasis-detail-action-btn:hover,
-.oasis-panel:not(.oasis-town-mode) .oasis-overview-btn:hover {
+.oasis-panel:not(.oasis-town-mode) .oasis-detail-action-btn:hover {
     border-color: #93c5fd;
     background: #eff6ff;
     color: #2563eb;
