@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 import secrets
@@ -30,7 +31,7 @@ from group_repository import (
     remove_group_member,
     update_group_name,
 )
-from group_models import GroupCreateRequest, GroupAddMemberRequest, GroupMessageRequest, GroupUpdateRequest
+from group_models import Attachment, GroupCreateRequest, GroupAddMemberRequest, GroupMessageRequest, GroupUpdateRequest
 from logging_utils import get_logger
 from session_summary import first_human_title
 
@@ -38,7 +39,7 @@ logger = get_logger("group_service")
 
 # ACP long-lived connection support
 try:
-    from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block
+    from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block, image_block, audio_block
     from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
     _ACP_AVAILABLE = True
 except ImportError:
@@ -46,6 +47,42 @@ except ImportError:
 
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
+
+# ── Text MIME helpers (shared with system_service) ──
+_TEXT_MIME_PREFIXES = ("text/",)
+_TEXT_MIME_EXACT = {
+    "application/json", "application/xml", "application/javascript",
+    "application/typescript", "application/x-yaml", "application/yaml",
+    "application/toml", "application/x-toml",
+    "application/sql", "application/graphql",
+    "application/x-sh", "application/x-python",
+    "application/csv", "application/x-csv",
+    "application/ld+json", "application/manifest+json",
+}
+
+
+def _is_text_mime(mime_type: str) -> bool:
+    """判断 MIME 类型是否为文本类。"""
+    mime = mime_type.lower().strip()
+    if any(mime.startswith(p) for p in _TEXT_MIME_PREFIXES):
+        return True
+    if mime in _TEXT_MIME_EXACT:
+        return True
+    if mime.endswith("+json") or mime.endswith("+xml"):
+        return True
+    return False
+
+
+def _decode_att_text(att_data: str, max_chars: int = 50000) -> str | None:
+    """尝试将附件 base64 数据解码为 UTF-8 文本。失败返回 None。"""
+    try:
+        raw = base64.b64decode(att_data)
+        text = raw.decode("utf-8")
+        if len(text) > max_chars:
+            text = text[:max_chars] + f"\n\n... (文件过长，已截断，共 {len(raw)} 字节)"
+        return text
+    except Exception:
+        return None
 
 
 def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
@@ -227,19 +264,21 @@ class GroupService:
         self,
         agent_info: dict,
         message: str,
+        attachments: list[Attachment] | None = None,
     ) -> str | None:
         """Send message to external agent via ACP protocol.
 
         Args:
             agent_info: {"global_name", "tag", "api_url", "api_key", "model", ...}
             message: The message to send (already contains teamclaw_type instruction in prompt)
+            attachments: Optional list of Attachment objects (images/audio/files)
 
         Returns:
             Agent response text, or None if failed.
         """
         if not _ACP_AVAILABLE:
             logger.warning("ACP not available, falling back to HTTP for %s", agent_info.get("name"))
-            return await self._send_to_http_agent(agent_info, message)
+            return await self._send_to_http_agent(agent_info, message, attachments=attachments)
 
         tag = agent_info.get("tag", "").lower()
         global_name = agent_info.get("global_name", "")
@@ -252,7 +291,7 @@ class GroupService:
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             logger.warning("ACP binary '%s' not found, falling back to HTTP", acp_tool)
-            return await self._send_to_http_agent(agent_info, message)
+            return await self._send_to_http_agent(agent_info, message, attachments=attachments)
 
         # Build ACP session arg
         acp_session = f"agent:{global_name}:group_chat"
@@ -279,10 +318,30 @@ class GroupService:
 
             session = await conn.new_session(mcp_servers=[], cwd=os.getcwd())
 
-            # Message already contains teamclaw_type instruction from broadcast_to_group
+            # Build prompt blocks: text + optional multimodal attachments
+            prompt_blocks = [text_block(message)]
+            if attachments:
+                for att in attachments:
+                    if att.type == "image":
+                        prompt_blocks.append(image_block(att.data, att.mime_type))
+                    elif att.type == "audio":
+                        prompt_blocks.append(audio_block(att.data, att.mime_type))
+                    else:
+                        # file type: try to decode text content, fallback to description
+                        if _is_text_mime(att.mime_type):
+                            decoded = _decode_att_text(att.data)
+                            if decoded is not None:
+                                prompt_blocks.append(text_block(
+                                    f"\n📄 附件「{att.name}」内容:\n```\n{decoded}\n```"
+                                ))
+                            else:
+                                prompt_blocks.append(text_block(f"[附件: {att.name} ({att.mime_type}), 解码失败]"))
+                        else:
+                            prompt_blocks.append(text_block(f"[附件: {att.name} ({att.mime_type}), 二进制文件无法展示]"))
+
             await conn.prompt(
                 session_id=session.session_id,
-                prompt=[text_block(message)],
+                prompt=prompt_blocks,
             )
 
             reply = client.get_and_clear_text()
@@ -302,16 +361,18 @@ class GroupService:
 
         except Exception as e:
             logger.warning("ACP send failed for %s: %s", global_name, e)
-            return await self._send_to_http_agent(agent_info, message)
+            return await self._send_to_http_agent(agent_info, message, attachments=attachments)
 
     async def _send_to_http_agent(
         self,
         agent_info: dict,
         message: str,
+        attachments: list[Attachment] | None = None,
     ) -> str | None:
         """Fallback: send message to external agent via HTTP API.
         
         Message already contains teamclaw_type instruction from caller.
+        Supports multimodal content via OpenAI image_url / input_audio format.
         """
         api_url = agent_info.get("api_url", "")
         api_key = agent_info.get("api_key", "")
@@ -332,10 +393,50 @@ class GroupService:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        # Message already contains teamclaw_type instruction from broadcast_to_group
+        # Build message content (multimodal if attachments present)
+        if attachments:
+            content_parts: list[dict] = [{"type": "text", "text": message}]
+            for att in attachments:
+                if att.type == "image":
+                    data_uri = f"data:{att.mime_type};base64,{att.data}"
+                    content_parts.append({
+                        "type": "image_url",
+                        "image_url": {"url": data_uri},
+                    })
+                elif att.type == "audio":
+                    content_parts.append({
+                        "type": "input_audio",
+                        "input_audio": {
+                            "data": att.data,
+                            "format": att.mime_type.split("/")[-1],
+                        },
+                    })
+                else:
+                    # Generic file: try to decode text content, fallback to description
+                    if _is_text_mime(att.mime_type):
+                        decoded = _decode_att_text(att.data)
+                        if decoded is not None:
+                            content_parts.append({
+                                "type": "text",
+                                "text": f"\n📄 附件「{att.name}」内容:\n```\n{decoded}\n```",
+                            })
+                        else:
+                            content_parts.append({
+                                "type": "text",
+                                "text": f"[附件: {att.name} ({att.mime_type}), 解码失败]",
+                            })
+                    else:
+                        content_parts.append({
+                            "type": "text",
+                            "text": f"[附件: {att.name} ({att.mime_type}), 二进制文件无法展示]",
+                        })
+            msg_content: str | list = content_parts
+        else:
+            msg_content = message
+
         body = {
             "model": model,
-            "messages": [{"role": "user", "content": message}],
+            "messages": [{"role": "user", "content": msg_content}],
             "stream": False,
         }
 
@@ -357,6 +458,7 @@ class GroupService:
         agent_info: dict,
         message: str,
         agent_name: str,
+        attachments: list[Attachment] | None = None,
     ):
         """Send message to external agent and handle reply.
 
@@ -364,7 +466,7 @@ class GroupService:
         Agent should use CLI tool `groups send` to send messages if needed.
         """
         # Send message (no type instruction - agent decides based on prompt)
-        reply = await self._send_to_acp_agent(agent_info, message)
+        reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
         if not reply:
             logger.info("External agent %s did not reply", agent_name)
             return
@@ -383,6 +485,7 @@ class GroupService:
         mentions: list[str] | None = None,
         team_name: str = "",
         user_id: str = "",
+        attachments: list[Attachment] | None = None,
     ):
         """向群内 agent 成员广播消息（异步 fire-and-forget）。"""
         if group_id in self.group_muted:
@@ -433,15 +536,23 @@ class GroupService:
 
             msg_text = msg_prefix + content + msg_suffix
 
+            # Append attachment descriptions to text message
+            if attachments:
+                attach_desc = "\n".join(
+                    f"  📎 {att.name} ({att.type}/{att.mime_type})" for att in attachments
+                )
+                msg_text = msg_prefix + content + f"\n\n[随消息附件]\n{attach_desc}" + msg_suffix
+
             # Handle different member types
             if member_type == "ext":
                 # External agent: use ACP or HTTP, then handle reply
                 agent_info = external_agents_map.get(session_id, {})
                 if agent_info:
-                    # Create task to send and handle reply
+                    # Create task to send and handle reply (pass attachments for multimodal)
                     asyncio.create_task(
                         self._handle_external_agent_reply(
-                            group_id, agent_info, msg_text, session_id
+                            group_id, agent_info, msg_text, session_id,
+                            attachments=attachments,
                         )
                     )
                 else:
@@ -457,28 +568,42 @@ class GroupService:
                                   "注意：系统不会自动发布你的回复到群里，必须使用 CLI 工具。\n"
                                   "[end padding]\n[end padding]\n[end padding]")
 
+                # Append attachment descriptions for internal agent trigger
+                attach_hint = ""
+                if attachments:
+                    attach_desc = "\n".join(
+                        f"  📎 {att.name} ({att.type}/{att.mime_type})" for att in attachments
+                    )
+                    attach_hint = f"\n\n[随消息附件]\n{attach_desc}"
+
                 if mentions and member_key in mentions:
-                    trigger_msg = (f"[群聊 {group_id}] {sender} @你 说:\n{content}\n\n"
+                    trigger_msg = (f"[群聊 {group_id}] {sender} @你 说:\n{content}{attach_hint}\n\n"
                                    f"(⚠️ 这是专门 @你 的消息，你必须回复！"
                                    f"你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。)"
                                    f"{trigger_suffix}")
                 else:
-                    trigger_msg = (f"[群聊 {group_id}] {sender} 说:\n{content}\n\n"
+                    trigger_msg = (f"[群聊 {group_id}] {sender} 说:\n{content}{attach_hint}\n\n"
                                    f"(你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
                                    f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
                                    f"才需要回复。其他情况请忽略，不要回应。)"
                                    f"{trigger_suffix}")
 
                 try:
-                    async with httpx.AsyncClient(timeout=10) as client:
+                    trigger_body: dict = {
+                        "user_id": user_id_member,
+                        "session_id": session_id,
+                        "text": trigger_msg,
+                    }
+                    # Pass real attachment data to internal agent (multimodal support)
+                    if attachments:
+                        trigger_body["attachments"] = [
+                            a.model_dump() for a in attachments
+                        ]
+                    async with httpx.AsyncClient(timeout=30) as client:
                         await client.post(
                             trigger_url,
                             headers={"X-Internal-Token": self.internal_token},
-                            json={
-                                "user_id": user_id_member,
-                                "session_id": session_id,
-                                "text": trigger_msg,
-                            },
+                            json=trigger_body,
                         )
                 except Exception as e:
                     logger.warning("广播到 %s#%s 失败: %s", user_id_member, session_id, e)
@@ -589,12 +714,18 @@ class GroupService:
             owner = await get_group_owner(self.group_db_path, group_id)
             broadcast_uid = owner or ""
 
+        # Serialize attachments for DB storage
+        attachments_json = "[]"
+        if req.attachments:
+            attachments_json = json.dumps([a.model_dump() for a in req.attachments])
+
         msg_id = await insert_group_message(
             self.group_db_path,
             group_id=group_id,
             sender=sender,
             sender_session=sender_session,
             content=req.content,
+            attachments=attachments_json,
             timestamp=now,
         )
 
@@ -609,6 +740,7 @@ class GroupService:
                 mentions=req.mentions,
                 team_name=team_name or "",
                 user_id=broadcast_uid,
+                attachments=req.attachments,
             )
         )
 

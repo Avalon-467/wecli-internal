@@ -250,11 +250,56 @@
   .msg-row.self .msg-time { text-align: right; }
 
   /* ── Input bar ── */
-  .input-bar {
+  .input-bar-wrap {
     flex-shrink: 0;
-    height: var(--input-h);
     background: #f7f7f7;
     border-top: 0.5px solid #d5d5d5;
+  }
+  /* Attachment preview strip above input */
+  .attach-preview {
+    display: none; /* shown when attachments exist */
+    padding: 6px 10px 2px;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .attach-preview.show { display: flex; }
+  .attach-preview-item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 4px 8px;
+    gap: 6px;
+    max-width: 180px;
+    flex-shrink: 0;
+  }
+  .attach-preview-item img {
+    width: 36px; height: 36px;
+    object-fit: cover; border-radius: 4px;
+  }
+  .attach-preview-item .attach-file-icon {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: #f0f0f0; border-radius: 4px; font-size: 20px;
+  }
+  .attach-preview-item .attach-name {
+    font-size: 12px; color: var(--text);
+    max-width: 90px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .attach-preview-item .attach-remove {
+    position: absolute; top: -6px; right: -6px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,0.55); color: #fff;
+    font-size: 12px; line-height: 18px; text-align: center;
+    cursor: pointer; border: none;
+  }
+  .input-bar {
+    height: var(--input-h);
     display: flex; align-items: center;
     padding: 0 8px; gap: 6px;
   }
@@ -269,6 +314,47 @@
     font-family: inherit;
   }
   .input-bar textarea:focus { border-color: #bbb; }
+  /* Attach button */
+  .attach-btn {
+    width: 36px; height: 36px;
+    background: none; border: none;
+    cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    font-size: 22px; color: #666;
+    flex-shrink: 0; border-radius: 4px;
+    transition: background 0.15s;
+  }
+  .attach-btn:active { background: rgba(0,0,0,0.06); }
+  /* Attachment rendering in messages */
+  .msg-attachments {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 6px;
+  }
+  .msg-attach-img {
+    max-width: 200px; max-height: 200px;
+    border-radius: 6px; cursor: pointer;
+    object-fit: contain;
+  }
+  .msg-attach-audio { max-width: 240px; margin-top: 4px; }
+  .msg-attach-file {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(0,0,0,0.04); border-radius: 6px;
+    padding: 6px 10px; font-size: 13px; color: var(--text);
+  }
+  .msg-attach-file .file-icon { font-size: 18px; }
+  /* Image lightbox */
+  .lightbox-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 9999; display: none;
+    align-items: center; justify-content: center;
+    cursor: zoom-out;
+  }
+  .lightbox-overlay.show { display: flex; }
+  .lightbox-overlay img {
+    max-width: 95vw; max-height: 92vh;
+    object-fit: contain; border-radius: 4px;
+  }
 
   /* ── Chat Actions Sheet (WeChat style) ── */
   .chat-actions-overlay {
@@ -991,12 +1077,17 @@
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
-  <div class="input-bar">
-    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
-    <textarea id="msg-input" placeholder="输入消息…" rows="1"
-              onkeydown="handleInputKey(event)"
-              oninput="handleInputForMention()"></textarea>
-    <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+  <div class="input-bar-wrap">
+    <div class="attach-preview" id="attach-preview"></div>
+    <div class="input-bar">
+      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
+      <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" title="添加附件">📎</button>
+      <input type="file" id="attach-file-input" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.json,.zip" style="display:none" onchange="handleAttachFiles(this.files)">
+      <textarea id="msg-input" placeholder="输入消息…" rows="1"
+                onkeydown="handleInputKey(event)"
+                oninput="handleInputForMention()"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+    </div>
   </div>
 </div>
 
@@ -1448,6 +1539,7 @@ async function openChat(groupId, name) {
 function goBack() {
   stopPolling();
   stopOasisPolling();
+  clearAttachments();  // clear pending attachments
   document.getElementById('chat-page').classList.add('offscreen');
   document.querySelector('.tab-bar').classList.remove('hidden');
   document.getElementById('oasis-sidebar').classList.remove('show');
@@ -1509,44 +1601,185 @@ function renderOneMsgHTML(m) {
     return `<div class="msg-row system"><span class="msg-system-text">${content}</span></div>`;
   }
 
+  // Parse attachments
+  let attachHTML = '';
+  try {
+    const rawAtt = typeof m.attachments === 'string' ? JSON.parse(m.attachments || '[]') : (m.attachments || []);
+    if (rawAtt.length) {
+      const parts = rawAtt.map(att => {
+        if (att.type === 'image') {
+          const src = `data:${att.mime_type};base64,${att.data}`;
+          return `<img class="msg-attach-img" src="${src}" alt="${esc(att.name)}" onclick="openLightbox(this.src)" loading="lazy">`;
+        } else if (att.type === 'audio') {
+          const src = `data:${att.mime_type};base64,${att.data}`;
+          return `<audio class="msg-attach-audio" controls preload="none"><source src="${src}" type="${att.mime_type}"></audio>`;
+        } else {
+          return `<div class="msg-attach-file"><span class="file-icon">📄</span><span>${esc(att.name)}</span></div>`;
+        }
+      });
+      attachHTML = `<div class="msg-attachments">${parts.join('')}</div>`;
+    }
+  } catch (_) { /* no attachments */ }
+
   return `
     <div class="msg-row ${colorClass}">
       <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetail('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(displayName)}</div>
-        <div class="msg-bubble">${content}</div>
+        <div class="msg-bubble">${content}${attachHTML}</div>
         <div class="msg-time">${ts}</div>
       </div>
     </div>`;
+}
+
+// ── Attachments state ──
+let pendingAttachments = [];  // [{type, name, data, mime_type}]
+
+// Fallback MIME map for files where browser returns empty file.type
+const _extMimeMap = {
+  'json': 'application/json', 'yaml': 'application/yaml', 'yml': 'application/yaml',
+  'xml': 'application/xml', 'csv': 'text/csv', 'tsv': 'text/tab-separated-values',
+  'txt': 'text/plain', 'md': 'text/markdown', 'log': 'text/plain',
+  'js': 'application/javascript', 'ts': 'application/typescript',
+  'py': 'text/x-python', 'sh': 'application/x-sh', 'sql': 'application/sql',
+  'html': 'text/html', 'css': 'text/css', 'toml': 'application/toml',
+  'ini': 'text/plain', 'cfg': 'text/plain', 'conf': 'text/plain',
+  'env': 'text/plain', 'properties': 'text/plain',
+};
+
+function _guessMime(file) {
+  if (file.type) return file.type;
+  const ext = (file.name || '').split('.').pop().toLowerCase();
+  return _extMimeMap[ext] || 'application/octet-stream';
+}
+
+function handleAttachFiles(files) {
+  if (!files || !files.length) return;
+  const maxSize = 10 * 1024 * 1024;  // 10MB per file
+  const maxCount = 5;  // max 5 attachments
+
+  Array.from(files).forEach(file => {
+    if (pendingAttachments.length >= maxCount) {
+      toast(`最多添加 ${maxCount} 个附件`);
+      return;
+    }
+    if (file.size > maxSize) {
+      toast(`${file.name} 超过 10MB 限制`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result.split(',')[1];  // strip data:...;base64, prefix
+      const mime = _guessMime(file);
+      let type = 'file';
+      if (mime.startsWith('image/')) type = 'image';
+      else if (mime.startsWith('audio/')) type = 'audio';
+      pendingAttachments.push({ type, name: file.name, data: base64, mime_type: mime });
+      renderAttachPreview();
+    };
+    reader.readAsDataURL(file);
+  });
+  // Reset file input so same file can be re-selected
+  document.getElementById('attach-file-input').value = '';
+}
+
+function renderAttachPreview() {
+  const container = document.getElementById('attach-preview');
+  if (!pendingAttachments.length) {
+    container.classList.remove('show');
+    container.innerHTML = '';
+    return;
+  }
+  container.classList.add('show');
+  container.innerHTML = pendingAttachments.map((att, i) => {
+    let thumb;
+    if (att.type === 'image') {
+      thumb = `<img src="data:${att.mime_type};base64,${att.data}" alt="${esc(att.name)}">`;
+    } else if (att.type === 'audio') {
+      thumb = `<div class="attach-file-icon">🎵</div>`;
+    } else {
+      thumb = `<div class="attach-file-icon">📄</div>`;
+    }
+    return `<div class="attach-preview-item">
+      ${thumb}
+      <span class="attach-name">${esc(att.name)}</span>
+      <button class="attach-remove" onclick="removeAttachment(${i})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function removeAttachment(idx) {
+  pendingAttachments.splice(idx, 1);
+  renderAttachPreview();
+}
+
+function clearAttachments() {
+  pendingAttachments = [];
+  renderAttachPreview();
 }
 
 // ── Send message ──
 async function sendMessage() {
   const input = document.getElementById('msg-input');
   const text = input.value.trim();
-  if (!text || !currentGroupId) return;
+  if (!text && !pendingAttachments.length) return;  // need text or attachments
+  if (!currentGroupId) return;
 
   const btn = document.getElementById('send-btn');
   btn.disabled = true;
   input.value = '';
+  const attachToSend = pendingAttachments.length ? [...pendingAttachments] : null;
+  clearAttachments();
 
   try {
     // If workflow is selected, start the workflow with text as question
     if (selectedWorkflow) {
       await startWorkflow(text, selectedWorkflow);
     } else {
-      await api('POST', `/proxy_groups/${currentGroupId}/messages`, { content: text });
+      const body = { content: text || '(附件)' };
+      if (attachToSend) body.attachments = attachToSend;
+      await api('POST', `/proxy_groups/${currentGroupId}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
     }
   } catch (e) {
     toast('发送失败: ' + e.message);
     input.value = text;
+    if (attachToSend) { pendingAttachments = attachToSend; renderAttachPreview(); }
   } finally {
     btn.disabled = false;
     input.focus();
   }
 }
+
+// ── Lightbox ──
+function openLightbox(src) {
+  const overlay = document.getElementById('lightbox-overlay');
+  document.getElementById('lightbox-img').src = src;
+  overlay.classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightbox-overlay').classList.remove('show');
+  document.getElementById('lightbox-img').src = '';
+}
+
+// ── Paste image from clipboard ──
+document.addEventListener('paste', (e) => {
+  if (!currentGroupId) return;
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  const files = [];
+  for (const item of items) {
+    if (item.kind === 'file') {
+      const f = item.getAsFile();
+      if (f) files.push(f);
+    }
+  }
+  if (files.length) {
+    e.preventDefault();
+    handleAttachFiles(files);
+  }
+});
 
 function handleInputKey(e) {
   // Handle @ mention popup navigation first
@@ -3134,5 +3367,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 </script>
+
+<!-- Image lightbox -->
+<div class="lightbox-overlay" id="lightbox-overlay" onclick="closeLightbox()">
+  <img id="lightbox-img" src="" alt="preview">
+</div>
+
 </body>
 </html>

@@ -61,7 +61,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             r = requests.get(
                 "http://127.0.0.1:{port}/groups/{group_id}".format(port=port_agent, group_id=group_id),
                 headers=_group_auth_headers(),
-                timeout=10,
+                timeout=20,  # larger timeout for messages with attachments
             )
             return jsonify(r.json()), r.status_code
         except Exception as e:
@@ -105,7 +105,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
                 ),
                 params={"after_id": after_id},
                 headers=_group_auth_headers(),
-                timeout=10,
+                timeout=20,  # larger timeout for messages with attachments
             )
             return jsonify(r.json()), r.status_code
         except Exception as e:
@@ -123,7 +123,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
                 ),
                 json=request.get_json(silent=True),
                 headers=headers,
-                timeout=10,
+                timeout=30,  # larger timeout for messages with attachments
             )
             return jsonify(r.json()), r.status_code
         except Exception as e:
