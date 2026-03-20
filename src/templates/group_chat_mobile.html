@@ -39,18 +39,23 @@
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
-  /* ── PC centered container ── */
+  /* ── Layout: mobile full-width, PC centered 480px ── */
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
   .app-container {
-    max-width: 480px; margin: 0 auto;
-    height: 100%; position: relative;
-    background: var(--bg); overflow: hidden;
+    width: 100%;
+    max-width: 480px;
+    height: 100vh;
+    position: relative;
+    background: var(--bg);
+    overflow: hidden;
     box-shadow: 0 0 20px rgba(0,0,0,0.08);
   }
-  @media (max-width: 768px) {
+  @media (max-width: 480px) {
     .app-container { max-width: 100%; box-shadow: none; }
-  }
-  @media (min-width: 769px) {
-    body { display: flex; align-items: center; justify-content: center; }
   }
 
   /* ── Shared header bar (WeChat style) ── */
@@ -60,6 +65,8 @@
     background: #ededed;
     display: flex; align-items: center;
     padding: 0 12px;
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: content-box;
     z-index: 100;
   }
   .header-title {
@@ -74,6 +81,13 @@
     border-radius: 6px; padding: 0 6px; white-space: nowrap; flex-shrink: 0;
   }
   .header-btn:active { background: rgba(0,0,0,0.06); }
+  .header-back-btn {
+    display: flex; align-items: center; justify-content: center; gap: 1px;
+    min-width: 56px; height: 36px; padding: 0 10px; border: none; background: none;
+    cursor: pointer; font-size: 15px; font-weight: 500; color: #07c160;
+    border-radius: 6px; flex-shrink: 0;
+  }
+  .header-back-btn:active { background: rgba(7,193,96,0.15); }
 
   /* ── Bottom Tab Bar (WeChat style) ── */
   .tab-bar {
@@ -168,8 +182,15 @@
   .empty-state .text { font-size: 15px; }
 
   /* ── Chat page ── */
-  .chat-page { background: var(--bg-chat); z-index: 60; }
-  .chat-page .header { background: #ededed; }
+  .chat-page {
+    background: var(--bg-chat);
+    z-index: 200;
+  }
+  .chat-page .header {
+    background: #ededed;
+    z-index: 201;
+    position: relative;
+  }
 
   .chat-body {
     flex: 1;
@@ -229,11 +250,56 @@
   .msg-row.self .msg-time { text-align: right; }
 
   /* ── Input bar ── */
-  .input-bar {
+  .input-bar-wrap {
     flex-shrink: 0;
-    height: var(--input-h);
     background: #f7f7f7;
     border-top: 0.5px solid #d5d5d5;
+  }
+  /* Attachment preview strip above input */
+  .attach-preview {
+    display: none; /* shown when attachments exist */
+    padding: 6px 10px 2px;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .attach-preview.show { display: flex; }
+  .attach-preview-item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 4px 8px;
+    gap: 6px;
+    max-width: 180px;
+    flex-shrink: 0;
+  }
+  .attach-preview-item img {
+    width: 36px; height: 36px;
+    object-fit: cover; border-radius: 4px;
+  }
+  .attach-preview-item .attach-file-icon {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    background: #f0f0f0; border-radius: 4px; font-size: 20px;
+  }
+  .attach-preview-item .attach-name {
+    font-size: 12px; color: var(--text);
+    max-width: 90px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .attach-preview-item .attach-remove {
+    position: absolute; top: -6px; right: -6px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,0.55); color: #fff;
+    font-size: 12px; line-height: 18px; text-align: center;
+    cursor: pointer; border: none;
+  }
+  .input-bar {
+    height: var(--input-h);
     display: flex; align-items: center;
     padding: 0 8px; gap: 6px;
   }
@@ -248,6 +314,79 @@
     font-family: inherit;
   }
   .input-bar textarea:focus { border-color: #bbb; }
+  /* Attach button */
+  .attach-btn {
+    width: 36px; height: 36px;
+    background: none; border: none;
+    cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    font-size: 22px; color: #666;
+    flex-shrink: 0; border-radius: 4px;
+    transition: background 0.15s;
+  }
+  .attach-btn:active { background: rgba(0,0,0,0.06); }
+  /* Attachment rendering in messages */
+  .msg-attachments {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 6px;
+  }
+  .msg-attach-img {
+    max-width: 200px; max-height: 200px;
+    border-radius: 6px; cursor: pointer;
+    object-fit: contain;
+  }
+  .msg-attach-audio { max-width: 240px; margin-top: 4px; }
+  .msg-attach-file {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(0,0,0,0.04); border-radius: 6px;
+    padding: 6px 10px; font-size: 13px; color: var(--text);
+  }
+  .msg-attach-file .file-icon { font-size: 18px; }
+  /* Image lightbox */
+  .lightbox-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 9999; display: none;
+    align-items: center; justify-content: center;
+    cursor: zoom-out;
+  }
+  .lightbox-overlay.show { display: flex; }
+  .lightbox-overlay img {
+    max-width: 95vw; max-height: 92vh;
+    object-fit: contain; border-radius: 4px;
+  }
+
+  /* ── Chat Actions Sheet (WeChat style) ── */
+  .chat-actions-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.4);
+    z-index: 250;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .chat-actions-overlay.show {
+    opacity: 1; pointer-events: auto;
+  }
+  .chat-actions-sheet {
+    position: fixed;
+    bottom: -300px; left: 0; right: 0;
+    background: var(--bg-card);
+    border-radius: 12px 12px 0 0;
+    z-index: 251;
+    transition: bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .chat-actions-sheet.show { bottom: 0; }
+  .chat-action-item {
+    display: flex; align-items: center;
+    padding: 14px 20px;
+    border-bottom: 0.5px solid var(--border);
+    cursor: pointer; font-size: 16px;
+  }
+  .chat-action-item:last-child { border-bottom: none; }
+  .chat-action-item:active { background: #f0f0f0; }
+  .chat-action-item.danger { color: #f55; }
+  .chat-action-icon { font-size: 18px; margin-right: 14px; width: 24px; text-align: center; }
 
   /* ── Mention popup ── */
   .mention-popup {
@@ -524,7 +663,7 @@
     width: var(--oasis-width);
     background: var(--bg-card);
     border-left: 1px solid var(--border);
-    z-index: 180;
+    z-index: 300;
     transition: right 0.3s ease;
     display: flex; flex-direction: column;
   }
@@ -927,24 +1066,53 @@
 <!-- ═══ Chat Page (slides in from right, covers entire app) ═══ -->
 <div id="chat-page" class="sub-page chat-page offscreen">
   <div class="header">
-    <button class="header-btn" onclick="goBack()" title="返回">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+    <button class="header-back-btn" onclick="goBack()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
     </button>
     <div class="header-title" id="chat-title">群聊</div>
-    <div style="display:flex;gap:4px;">
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS" style="font-size:16px;">🏛️</button>
-      <button class="header-btn" onclick="toggleDrawer()" title="成员">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      </button>
+    <div style="display:flex;gap:2px;align-items:center;">
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <button class="header-btn" id="chat-more-btn" onclick="toggleChatActions()" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
-  <div class="input-bar">
-    <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
-    <textarea id="msg-input" placeholder="输入消息…" rows="1"
-              onkeydown="handleInputKey(event)"
-              oninput="handleInputForMention()"></textarea>
-    <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+  <div class="input-bar-wrap">
+    <div class="attach-preview" id="attach-preview"></div>
+    <div class="input-bar">
+      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
+      <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" title="添加附件">📎</button>
+      <input type="file" id="attach-file-input" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.json,.zip" style="display:none" onchange="handleAttachFiles(this.files)">
+      <textarea id="msg-input" placeholder="输入消息…" rows="1"
+                onkeydown="handleInputKey(event)"
+                oninput="handleInputForMention()"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ Chat Actions Sheet (WeChat style bottom popup) ═══════════════ -->
+<div class="chat-actions-overlay" id="chat-actions-overlay" onclick="closeChatActions()"></div>
+<div class="chat-actions-sheet" id="chat-actions-sheet">
+  <div class="chat-action-item" onclick="closeChatActions(); toggleDrawer();">
+    <span class="chat-action-icon">👥</span>
+    <span>查看群成员</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); showAddAgentModal();">
+    <span class="chat-action-icon">➕</span>
+    <span>添加成员</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); toggleMute();">
+    <span class="chat-action-icon" id="mute-action-icon">🔇</span>
+    <span id="mute-action-label">切换静音</span>
+  </div>
+  <div class="chat-action-item" onclick="closeChatActions(); syncMembers();">
+    <span class="chat-action-icon">🔄</span>
+    <span>同步成员</span>
+  </div>
+  <div class="chat-action-item danger" onclick="closeChatActions(); deleteGroup();">
+    <span class="chat-action-icon">🗑️</span>
+    <span>解散群聊</span>
   </div>
 </div>
 
@@ -965,14 +1133,16 @@
   </div>
 </div>
 
-<!-- ═══════════════ Tab: 我 (Profile) ═══════════════ -->
+<!-- ═══════════════ Tab: 个人 (Profile) ═══════════════ -->
 <div id="tab-profile" class="tab-page">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">我</div>
+    <div class="header-title">个人</div>
     <div style="width:32px"></div>
   </div>
-  <div class="profile-area" id="profile-area"></div>
+  <div class="profile-area" id="profile-area">
+    <!-- content loaded by loadProfile() -->
+  </div>
 </div>
 
 <!-- ═══════════════ Bottom Tab Bar ═══════════════ -->
@@ -990,11 +1160,17 @@
     </div>
     <span class="tab-label">通讯录</span>
   </div>
+  <div class="tab-item" data-tab="studio" onclick="openTeamStudio()">
+    <div class="tab-icon">
+      <svg viewBox="0 0 24 24"><path d="M22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM7.88 3.39L6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM12.5 8H11v6l4.75 2.85.75-1.23-4-2.37V8zM12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+    </div>
+    <span class="tab-label">Team</span>
+  </div>
   <div class="tab-item" data-tab="profile" onclick="switchTab('profile')">
     <div class="tab-icon">
       <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
     </div>
-    <span class="tab-label">我</span>
+    <span class="tab-label">个人</span>
   </div>
 </div>
 
@@ -1166,8 +1342,6 @@ let selectedWorkflow = null;  // Selected workflow for context
 let workflows = [];  // Available workflows
 let contactsTeamList = [];  // teams for contacts
 let contactsLoaded = false;
-let profileLoaded = false;
-let userProfileText = '';
 
 // ── Tab switching ──
 function switchTab(tab) {
@@ -1176,7 +1350,7 @@ function switchTab(tab) {
   document.getElementById('tab-' + tab).classList.add('active');
   document.querySelector(`.tab-item[data-tab="${tab}"]`).classList.add('active');
   if (tab === 'contacts' && !contactsLoaded) loadContacts();
-  if (tab === 'profile' && !profileLoaded) loadProfile();
+  if (tab === 'profile') loadProfile();
 }
 
 // ── API helpers ──
@@ -1365,6 +1539,7 @@ async function openChat(groupId, name) {
 function goBack() {
   stopPolling();
   stopOasisPolling();
+  clearAttachments();  // clear pending attachments
   document.getElementById('chat-page').classList.add('offscreen');
   document.querySelector('.tab-bar').classList.remove('hidden');
   document.getElementById('oasis-sidebar').classList.remove('show');
@@ -1426,44 +1601,185 @@ function renderOneMsgHTML(m) {
     return `<div class="msg-row system"><span class="msg-system-text">${content}</span></div>`;
   }
 
+  // Parse attachments
+  let attachHTML = '';
+  try {
+    const rawAtt = typeof m.attachments === 'string' ? JSON.parse(m.attachments || '[]') : (m.attachments || []);
+    if (rawAtt.length) {
+      const parts = rawAtt.map(att => {
+        if (att.type === 'image') {
+          const src = `data:${att.mime_type};base64,${att.data}`;
+          return `<img class="msg-attach-img" src="${src}" alt="${esc(att.name)}" onclick="openLightbox(this.src)" loading="lazy">`;
+        } else if (att.type === 'audio') {
+          const src = `data:${att.mime_type};base64,${att.data}`;
+          return `<audio class="msg-attach-audio" controls preload="none"><source src="${src}" type="${att.mime_type}"></audio>`;
+        } else {
+          return `<div class="msg-attach-file"><span class="file-icon">📄</span><span>${esc(att.name)}</span></div>`;
+        }
+      });
+      attachHTML = `<div class="msg-attachments">${parts.join('')}</div>`;
+    }
+  } catch (_) { /* no attachments */ }
+
   return `
     <div class="msg-row ${colorClass}">
       <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetail('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(displayName)}</div>
-        <div class="msg-bubble">${content}</div>
+        <div class="msg-bubble">${content}${attachHTML}</div>
         <div class="msg-time">${ts}</div>
       </div>
     </div>`;
+}
+
+// ── Attachments state ──
+let pendingAttachments = [];  // [{type, name, data, mime_type}]
+
+// Fallback MIME map for files where browser returns empty file.type
+const _extMimeMap = {
+  'json': 'application/json', 'yaml': 'application/yaml', 'yml': 'application/yaml',
+  'xml': 'application/xml', 'csv': 'text/csv', 'tsv': 'text/tab-separated-values',
+  'txt': 'text/plain', 'md': 'text/markdown', 'log': 'text/plain',
+  'js': 'application/javascript', 'ts': 'application/typescript',
+  'py': 'text/x-python', 'sh': 'application/x-sh', 'sql': 'application/sql',
+  'html': 'text/html', 'css': 'text/css', 'toml': 'application/toml',
+  'ini': 'text/plain', 'cfg': 'text/plain', 'conf': 'text/plain',
+  'env': 'text/plain', 'properties': 'text/plain',
+};
+
+function _guessMime(file) {
+  if (file.type) return file.type;
+  const ext = (file.name || '').split('.').pop().toLowerCase();
+  return _extMimeMap[ext] || 'application/octet-stream';
+}
+
+function handleAttachFiles(files) {
+  if (!files || !files.length) return;
+  const maxSize = 10 * 1024 * 1024;  // 10MB per file
+  const maxCount = 5;  // max 5 attachments
+
+  Array.from(files).forEach(file => {
+    if (pendingAttachments.length >= maxCount) {
+      toast(`最多添加 ${maxCount} 个附件`);
+      return;
+    }
+    if (file.size > maxSize) {
+      toast(`${file.name} 超过 10MB 限制`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result.split(',')[1];  // strip data:...;base64, prefix
+      const mime = _guessMime(file);
+      let type = 'file';
+      if (mime.startsWith('image/')) type = 'image';
+      else if (mime.startsWith('audio/')) type = 'audio';
+      pendingAttachments.push({ type, name: file.name, data: base64, mime_type: mime });
+      renderAttachPreview();
+    };
+    reader.readAsDataURL(file);
+  });
+  // Reset file input so same file can be re-selected
+  document.getElementById('attach-file-input').value = '';
+}
+
+function renderAttachPreview() {
+  const container = document.getElementById('attach-preview');
+  if (!pendingAttachments.length) {
+    container.classList.remove('show');
+    container.innerHTML = '';
+    return;
+  }
+  container.classList.add('show');
+  container.innerHTML = pendingAttachments.map((att, i) => {
+    let thumb;
+    if (att.type === 'image') {
+      thumb = `<img src="data:${att.mime_type};base64,${att.data}" alt="${esc(att.name)}">`;
+    } else if (att.type === 'audio') {
+      thumb = `<div class="attach-file-icon">🎵</div>`;
+    } else {
+      thumb = `<div class="attach-file-icon">📄</div>`;
+    }
+    return `<div class="attach-preview-item">
+      ${thumb}
+      <span class="attach-name">${esc(att.name)}</span>
+      <button class="attach-remove" onclick="removeAttachment(${i})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function removeAttachment(idx) {
+  pendingAttachments.splice(idx, 1);
+  renderAttachPreview();
+}
+
+function clearAttachments() {
+  pendingAttachments = [];
+  renderAttachPreview();
 }
 
 // ── Send message ──
 async function sendMessage() {
   const input = document.getElementById('msg-input');
   const text = input.value.trim();
-  if (!text || !currentGroupId) return;
+  if (!text && !pendingAttachments.length) return;  // need text or attachments
+  if (!currentGroupId) return;
 
   const btn = document.getElementById('send-btn');
   btn.disabled = true;
   input.value = '';
+  const attachToSend = pendingAttachments.length ? [...pendingAttachments] : null;
+  clearAttachments();
 
   try {
     // If workflow is selected, start the workflow with text as question
     if (selectedWorkflow) {
       await startWorkflow(text, selectedWorkflow);
     } else {
-      await api('POST', `/proxy_groups/${currentGroupId}/messages`, { content: text });
+      const body = { content: text || '(附件)' };
+      if (attachToSend) body.attachments = attachToSend;
+      await api('POST', `/proxy_groups/${currentGroupId}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
     }
   } catch (e) {
     toast('发送失败: ' + e.message);
     input.value = text;
+    if (attachToSend) { pendingAttachments = attachToSend; renderAttachPreview(); }
   } finally {
     btn.disabled = false;
     input.focus();
   }
 }
+
+// ── Lightbox ──
+function openLightbox(src) {
+  const overlay = document.getElementById('lightbox-overlay');
+  document.getElementById('lightbox-img').src = src;
+  overlay.classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightbox-overlay').classList.remove('show');
+  document.getElementById('lightbox-img').src = '';
+}
+
+// ── Paste image from clipboard ──
+document.addEventListener('paste', (e) => {
+  if (!currentGroupId) return;
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  const files = [];
+  for (const item of items) {
+    if (item.kind === 'file') {
+      const f = item.getAsFile();
+      if (f) files.push(f);
+    }
+  }
+  if (files.length) {
+    e.preventDefault();
+    handleAttachFiles(files);
+  }
+});
 
 function handleInputKey(e) {
   // Handle @ mention popup navigation first
@@ -2286,6 +2602,24 @@ function toggleDrawer() {
   document.getElementById('drawer-overlay').classList.toggle('show');
 }
 
+// ── Chat Actions Sheet ──
+function toggleChatActions() {
+  document.getElementById('chat-actions-overlay').classList.toggle('show');
+  document.getElementById('chat-actions-sheet').classList.toggle('show');
+  // Update mute label
+  const muteIcon = document.getElementById('mute-action-icon');
+  const muteLabel = document.getElementById('mute-action-label');
+  if (muteIcon && muteLabel) {
+    muteIcon.textContent = isMuted ? '🔔' : '🔇';
+    muteLabel.textContent = isMuted ? '开启提醒' : '静音';
+  }
+}
+
+function closeChatActions() {
+  document.getElementById('chat-actions-overlay').classList.remove('show');
+  document.getElementById('chat-actions-sheet').classList.remove('show');
+}
+
 function buildSenderNameMap(members) {
   // 构建 sender -> display name 映射
   // agent 发消息时 sender 可能是 "user_id#session_id" 或 "ext#name"
@@ -3033,5 +3367,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 </script>
+
+<!-- Image lightbox -->
+<div class="lightbox-overlay" id="lightbox-overlay" onclick="closeLightbox()">
+  <img id="lightbox-img" src="" alt="preview">
+</div>
+
 </body>
 </html>

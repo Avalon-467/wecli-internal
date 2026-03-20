@@ -49,10 +49,18 @@ async def init_group_db(group_db_path: str) -> None:
                 sender TEXT NOT NULL,
                 sender_session TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL,
+                attachments TEXT NOT NULL DEFAULT '[]',
                 timestamp REAL NOT NULL,
                 FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE
             )
         """)
+        # Migration: add attachments column if it doesn't exist (old table lacked it)
+        try:
+            await db.execute(
+                "ALTER TABLE group_messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'"
+            )
+        except Exception:
+            pass  # Column already exists
         await db.commit()
 
 
@@ -141,7 +149,7 @@ async def list_recent_group_messages(group_db_path: str, group_id: str, limit: i
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT id, sender, sender_session, content, timestamp FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT ?",
+            "SELECT id, sender, sender_session, content, attachments, timestamp FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT ?",
             (group_id, limit),
         )
         rows = await cursor.fetchall()
@@ -159,7 +167,7 @@ async def list_group_messages_after(
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT id, sender, sender_session, content, timestamp FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
+            "SELECT id, sender, sender_session, content, attachments, timestamp FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
             (group_id, after_id, limit),
         )
         rows = await cursor.fetchall()
@@ -179,12 +187,13 @@ async def insert_group_message(
     sender: str,
     sender_session: str,
     content: str,
+    attachments: str = "[]",
     timestamp: float,
 ) -> int:
     async with aiosqlite.connect(group_db_path) as db:
         cursor = await db.execute(
-            "INSERT INTO group_messages (group_id, sender, sender_session, content, timestamp) VALUES (?, ?, ?, ?, ?)",
-            (group_id, sender, sender_session, content, timestamp),
+            "INSERT INTO group_messages (group_id, sender, sender_session, content, attachments, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
+            (group_id, sender, sender_session, content, attachments, timestamp),
         )
         msg_id = cursor.lastrowid
         await db.commit()
