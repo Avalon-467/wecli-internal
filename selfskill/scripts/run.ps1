@@ -76,7 +76,10 @@ function Show-Help {
     Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
     Write-Host ""
     Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage and docs"
-}    param(
+}
+
+function Show-PortChecks {
+    param(
         [Parameter(Mandatory = $true)]
         [hashtable]$Checks,
         [Parameter(Mandatory = $true)]
@@ -139,6 +142,71 @@ function Show-StartupFailureDiagnostics {
     }
 }
 
+function Get-TeamClawServiceProcesses {
+    $scriptPatterns = @(
+        "scripts[\\/]+launcher\.py",
+        "src[\\/]+time\.py",
+        "oasis[\\/]+server\.py",
+        "src[\\/]+mainagent\.py",
+        "src[\\/]+front\.py"
+    )
+
+    $candidatePids = New-Object System.Collections.Generic.List[int]
+    $trackedPid = Get-TrackedProcessId -PidFile $pidFile
+    if ($trackedPid) {
+        $candidatePids.Add([int]$trackedPid)
+    }
+
+    if (Test-Path $envPath) {
+        $ports = Get-TeamClawPortMap -EnvPath $envPath
+        foreach ($port in $ports.Values) {
+            $listener = Get-ListeningPortInfo -Port $port
+            if ($listener) {
+                $candidatePids.Add([int]$listener.OwningProcess)
+            }
+        }
+    }
+
+    $matched = New-Object System.Collections.Generic.List[object]
+    foreach ($pidValue in ($candidatePids | Sort-Object -Unique)) {
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $pidValue" -ErrorAction SilentlyContinue
+        if (-not $proc) {
+            continue
+        }
+
+        if ($proc.Name -notin @("python.exe", "pythonw.exe")) {
+            continue
+        }
+
+        $commandLine = $proc.CommandLine
+        if (-not $commandLine) {
+            continue
+        }
+
+        if ($scriptPatterns | Where-Object { $commandLine -match $_ }) {
+            $matched.Add($proc)
+        }
+    }
+
+    return @($matched | Sort-Object ProcessId -Unique)
+}
+
+function Stop-TeamClawServiceProcesses {
+    $serviceProcesses = @(Get-TeamClawServiceProcesses)
+    if ($serviceProcesses.Count -eq 0) {
+        return $false
+    }
+
+    Write-Host "Found existing TeamClaw service processes. Stopping them first..."
+    foreach ($proc in $serviceProcesses) {
+        Write-Host "  PID $($proc.ProcessId): $($proc.CommandLine)"
+        Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+
+    Start-Sleep -Seconds 1
+    return $true
+}
+
 switch ($Command) {
     "setup" {
         & (Join-Path $projectRoot "scripts\setup_env.ps1")
@@ -151,6 +219,9 @@ switch ($Command) {
             Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure --init"
             exit 1
         }
+
+        Stop-TeamClawServiceProcesses | Out-Null
+        Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
 
         $ports = Prepare-TeamClawPorts
         if (-not $ports) {
@@ -229,7 +300,10 @@ switch ($Command) {
     }
 
     "stop" {
-        if (Stop-TrackedProcess -PidFile $pidFile) {
+        $stoppedTracked = Stop-TrackedProcess -PidFile $pidFile
+        $stoppedChildren = Stop-TeamClawServiceProcesses
+        if ($stoppedTracked -or $stoppedChildren) {
+            Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
             Write-Host "Service stopped."
         } else {
             Write-Host "Service is not running."

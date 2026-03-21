@@ -25,6 +25,20 @@ if [ $? -ne 0 ]; then
     echo "⚠️  API Key 配置未完成（可能已跳过或出错）"
 fi
 
+MODEL_NAME=""
+if [ -f config/.env ]; then
+    MODEL_NAME=$(grep '^LLM_MODEL=' config/.env | cut -d'=' -f2-)
+fi
+if [ -z "$MODEL_NAME" ]; then
+    echo ""
+    echo "⚠️  LLM_MODEL 尚未配置，先列出可用模型："
+    bash selfskill/scripts/run.sh auto-model || true
+    echo ""
+    echo "请先设置模型，例如："
+    echo "  bash selfskill/scripts/run.sh configure LLM_MODEL gpt-5.4-mini"
+    exit 1
+fi
+
 echo ""
 echo "========== 3/4 用户管理 =========="
 read -p "是否需要添加新用户？(y/N): " answer

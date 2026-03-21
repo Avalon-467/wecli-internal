@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
 from auth_utils import extract_user_password_session, is_internal_bearer, parse_bearer_parts
+from llm_factory import get_provider_audio_defaults, infer_provider
 from logging_utils import get_logger
 from ops_models import ACPControlRequest, ACPStatusRequest, CancelRequest, LoginRequest, TTSRequest
 
@@ -138,15 +139,35 @@ class OpsService:
 
         api_key = os.getenv("LLM_API_KEY", "")
         base_url = os.getenv("LLM_BASE_URL", "").rstrip("/")
-        tts_model = os.getenv("TTS_MODEL", "gemini-2.5-flash-preview-tts")
-        tts_voice = req.voice or os.getenv("TTS_VOICE", "charon")
+        provider = infer_provider(
+            model=os.getenv("LLM_MODEL", ""),
+            base_url=base_url,
+            provider=os.getenv("LLM_PROVIDER", ""),
+            api_key=api_key,
+        )
+        audio_defaults = get_provider_audio_defaults(provider)
+        tts_model = os.getenv("TTS_MODEL", "").strip() or audio_defaults["tts_model"]
+        tts_voice = req.voice or os.getenv("TTS_VOICE", "").strip() or audio_defaults["tts_voice"]
 
         if not api_key or not base_url:
             raise HTTPException(status_code=500, detail="TTS API 未配置")
+        if not tts_model:
+            raise HTTPException(
+                status_code=500,
+                detail="TTS_MODEL 未配置，且当前 LLM provider 没有可自动推断的音频默认值",
+            )
 
         tts_url = f"{base_url}/audio/speech"
 
         async def audio_stream():
+            payload = {
+                "model": tts_model,
+                "input": tts_text,
+                "response_format": "mp3",
+            }
+            if tts_voice:
+                payload["voice"] = tts_voice
+
             async with httpx.AsyncClient(timeout=60.0) as client:
                 async with client.stream(
                     "POST",
@@ -155,12 +176,7 @@ class OpsService:
                         "Authorization": f"Bearer {api_key}",
                         "Content-Type": "application/json",
                     },
-                    json={
-                        "model": tts_model,
-                        "input": tts_text,
-                        "voice": tts_voice,
-                        "response_format": "mp3",
-                    },
+                    json=payload,
                 ) as resp:
                     if resp.status_code != 200:
                         error_body = await resp.aread()

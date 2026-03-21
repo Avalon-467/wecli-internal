@@ -53,6 +53,35 @@ _MODEL_PROVIDER_PATTERNS: dict[str, str] = {
     "groq": "openai",
 }
 
+_PROVIDER_ALIASES: dict[str, str] = {
+    "gemini": "google",
+    "google": "google",
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "deepseek": "deepseek",
+}
+
+_BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("api.openai.com", "openai"),
+    ("openai.azure.com", "openai"),
+    ("generativelanguage.googleapis.com", "google"),
+    ("ai.google.dev", "google"),
+    ("googleapis.com", "google"),
+)
+
+_AUDIO_DEFAULTS: dict[str, dict[str, str]] = {
+    "openai": {
+        "tts_model": "gpt-4o-mini-tts",
+        "tts_voice": "alloy",
+        "stt_model": "whisper-1",
+    },
+    "google": {
+        "tts_model": "gemini-2.5-flash-preview-tts",
+        "tts_voice": "charon",
+        "stt_model": "",
+    },
+}
+
 _NO_TEMPERATURE_PREFIXES = ("gpt-5", "o1", "o3", "o4")
 _RESPONSES_API_PREFIXES = ("gpt-5", "o1", "o3", "o4")
 _OPENAI_ENDPOINT_SUFFIXES = (
@@ -105,6 +134,47 @@ def _should_use_responses_api(model: str, base_url: str) -> bool:
     )
 
 
+def _normalize_provider_name(provider: str) -> str:
+    return _PROVIDER_ALIASES.get((provider or "").strip().lower(), "")
+
+
+def infer_provider(
+    *,
+    model: str = "",
+    base_url: str = "",
+    provider: str = "",
+    api_key: str = "",
+) -> str:
+    normalized_provider = _normalize_provider_name(provider)
+    if normalized_provider:
+        return normalized_provider
+
+    base_url_lower = (base_url or "").strip().lower()
+    for pattern, detected_provider in _BASE_URL_PROVIDER_PATTERNS:
+        if pattern in base_url_lower:
+            return detected_provider
+
+    api_key_clean = (api_key or "").strip()
+    if api_key_clean.startswith("sk-"):
+        return "openai"
+    if api_key_clean.startswith("AIza"):
+        return "google"
+
+    model_lower = (model or "").strip().lower()
+    for pattern, detected_provider in _MODEL_PROVIDER_PATTERNS.items():
+        if pattern in model_lower:
+            return detected_provider
+
+    return "openai"
+
+
+def get_provider_audio_defaults(provider: str) -> dict[str, str]:
+    normalized_provider = _normalize_provider_name(provider)
+    if not normalized_provider:
+        return {"tts_model": "", "tts_voice": "", "stt_model": ""}
+    return dict(_AUDIO_DEFAULTS.get(normalized_provider, {"tts_model": "", "tts_voice": "", "stt_model": ""}))
+
+
 def create_chat_model(
     *,
     temperature: float = 0.7,
@@ -122,22 +192,25 @@ def create_chat_model(
     """
     api_key = os.getenv("LLM_API_KEY")
     base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com").strip()
-    model = os.getenv("LLM_MODEL", "deepseek-chat")
+    model = (os.getenv("LLM_MODEL") or "").strip()
     provider = os.getenv("LLM_PROVIDER", "").strip().lower()
 
     if not api_key:
         raise ValueError("LLM_API_KEY is not configured.")
+    if not model:
+        raise ValueError(
+            "LLM_MODEL is not configured. Set it in config/.env, or run "
+            "selfskill/scripts/configure.py --auto-model and then configure LLM_MODEL <model>."
+        )
 
     supports_temp = _model_supports_temperature(model)
 
-    if not provider:
-        model_lower = model.lower()
-        for pattern, detected_provider in _MODEL_PROVIDER_PATTERNS.items():
-            if pattern in model_lower:
-                provider = detected_provider
-                break
-        else:
-            provider = "openai"
+    provider = infer_provider(
+        model=model,
+        base_url=base_url,
+        provider=provider,
+        api_key=api_key,
+    )
 
     if provider == "google":
         from langchain_google_genai import ChatGoogleGenerativeAI

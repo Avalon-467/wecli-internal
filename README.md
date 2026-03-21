@@ -103,7 +103,8 @@ python src/front.py        # Web UI
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-Visit http://127.0.0.1:51209 after startup.
+Visit the Web UI at `http://127.0.0.1:<PORT_FRONTEND>` after startup.
+On Windows, if the default ports are blocked, TeamClaw may auto-remap them. Check `config/.env` or run `powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 status`.
 
 </details>
 
@@ -1227,7 +1228,8 @@ python src/front.py        # Web UI
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-启动后访问 http://127.0.0.1:51209 登录使用。
+启动后请访问 `http://127.0.0.1:<PORT_FRONTEND>`。
+如果 Windows 默认端口被占用或落在系统保留端口范围，TeamClaw 会自动改用新的本地端口；请以 `config/.env` 或 `powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 status` 的结果为准。
 
 </details>
 

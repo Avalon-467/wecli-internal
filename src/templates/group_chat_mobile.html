@@ -3772,7 +3772,7 @@ async function saveProfile() {
 // ══════════════════════════════════════════════════════════
 const SETTINGS_GROUPS_ORDERED = [
     { id: 'llm',      label: 'LLM 模型',      keys: ['LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_PROVIDER', 'LLM_VISION_SUPPORT'] },
-    { id: 'tts',      label: 'TTS 语音',      keys: ['TTS_MODEL', 'TTS_VOICE'] },
+    { id: 'tts',      label: '音频配置',      keys: ['TTS_MODEL', 'TTS_VOICE', 'STT_MODEL'] },
     { id: 'oasis',    label: 'Oasis 协作',    keys: ['OASIS_BASE_URL'] },
     { id: 'ports',    label: '端口配置',    keys: ['PORT_AGENT', 'PORT_SCHEDULER', 'PORT_OASIS', 'PORT_FRONTEND', 'PORT_BARK'] },
     { id: 'network',  label: '网络/域名',  keys: ['PUBLIC_DOMAIN', 'BARK_PUBLIC_URL'] },
@@ -3781,6 +3781,16 @@ const SETTINGS_GROUPS_ORDERED = [
     { id: 'exec',     label: '执行限制',     keys: ['ALLOWED_COMMANDS', 'EXEC_TIMEOUT', 'MAX_OUTPUT_LENGTH'] },
     { id: 'security', label: '安全',    keys: ['INTERNAL_TOKEN'] },
 ];
+
+const SETTINGS_GROUP_HELP = {
+    tts: '留空时会自动跟随当前 LLM provider。检测到 OpenAI 时默认使用 gpt-4o-mini-tts / alloy / whisper-1；检测到 Gemini 时默认使用 gemini-2.5-flash-preview-tts / charon。',
+};
+
+const SETTINGS_FIELD_HELP = {
+    TTS_MODEL: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
+    TTS_VOICE: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
+    STT_MODEL: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
+};
 
 let _settingsCache = {};
 
@@ -3833,29 +3843,41 @@ function renderSettings(settings) {
             usedKeys.add(k);
             return true;
         });
-        html += _renderGroup(group.label, groupKeys, settings);
+        html += _renderGroup({
+            title: group.label,
+            help: SETTINGS_GROUP_HELP[group.id] || '',
+        }, groupKeys, settings);
     }
 
     // Remaining keys → "其他"
     const otherKeys = allKeys.filter(k => !usedKeys.has(k));
     if (otherKeys.length > 0) {
-        html += _renderGroup('其他', otherKeys, settings);
+        html += _renderGroup({ title: '其他' }, otherKeys, settings);
     }
 
     body.innerHTML = html;
     _refreshTunnelStatus();
 }
 
-function _renderGroup(title, keys, settings) {
+function _renderGroup(groupMeta, keys, settings) {
+    const title = typeof groupMeta === 'string' ? groupMeta : groupMeta.title;
+    const groupHelp = typeof groupMeta === 'string' ? '' : (groupMeta.help || '');
     let html = '<div class="settings-group">';
     html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(title) + ' <span class="settings-chevron">▼</span></div>';
     html += '<div class="settings-group-body">';
+    if (groupHelp) {
+        html += '<div style="margin-bottom:10px;font-size:12px;line-height:1.5;color:#6b7280;">' + escapeHtml(groupHelp) + '</div>';
+    }
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const helpText = SETTINGS_FIELD_HELP[key] || '';
         html += '<div class="settings-field">';
         html += '<label class="settings-label" title="' + key + '">' + key + '</label>';
         html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(val) + '" placeholder="' + key + '" autocomplete="off" />';
+        if (helpText) {
+            html += '<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#6b7280;">' + escapeHtml(helpText) + '</div>';
+        }
         html += '</div>';
     }
     html += '</div></div>';
