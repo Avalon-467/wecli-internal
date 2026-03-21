@@ -397,7 +397,20 @@ switch ($Command) {
         $openclaw = Get-Command openclaw -ErrorAction SilentlyContinue
         if ($openclaw) {
             Write-Host "OpenClaw detected at: $($openclaw.Source)"
-            $code = Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--auto-detect")
+            Push-Location $projectRoot
+            try {
+                & $python "selfskill\scripts\configure_openclaw.py" "--auto-detect"
+                $code = $LASTEXITCODE
+            } finally {
+                Pop-Location
+            }
+            if ($code -eq 0 -and ((Test-TrackedProcessRunning -PidFile $pidFile) -or @(Get-TeamClawServiceProcesses).Count -gt 0)) {
+                Write-Host ""
+                Write-Host "If TeamClaw was already running before OpenClaw was installed or reconfigured,"
+                Write-Host "restart TeamClaw so OASIS reloads the openclaw CLI and gateway settings:"
+                Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 stop"
+                Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start"
+            }
             exit $code
         }
 
@@ -440,9 +453,18 @@ switch ($Command) {
 
         Write-Host "OpenClaw has been installed."
         Write-Host "Next, run:"
-        Write-Host "  openclaw onboard --install-daemon"
+        Write-Host "  openclaw onboard --non-interactive --accept-risk --install-daemon"
+        Write-Host "Optional if you want OpenClaw to reuse your existing OpenAI key:"
+        Write-Host "  openclaw onboard --non-interactive --accept-risk --install-daemon --openai-api-key <LLM_API_KEY>"
         Write-Host "Then run:"
+        Write-Host "  openclaw config set gateway.http.endpoints.chatCompletions.enabled true"
         Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 check-openclaw"
+        Write-Host ""
+        Write-Host "If the dashboard later says 'gateway token missing', either paste OPENCLAW_GATEWAY_TOKEN"
+        Write-Host "into Control UI settings, or for loopback-only local use run:"
+        Write-Host "  openclaw config set gateway.auth.mode none"
+        Write-Host "  openclaw config unset gateway.auth.token"
+        Write-Host "  openclaw gateway restart"
         exit 0
     }
 

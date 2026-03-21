@@ -10,6 +10,22 @@ TeamClaw CLI — 命令行控制工具
 import argparse, json, os, signal, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
+
+def _configure_stdio():
+    """Avoid help/status crashes on Windows consoles with non-UTF-8 encodings."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                kwargs = {"errors": "replace"}
+                if os.name == "nt" and (getattr(stream, "encoding", "") or "").lower() != "utf-8":
+                    kwargs["encoding"] = "utf-8"
+                stream.reconfigure(**kwargs)
+            except Exception:
+                pass
+
+
+_configure_stdio()
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 

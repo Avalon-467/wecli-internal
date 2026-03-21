@@ -13,7 +13,7 @@ compatibility:
 argument-hint: "[REQUIRED] LLM_API_KEY, LLM_BASE_URL. [MODEL] If LLM_MODEL is not provided, print all available models only, let the caller or agent decide, then run configure LLM_MODEL <model>. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] PUBLIC_DOMAIN only when the user explicitly asks for public access."
 
 metadata:
-  version: "1.0.3"
+  version: "1.0.4"
   github: "https://github.com/Avalon-467/Teamclaw"
   ports:
     agent: 51200
@@ -102,12 +102,22 @@ If the user explicitly wants OpenClaw integration and it is missing, use this fl
 
 1. Ensure `Node.js >= 22`
 2. Install CLI: `npm install -g openclaw@latest --ignore-scripts`
-3. Run `openclaw onboard --install-daemon`
+3. Run onboarding:
+   - Windows / automation: `openclaw onboard --non-interactive --accept-risk --install-daemon`
+   - If you want OpenClaw to reuse an existing OpenAI key: append `--openai-api-key <LLM_API_KEY>`
+   - Linux / macOS local interactive flow: `openclaw onboard --install-daemon`
 4. Enable HTTP compatibility: `openclaw config set gateway.http.endpoints.chatCompletions.enabled true`
 5. Restart gateway: `openclaw gateway restart`
 6. Sync TeamClaw integration:
    - Linux / macOS: `bash selfskill/scripts/run.sh check-openclaw`
    - Windows: `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw`
+7. If the OpenClaw dashboard shows `gateway token missing`, either:
+   - paste `OPENCLAW_GATEWAY_TOKEN` into Control UI settings, or
+   - for loopback-only local development, switch to no-auth:
+     - `openclaw config set gateway.auth.mode none`
+     - `openclaw config unset gateway.auth.token`
+     - `openclaw gateway restart`
+8. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
 
 ### Linux / macOS
 

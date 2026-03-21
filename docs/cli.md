@@ -1,17 +1,25 @@
 # TeamClaw CLI 命令大全
 
-> 最后更新：2026-03-17
+> 最后更新：2026-03-22
 
 ## 运行方式
 
 **使用项目根目录作为工作目录，通过 `uv run` 直接执行：**
 
 ```bash
-cd /data/workspace/mini_timebot   # 进入项目根目录
+cd /path/to/Teamclaw
 uv run scripts/cli.py [参数...]
 ```
 
+**Windows PowerShell：**
+
+```powershell
+Set-Location C:\path\to\Teamclaw
+uv run .\scripts\cli.py [参数...]
+```
+
 > ⚠️ **不需要** 额外安装 `teamclaw` 命令或设置 alias。直接在项目目录下用 `uv run` 即可，它会自动解析项目依赖并执行。
+> 如果你更想复用当前虚拟环境，也可以直接运行 `.venv\Scripts\python.exe .\scripts\cli.py [参数...]`。
 
 ## 概览
 
