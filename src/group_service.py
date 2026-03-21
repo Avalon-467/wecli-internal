@@ -19,6 +19,7 @@ from group_repository import (
     create_group_with_members,
     delete_group as delete_group_records,
     get_group,
+    get_group_member_by_global_id,
     get_group_owner,
     group_exists,
     init_group_db as init_group_db_repo,
@@ -519,8 +520,8 @@ class GroupService:
                 return
             if not is_agent:
                 continue
-            # 用 tag#type#short_name 排除发送者自己（避免 global_id 跨平台冲突）
-            member_display = f"{tag}#{member_type}#{short_name}" if tag else f"#{member_type}#{short_name}"
+            # 用 tag#type#short_name#global_id 排除发送者自己
+            member_display = f"{tag}#{member_type}#{short_name}#{global_id}" if tag else f"#{member_type}#{short_name}#{global_id}"
             if exclude_sender_display and member_display == exclude_sender_display:
                 continue
 
@@ -529,7 +530,7 @@ class GroupService:
 
             # Build message - use prompt instructions to guide agent behavior
             agent_identity = f"你是「{short_name}」"
-            sender_display = f"{tag}#{member_type}#{short_name}" if tag else f"#{member_type}#{short_name}"
+            sender_display = f"{tag}#{member_type}#{short_name}#{global_id}" if tag else f"#{member_type}#{short_name}#{global_id}"
             cli_hint = (f"cd {_PROJECT_ROOT} && "
                         f"uv run scripts/cli.py groups send --group-id {group_id} --sender '{sender_display}' --message '你的回复内容'")
 
@@ -700,6 +701,26 @@ class GroupService:
         if x_internal_token and x_internal_token == self.internal_token:
             sender = req.sender or "agent"
             uid = "agent"
+
+            # 自动补全 sender_display：
+            # MCP tool 传入的 sender 格式为 "username#session_id"，sender_display 为 "#session_id"
+            # CLI 传入的 sender 已经是完整的 "tag#type#short_name#global_id" 格式
+            # 判断：sender_display 段数 < 3 说明不完整，需要根据 global_id 查成员信息补全
+            sd_parts = sender_display.split("#") if sender_display else []
+            if len(sd_parts) < 3 and sender and "#" in sender:
+                _parts = sender.split("#", 1)
+                source_global_id = _parts[1] if len(_parts) > 1 else ""
+                if source_global_id:
+                    member_info = await get_group_member_by_global_id(
+                        self.group_db_path, group_id, source_global_id
+                    )
+                    if member_info:
+                        tag = member_info.get("tag") or ""
+                        mtype = member_info.get("member_type") or "oasis"
+                        sname = member_info.get("short_name") or ""
+                        gid = member_info.get("global_id") or ""
+                        sender_display = f"{tag}#{mtype}#{sname}#{gid}" if tag else f"#{mtype}#{sname}#{gid}"
+                        sender = sender_display
         else:
             uid, _, sid = self.parse_group_auth(authorization)
             sender = req.sender or uid

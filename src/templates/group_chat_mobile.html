@@ -1765,8 +1765,8 @@ function renderOneMsgHTML(m) {
   // agent 判断：有 sender_display 就是 agent
   const isSelf = sender === getCurrentUser();
   const isAgent = !isSelf && !!senderDisplay;
-  // 显示名优先用 sender_display (tag#type#short_name)，再查映射表
-  const displayName = senderDisplay || senderNameMap[sender] || sender;
+  // 显示名：先查映射表（用 sender_display 或 sender 做 key），最后 fallback 到 sender
+  const displayName = senderNameMap[senderDisplay] || senderNameMap[sender] || senderDisplay || sender;
   const isSystem = sender === 'system';
   const ts = m.timestamp ? formatTime(m.timestamp) : '';
   const initial = getInitial(displayName);
@@ -2809,8 +2809,8 @@ function closeChatActions() {
 
 function buildSenderNameMap(members) {
   // 构建 sender -> display name 映射
-  // agent 发消息时 sender 可能是 "tag#type#short_name" 格式
-  // 也兼容旧格式 "user_id#session_id" 或 "ext#name"
+  // agent 发消息时 sender_display 格式: "tag#type#short_name#global_id"
+  // 也兼容旧格式 "tag#type#short_name" 或 "user_id#session_id"
   const map = {};
   for (const m of members) {
     const shortName = m.short_name || '';
@@ -2819,9 +2819,12 @@ function buildSenderNameMap(members) {
     const mType = m.member_type || 'oasis';
     const displayName = m.title || shortName || globalId;
     if (!displayName) continue;
-    // sender_display 格式: "tag#type#short_name"
-    const senderDisplay = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
-    map[senderDisplay] = displayName;
+    // 新格式: "tag#type#short_name#global_id"
+    const senderDisplayNew = tag ? `${tag}#${mType}#${shortName}#${globalId}` : `#${mType}#${shortName}#${globalId}`;
+    map[senderDisplayNew] = displayName;
+    // 兼容旧格式: "tag#type#short_name"
+    const senderDisplayOld = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
+    map[senderDisplayOld] = displayName;
     // 兼容 global_id 作为 sender key
     if (globalId) map[globalId] = displayName;
     if (shortName) map[shortName] = map[shortName] || displayName;
@@ -3093,9 +3096,9 @@ async function startPrivateChat(agentInfo) {
   const globalId = agentInfo.global_id || '';
   const tag = agentInfo.tag || '';
 
-  // group_id = owner::private_shortname (后端生成)
-  const groupName = `私聊_${agentName}`;
-  const customName = `private_${agentName.replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_').substring(0, 24)}`;
+  // group name 用 global_id 标识，确保唯一且跨 team 可区分
+  const groupName = globalId || `私聊_${agentName}`;
+  const customName = `private_${(globalId || agentName).replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_').substring(0, 40)}`;
 
   console.log('[DEBUG startPrivateChat]', { agentInfo, groupName, customName });
 
@@ -3123,7 +3126,7 @@ async function startPrivateChat(agentInfo) {
 
     await openChat(actualGroupId, groupName);
     switchTab('chats');
-    toast(createResp.exists ? `已打开私聊: ${groupName}` : `已创建私聊: ${groupName}`);
+    toast(createResp.exists ? `已打开私聊: ${agentName}` : `已创建私聊: ${agentName}`);
   } catch (e) {
     toast('创建私聊失败: ' + e.message);
   }
@@ -3375,7 +3378,7 @@ function showAgentDetailBySender(senderKey) {
 // ── Agent Detail Modal ──
 // agentInfo: { name, type, global_name, session_id, user_id, tag }
 // 调用方负责传入完整信息
-async function showAgentDetail(agentInfo) {
+function showAgentDetail(agentInfo) {
   if (!agentInfo || !agentInfo.name || !agentInfo.type) {
     toast('agent 信息不完整'); return;
   }
@@ -3383,28 +3386,12 @@ async function showAgentDetail(agentInfo) {
   const body = document.getElementById('agent-detail-body');
   const title = document.getElementById('agent-detail-title');
   overlay.style.display = 'flex';
-  body.innerHTML = '<div class="agent-detail-loading">加载中...</div>';
 
   const memberType = agentInfo.type;
   const memberTitle = agentInfo.name;
   title.textContent = `🤖 ${memberTitle}`;
 
-  // For oasis agents, try fetching detailed config from openclaw
-  if (memberType === 'oasis') {
-    const lookupName = agentInfo.global_id || agentInfo.name;
-    try {
-      const resp = await fetch(`/proxy_openclaw_agent_detail?name=${encodeURIComponent(lookupName)}`);
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data.ok) {
-          body.innerHTML = renderAgentDetailBody(memberTitle, lookupName, memberType, data, agentInfo);
-          return;
-        }
-      }
-    } catch (e) { /* fallback below */ }
-  }
-
-  // Basic info
+  // 直接渲染基本信息，无需网络请求
   body.innerHTML = renderAgentBasicInfo(memberTitle, memberType, agentInfo);
 }
 
