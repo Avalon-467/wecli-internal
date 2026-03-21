@@ -103,6 +103,58 @@ def _pp(obj):
     """美化打印 JSON"""
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
+
+# ── 文档提示 ──────────────────────────────────────────────────────────
+# 不同场景的文档提示映射
+_DOC_HINTS = {
+    "team": (
+        "\n⚠️  【必读】在创建或修改 Team 之前，请务必先阅读以下文档：\n"
+        "  📖 docs/build_team.md       — Team 创建/配置完整指南 (成员、人设、JSON 文件)\n"
+        "  📖 docs/example_team.md     — 示例 Team 文件结构和内容\n"
+        "  📖 docs/cli.md              — 完整 CLI 命令参考和示例\n"
+        "  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！\n"
+    ),
+    "workflow": (
+        "\n⚠️  【必读】在创建或运行 Workflow 之前，请务必先阅读以下文档：\n"
+        "  📖 docs/create_workflow.md  — OASIS 工作流 YAML 完整指南 (图格式、人设类型、示例)\n"
+        "  📖 docs/cli.md              — 完整 CLI 命令参考和示例\n"
+        "  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！\n"
+    ),
+    "persona": (
+        "\n⚠️  【必读】在添加或修改人设之前，请务必先阅读以下文档：\n"
+        "  📖 docs/build_team.md       — 人设配置详解 (内部/外部 Agent 人设)\n"
+        "  📖 docs/create_workflow.md  — 工作流中的人设类型说明\n"
+        "  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！\n"
+    ),
+    "openclaw": (
+        "\n⚠️  【必读】在操作 OpenClaw Agent 之前，请务必先阅读以下文档：\n"
+        "  📖 docs/openclaw-commands.md — OpenClaw agent 集成命令详解\n"
+        "  📖 docs/build_team.md        — 将 OpenClaw agent 加入 Team\n"
+        "  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！\n"
+    ),
+    "internal_agent": (
+        "\n⚠️  【必读】在操作内部 Agent 之前，请务必先阅读以下文档：\n"
+        "  📖 docs/build_team.md       — 内部 Agent 配置详解\n"
+        "  📖 docs/example_team.md     — 示例 Agent 配置\n"
+        "  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！\n"
+    ),
+    "status": (
+        "\n⚠️  【必读】如需进一步配置或操作，请务必先阅读对应文档：\n"
+        "  📖 docs/build_team.md       — 创建/配置 Team (成员、人设、JSON 文件)\n"
+        "  📖 docs/create_workflow.md  — 创建 OASIS 工作流 YAML\n"
+        "  📖 docs/cli.md              — 完整 CLI 命令参考和示例\n"
+        "  📖 docs/openclaw-commands.md — OpenClaw agent 集成命令\n"
+        "  📖 docs/ports.md            — 端口配置和冲突处理\n"
+        "  ❗ 执行操作前务必先阅读相关文档，否则可能导致配置错误！\n"
+    ),
+}
+
+def _print_doc_hint(hint_key: str):
+    """输出文档阅读提示"""
+    hint = _DOC_HINTS.get(hint_key, "")
+    if hint:
+        print(hint)
+
 def _err(code, body):
     msg = body.get("error", body) if isinstance(body, dict) else body
     print(f"❌ [{code}] {msg}", file=sys.stderr)
@@ -706,6 +758,7 @@ def cmd_experts(args):
                 print(f"  • [{tag}] {name}")
                 if role:
                     print(f"    {role[:80]}")
+            _print_doc_hint("persona")
         else:
             _err(code, body)
 
@@ -790,6 +843,7 @@ def cmd_workflows(args):
                 print(f"  • {fname}")
                 if desc:
                     print(f"    {desc}")
+            _print_doc_hint("workflow")
         else:
             _err(code, body)
 
@@ -1016,6 +1070,7 @@ def cmd_openclaw(args):
                            params=params)
         if code == 200:
             _pp(body)
+            _print_doc_hint("openclaw")
         else:
             _err(code, body)
 
@@ -1382,6 +1437,7 @@ def cmd_internal_agents(args):
                            headers=_front_headers(), params=params)
         if code == 200:
             _pp(body)
+            _print_doc_hint("internal_agent")
         else:
             _err(code, body)
 
@@ -1436,6 +1492,7 @@ def cmd_teams(args):
                            headers=_front_headers())
         if code == 200:
             _pp(body)
+            _print_doc_hint("team")
         else:
             _err(code, body)
 
@@ -1446,6 +1503,7 @@ def cmd_teams(args):
         if code == 200:
             print("✅ Team 已创建")
             _pp(body)
+            _print_doc_hint("team")
         else:
             _err(code, body)
 
@@ -1603,6 +1661,7 @@ def cmd_teams(args):
                     print(line)
 
         print(f"\n{'═' * 60}")
+        _print_doc_hint("team")
 
     elif act == "members":
         if not args.team_name:
@@ -1611,6 +1670,7 @@ def cmd_teams(args):
                            headers=_front_headers())
         if code == 200:
             _pp(body)
+            _print_doc_hint("team")
         else:
             _err(code, body)
 
@@ -1624,6 +1684,7 @@ def cmd_teams(args):
         if code == 200:
             print("✅ 外部成员已添加")
             _pp(body)
+            _print_doc_hint("team")
         else:
             _err(code, body)
 
@@ -1661,6 +1722,7 @@ def cmd_teams(args):
                            headers=_front_headers())
         if code == 200:
             _pp(body)
+            _print_doc_hint("persona")
         else:
             _err(code, body)
 
@@ -2071,6 +2133,7 @@ def cmd_status(args):
         print(f"\n  ⚠️  未检测到任何外部 Agent 平台")
         print(f"     可安装: openclaw / codex / claude (claude-code) / gemini (gemini-cli) / aider")
 
+    _print_doc_hint("status")
     print()
 
 
@@ -2084,13 +2147,14 @@ def build_parser():
         description="TeamClaw CLI — 命令行控制工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-次级文档 (执行操作前请先阅读):
-  docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)
-  docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
-  docs/cli.md              - 完整 CLI 命令参考和示例
-  docs/example_team.md     - 示例 Team 文件结构和内容
-  docs/openclaw-commands.md - OpenClaw agent 集成命令
-  docs/ports.md            - 端口配置和冲突处理
+⚠️  【必读文档】执行任何操作前，请务必先阅读对应文档，否则可能导致配置错误！
+
+  📖 docs/build_team.md       — 创建/配置 Team (成员、人设、JSON 文件)
+  📖 docs/create_workflow.md  — 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
+  📖 docs/cli.md              — 完整 CLI 命令参考和示例
+  📖 docs/example_team.md     — 示例 Team 文件结构和内容
+  📖 docs/openclaw-commands.md — OpenClaw agent 集成命令
+  📖 docs/ports.md            — 端口配置和冲突处理
 
 提示: 使用 'teamclaw <command> --help' 查看各命令的详细用法
 """,
@@ -2171,10 +2235,11 @@ def build_parser():
     # openclaw
     c = sub.add_parser("openclaw", help="OpenClaw Agent 管理",
                        epilog="""
-相关文档:
-  docs/openclaw-commands.md - OpenClaw agent 集成命令详解
-  docs/build_team.md        - 将 OpenClaw agent 加入 Team
-  docs/cli.md               - 完整 CLI 命令参考
+⚠️  【必读】操作 OpenClaw Agent 前务必先阅读以下文档：
+  📖 docs/openclaw-commands.md — OpenClaw agent 集成命令详解
+  📖 docs/build_team.md        — 将 OpenClaw agent 加入 Team
+  📖 docs/cli.md               — 完整 CLI 命令参考
+  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！
 """,
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="sessions",
@@ -2229,10 +2294,11 @@ def build_parser():
     # teams
     c = sub.add_parser("teams", help="Team 管理",
                        epilog="""
-相关文档:
-  docs/build_team.md   - 创建/配置 Team (成员、人设、JSON 文件)
-  docs/example_team.md - 示例 Team 文件结构和内容
-  docs/cli.md          - 完整 CLI 命令参考
+⚠️  【必读】操作 Team 前务必先阅读以下文档：
+  📖 docs/build_team.md   — 创建/配置 Team (成员、人设、JSON 文件)
+  📖 docs/example_team.md — 示例 Team 文件结构和内容
+  📖 docs/cli.md          — 完整 CLI 命令参考
+  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！
 """,
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="list",
@@ -2272,9 +2338,10 @@ def build_parser():
     # workflows
     c = sub.add_parser("workflows", help="OASIS Workflow 管理",
                        epilog="""
-相关文档:
-  docs/create_workflow.md - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
-  docs/cli.md             - 完整 CLI 命令参考
+⚠️  【必读】操作 Workflow 前务必先阅读以下文档：
+  📖 docs/create_workflow.md — 创建 OASIS 工作流 YAML (图格式、人设类型、示例)
+  📖 docs/cli.md             — 完整 CLI 命令参考
+  ❗ 不阅读文档直接操作可能导致配置错误或功能异常！
 """,
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     c.add_argument("action", nargs="?", default="list",
