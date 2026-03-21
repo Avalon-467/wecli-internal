@@ -24,6 +24,7 @@ It is designed for both:
 - **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
 - **Beyond single-agent chat**: build Teams from built-in agents, OpenClaw agents, and external API agents
 - **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
+- **Live observability built in**: switch active discussions into OASIS Town and watch / nudge them in real time from the chat tab
 - **Real operator features**: settings UI, group chat, scheduled tasks, voice input, TTS, login tokens, and public tunnel support
 - **Agent-first operations**: `SKILL.md` + `docs/index.md` + `docs/repo-index.md` let other coding agents install and manage TeamClaw with progressive disclosure
 
@@ -218,6 +219,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 - **开箱就是 OpenAI 兼容接口**：本地 endpoint 可直接接各种客户端和工具
 - **不止单 Agent 对话**：把内置 Agent、OpenClaw Agent、外部 API Agent 组装成 Team
 - **自带可视化编排**：在 OASIS 里设计工作流，也可以直接保存 / 运行 YAML
+- **自带实时观战模式**：把正在进行的讨论切到 OASIS Town，在 chat tab 里实时观察并继续插入 nudge
 - **运维能力完整**：设置页、群聊、定时任务、语音输入、TTS、登录 token、公网隧道都在同一套里
 - **对 Agent 友好**：`SKILL.md` + `docs/index.md` + `docs/repo-index.md` 形成渐进式披露路径
 
