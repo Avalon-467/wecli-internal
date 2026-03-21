@@ -650,22 +650,19 @@
 
   /* ── Workflow selector popup ── */
   .workflow-popup {
-    position: fixed;
-    bottom: calc(var(--input-h) + var(--safe-bottom) + 10px);
-    left: 10px; right: 10px;
-    max-height: 320px;
+    position: relative;
+    left: 0; right: 0;
+    max-height: 0;
+    overflow: hidden;
     background: var(--bg-card);
-    border-radius: 12px;
     box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
     z-index: 160;
     display: flex; flex-direction: column;
-    opacity: 0; transform: translateY(20px);
-    pointer-events: none;
-    transition: opacity 0.2s, transform 0.2s;
+    transition: max-height 0.25s ease;
+    flex-shrink: 0;
   }
   .workflow-popup.show {
-    opacity: 1; transform: translateY(0);
-    pointer-events: auto;
+    max-height: 320px;
   }
   .workflow-popup-header {
     display: flex; align-items: center; justify-content: space-between;
@@ -1216,6 +1213,16 @@
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
+  <!-- Workflow selector popup (inside chat-page for correct positioning) -->
+  <div class="workflow-popup" id="workflow-popup">
+    <div class="workflow-popup-header">
+      <span>选择工作流</span>
+      <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
+    </div>
+    <div class="workflow-popup-body" id="workflow-list">
+      <!-- Workflow items will be rendered here -->
+    </div>
+  </div>
   <div class="input-bar-wrap">
     <div class="attach-preview" id="attach-preview"></div>
     <div class="input-bar">
@@ -1405,17 +1412,6 @@
   </div>
 </div>
 
-<!-- Workflow selector popup -->
-<div class="workflow-popup" id="workflow-popup">
-  <div class="workflow-popup-header">
-    <span>选择团队工作流</span>
-    <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
-  </div>
-  <div class="workflow-popup-body" id="workflow-list">
-    <!-- Workflow items will be rendered here -->
-  </div>
-</div>
-
 <!-- Mention popup -->
 <div class="mention-popup" id="mention-popup">
   <div class="mention-popup-header">选择要@的成员</div>
@@ -1505,8 +1501,8 @@ let mentionState = {
   selectedIndex: 0,
   filteredMembers: []
 };
-let selectedWorkflow = null;  // Selected workflow for context
-let workflows = [];  // Available workflows
+let selectedWorkflow = null;  // Selected workflow: {name, team, displayName} or null
+let workflowGroups = [];  // [{group, team, layouts}] — 公共 + 各 team
 let contactsTeamList = [];  // teams for contacts
 let contactsLoaded = false;
 
@@ -1921,7 +1917,7 @@ async function sendMessage() {
   try {
     // If workflow is selected, start the workflow with text as question
     if (selectedWorkflow) {
-      await startWorkflow(text, selectedWorkflow);
+      await startWorkflow(text, selectedWorkflow.name, selectedWorkflow.team);
     } else {
       const body = { content: text || '(附件)' };
       if (attachToSend) body.attachments = attachToSend;
@@ -1980,16 +1976,32 @@ function handleInputKey(e) {
 
 // ── Workflow functions ──
 async function loadWorkflows() {
-  if (!currentTeamName) {
-    workflows = [];
-    return;
-  }
+  // 并行加载公共 workflows 和 team 列表
   try {
-    const data = await api('GET', `/proxy_visual/load-layouts?team=${encodeURIComponent(currentTeamName)}`);
-    workflows = Array.isArray(data) ? data : [];
+    const [globalData, teamsResp] = await Promise.all([
+      api('GET', '/proxy_visual/load-layouts'),
+      api('GET', '/teams'),
+    ]);
+    const globalLayouts = Array.isArray(globalData) ? globalData : [];
+    const teams = (teamsResp && teamsResp.teams) || [];
+
+    // 并行加载各 team 的 workflows
+    const teamResults = await Promise.all(teams.map(async (teamName) => {
+      try {
+        const layouts = await api('GET', `/proxy_visual/load-layouts?team=${encodeURIComponent(teamName)}`);
+        return { team: teamName, layouts: Array.isArray(layouts) ? layouts : [] };
+      } catch { return { team: teamName, layouts: [] }; }
+    }));
+
+    // 构建分组
+    workflowGroups = [];
+    if (globalLayouts.length) workflowGroups.push({ group: '公共', team: '', layouts: globalLayouts });
+    teamResults.forEach(tr => {
+      if (tr.layouts.length) workflowGroups.push({ group: tr.team, team: tr.team, layouts: tr.layouts });
+    });
   } catch (e) {
     console.error('Failed to load workflows:', e);
-    workflows = [];
+    workflowGroups = [];
   }
 }
 
@@ -2014,31 +2026,44 @@ function closeWorkflowPopup() {
 function renderWorkflowList() {
   const container = document.getElementById('workflow-list');
   
-  if (!workflows.length) {
-    container.innerHTML = '<div class="workflow-empty">暂无团队工作流<br><span style="font-size:12px;">请在可视化编排中创建</span></div>';
+  if (!workflowGroups.length) {
+    container.innerHTML = '<div class="workflow-empty">暂无工作流<br><span style="font-size:12px;">请在可视化编排中创建</span></div>';
     return;
   }
 
-  container.innerHTML = workflows.map((w, idx) => {
-    const isSelected = selectedWorkflow === w;
-    return `
-      <div class="workflow-item ${isSelected ? 'selected' : ''}" onclick="selectWorkflow('${esc(w)}')">
-        <div class="workflow-icon">📋</div>
-        <div class="workflow-info">
-          <div class="workflow-name">${esc(w)}</div>
-          <div class="workflow-desc">${isSelected ? '✓ 已选择' : '点击选择作为上下文'}</div>
-        </div>
-      </div>`;
-  }).join('');
+  let html = '';
+  for (const grp of workflowGroups) {
+    // 分组标题
+    const icon = grp.team ? '👥' : '🌐';
+    html += `<div style="padding:8px 14px;font-size:12px;font-weight:600;color:var(--text-hint);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:4px;">
+      <span>${icon}</span>${esc(grp.group)}
+    </div>`;
+    for (const name of grp.layouts) {
+      const isSelected = selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === grp.team;
+      const teamVal = grp.team;
+      const dataTeam = teamVal ? esc(teamVal) : '';
+      html += `
+        <div class="workflow-item ${isSelected ? 'selected' : ''}" onclick="selectWorkflow('${esc(name)}', '${dataTeam}')">
+          <div class="workflow-icon">📋</div>
+          <div class="workflow-info">
+            <div class="workflow-name">${esc(name)}</div>
+            <div class="workflow-desc">${isSelected ? '✓ 已选择' : '点击选择作为上下文'}</div>
+          </div>
+        </div>`;
+    }
+  }
+  container.innerHTML = html;
 }
 
-function selectWorkflow(name) {
-  if (selectedWorkflow === name) {
+function selectWorkflow(name, team) {
+  team = team || '';
+  if (selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === team) {
     selectedWorkflow = null;
     document.getElementById('msg-input').placeholder = '输入消息…';
   } else {
-    selectedWorkflow = name;
-    document.getElementById('msg-input').placeholder = `输入问题启动工作流「${name}」…`;
+    const displayName = team ? `${team}/${name}` : name;
+    selectedWorkflow = { name, team, displayName };
+    document.getElementById('msg-input').placeholder = `输入问题启动工作流「${displayName}」…`;
   }
   closeWorkflowPopup();
   renderWorkflowList();
@@ -2049,32 +2074,32 @@ function updateWorkflowBtn() {
   const btn = document.getElementById('workflow-btn');
   if (selectedWorkflow) {
     btn.style.background = 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)';
-    btn.textContent = '✓ Workflow';
+    btn.textContent = '✓ ' + (selectedWorkflow.displayName || 'Workflow');
   } else {
     btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
     btn.textContent = 'Workflow';
   }
 }
 
-async function startWorkflow(question, workflowName) {
-  if (!currentTeamName) {
-    toast('无法启动工作流：未找到团队');
-    return;
-  }
+async function startWorkflow(question, workflowName, workflowTeam) {
+  workflowTeam = workflowTeam || '';
   
   try {
     // Load the workflow YAML
-    const yamlData = await api('GET', `/proxy_visual/load-yaml-raw/${encodeURIComponent(workflowName)}?team=${encodeURIComponent(currentTeamName)}`);
+    const teamParam = workflowTeam ? `?team=${encodeURIComponent(workflowTeam)}` : '';
+    const yamlData = await api('GET', `/proxy_visual/load-yaml-raw/${encodeURIComponent(workflowName)}${teamParam}`);
     const yamlContent = yamlData.yaml || '';
     
     // Create OASIS topic
-    const result = await api('POST', '/proxy_oasis/topics', {
+    const body = {
       question: question,
       schedule_yaml: yamlContent,
-      team: currentTeamName,
       max_rounds: 5,
       discussion: false  // Execute mode
-    });
+    };
+    if (workflowTeam) body.team = workflowTeam;
+
+    const result = await api('POST', '/proxy_oasis/topics', body);
     
     if (result.topic_id) {
       toast(`✅ 工作流已启动: ${result.topic_id}`);
