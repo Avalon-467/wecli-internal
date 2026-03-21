@@ -1834,6 +1834,7 @@ def cmd_teams(args):
             headers={
                 "Content-Type": f"multipart/form-data; boundary={boundary}",
                 "X-Internal-Token": INTERNAL_TOKEN,
+                "X-User-Id": args.user or "",
             },
             method="POST",
         )
