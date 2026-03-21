@@ -266,6 +266,7 @@ class GroupService:
         agent_info: dict,
         message: str,
         attachments: list[Attachment] | None = None,
+        metadata: dict | None = None,
     ) -> str | None:
         """Send message to external agent via ACP protocol.
 
@@ -273,6 +274,7 @@ class GroupService:
             agent_info: {"global_name", "tag", "api_url", "api_key", "model", ...}
             message: The message to send (already contains teamclaw_type instruction in prompt)
             attachments: Optional list of Attachment objects (images/audio/files)
+            metadata: Optional dict for ACP _meta field control (e.g., resetSession)
 
         Returns:
             Agent response text, or None if failed.
@@ -317,7 +319,12 @@ class GroupService:
                 client_info=Implementation(name="teamclaw-group", version="1.0"),
             )
 
-            session = await conn.new_session(mcp_servers=[], cwd=os.getcwd())
+            # Support resetSession via _meta field
+            session = await conn.new_session(
+                mcp_servers=[],
+                cwd=os.getcwd(),
+                metadata=metadata
+            )
 
             # Build prompt blocks: text + optional multimodal attachments
             prompt_blocks = [text_block(message)]
@@ -343,6 +350,7 @@ class GroupService:
             await conn.prompt(
                 session_id=session.session_id,
                 prompt=prompt_blocks,
+                metadata=metadata,
             )
 
             reply = client.get_and_clear_text()
