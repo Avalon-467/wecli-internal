@@ -18,6 +18,9 @@ logger = get_logger("ops_service")
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
 
+# Known ACP-compatible tool binaries (must match CLI status platforms list)
+_ACP_KNOWN_TOOLS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+
 # ACP protocol support (optional)
 try:
     from acp import PROTOCOL_VERSION, Client, connect_to_agent
@@ -217,7 +220,7 @@ class OpsService:
             raise HTTPException(status_code=400, detail="该 agent 未配置 global_name")
 
         tag = agent_info.get("tag", "").lower()
-        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             raise HTTPException(status_code=500, detail=f"ACP 工具 '{acp_tool}' 未安装")
@@ -350,7 +353,7 @@ class OpsService:
         """尝试通过 CLI 获取所有 agent sessions（一次调用，高效）。"""
         # 取第一个 agent 的 tag 来决定 binary
         first_tag = agents[0].get("tag", "").lower() if agents else ""
-        acp_tool = first_tag if first_tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = first_tag if first_tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             return None
@@ -414,7 +417,7 @@ class OpsService:
         if not global_name:
             return {**base_result, "status": "unavailable", "reason": "no global_name"}
 
-        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             return {**base_result, "status": "unavailable", "reason": f"binary '{acp_tool}' not found"}
