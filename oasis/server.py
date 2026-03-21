@@ -11,6 +11,7 @@ Start with:
 """
 
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -858,18 +859,34 @@ app.include_router(init_openclaw_routes(
 # --- System Info ---
 
 _TUNNEL_PIDFILE = os.path.join(_project_root, ".tunnel.pid")
+_IS_WINDOWS = platform.system().lower() == "windows"
 
 
 def _tunnel_running() -> tuple[bool, int | None]:
-    """Check if the cloudflare tunnel process is alive."""
+    """Check if the cloudflare tunnel process is alive.
+    Cleans up stale PID file if the process is dead."""
     if not os.path.isfile(_TUNNEL_PIDFILE):
         return False, None
     try:
         with open(_TUNNEL_PIDFILE) as f:
             pid = int(f.read().strip())
-        os.kill(pid, 0)
+        if _IS_WINDOWS:
+            import subprocess as _sp
+            result = _sp.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if str(pid) not in result.stdout:
+                raise OSError("Process not found")
+        else:
+            os.kill(pid, 0)
         return True, pid
     except (ValueError, OSError):
+        # PID file exists but process is dead — clean up
+        try:
+            os.remove(_TUNNEL_PIDFILE)
+        except OSError:
+            pass
         return False, None
 
 

@@ -1706,21 +1706,38 @@ def proxy_visual_sessions_status():
 
 import subprocess as _subprocess
 import signal as _signal
+import platform as _platform
 
+_IS_WINDOWS = _platform.system().lower() == "windows"
 _TUNNEL_PIDFILE = os.path.join(root_dir, ".tunnel.pid")
 _TUNNEL_SCRIPT = os.path.join(root_dir, "scripts", "tunnel.py")
 
 
 def _tunnel_running() -> tuple[bool, int | None]:
-    """Check if tunnel is running, return (running, pid)."""
+    """Check if tunnel is running, return (running, pid).
+    Cleans up stale PID file if the process is dead."""
     if not os.path.isfile(_TUNNEL_PIDFILE):
         return False, None
     try:
         with open(_TUNNEL_PIDFILE) as f:
             pid = int(f.read().strip())
-        os.kill(pid, 0)  # check if alive
+        if _IS_WINDOWS:
+            # Windows: use tasklist to check if PID exists
+            result = _subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if str(pid) not in result.stdout:
+                raise OSError("Process not found")
+        else:
+            os.kill(pid, 0)  # check if alive (Unix)
         return True, pid
     except (ValueError, OSError):
+        # PID file exists but process is dead — clean up stale PID file
+        try:
+            os.remove(_TUNNEL_PIDFILE)
+        except OSError:
+            pass
         return False, None
 
 
@@ -1759,12 +1776,22 @@ def proxy_tunnel_start():
 
     try:
         import sys as _sys
-        proc = _subprocess.Popen(
-            [_sys.executable, _TUNNEL_SCRIPT],
-            stdout=open(log_file, "w"),
+        log_fh = open(log_file, "w")
+        popen_kwargs = dict(
+            stdout=log_fh,
             stderr=_subprocess.STDOUT,
             cwd=root_dir,
-            start_new_session=True,
+        )
+        if _IS_WINDOWS:
+            popen_kwargs["creationflags"] = (
+                _subprocess.CREATE_NO_WINDOW | _subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        proc = _subprocess.Popen(
+            [_sys.executable, _TUNNEL_SCRIPT],
+            **popen_kwargs,
         )
         with open(_TUNNEL_PIDFILE, "w") as f:
             f.write(str(proc.pid))
@@ -1786,27 +1813,60 @@ def proxy_tunnel_stop():
         return jsonify({"status": "not_running"})
 
     try:
-        os.kill(pid, _signal.SIGTERM)
-        # Wait briefly for exit
-        import time as _time
-        for _ in range(10):
-            try:
-                os.kill(pid, 0)
-                _time.sleep(0.5)
-            except OSError:
-                break
+        if _IS_WINDOWS:
+            # Windows: use taskkill to terminate process tree
+            _subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                capture_output=True, timeout=10,
+            )
         else:
-            # Force kill
-            try:
-                os.kill(pid, _signal.SIGKILL)
-            except OSError:
-                pass
+            os.kill(pid, _signal.SIGTERM)
+            # Wait briefly for exit
+            import time as _time
+            for _ in range(10):
+                try:
+                    os.kill(pid, 0)
+                    _time.sleep(0.5)
+                except OSError:
+                    break
+            else:
+                # Force kill
+                try:
+                    os.kill(pid, _signal.SIGKILL)
+                except OSError:
+                    pass
     except OSError:
         pass
 
     if os.path.isfile(_TUNNEL_PIDFILE):
         os.remove(_TUNNEL_PIDFILE)
+
+    # Clear PUBLIC_DOMAIN from .env so stale URLs are not used
+    _clear_public_domain()
+
     return jsonify({"status": "stopped"})
+
+
+def _clear_public_domain():
+    """Clear PUBLIC_DOMAIN in config/.env after tunnel stops."""
+    env_file = os.path.join(root_dir, "config", ".env")
+    if not os.path.exists(env_file):
+        return
+    try:
+        with open(env_file, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+        new_lines = []
+        for line in lines:
+            if line.strip().startswith("PUBLIC_DOMAIN="):
+                new_lines.append("PUBLIC_DOMAIN=\n")
+            else:
+                new_lines.append(line)
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.writelines(new_lines)
+        # Also clear from current process env
+        os.environ.pop("PUBLIC_DOMAIN", None)
+    except Exception:
+        pass
 
 
 # ------------------------------------------------------------------

@@ -420,6 +420,13 @@ case "${1:-help}" in
         else
             echo "Tunnel 未运行"
         fi
+        # Clear PUBLIC_DOMAIN in .env to avoid stale URLs
+        if [ -f "config/.env" ]; then
+            if grep -q "^PUBLIC_DOMAIN=" config/.env; then
+                sed -i 's|^PUBLIC_DOMAIN=.*|PUBLIC_DOMAIN=|' config/.env
+                echo "🧹 已清理 PUBLIC_DOMAIN"
+            fi
+        fi
         exit 0
         ;;
 

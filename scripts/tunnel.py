@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Cloudflare Tunnel 公网部署脚本
-- 自动检测平台（Linux/macOS + amd64/arm64）
+- 自动检测平台（Linux/macOS/Windows + amd64/arm64）
 - 提示用户手动安装 cloudflared
 - 启动隧道：前端 Web UI
 - 打印公网地址
@@ -16,7 +16,10 @@ import platform
 import subprocess
 import shutil
 import threading
+import atexit
 from dotenv import load_dotenv
+
+IS_WINDOWS = platform.system().lower() == "windows"
 
 # ── 项目路径 ──────────────────────────────────────────────
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,8 +28,9 @@ os.chdir(PROJECT_ROOT)
 BIN_DIR = os.path.join(PROJECT_ROOT, "bin")
 os.makedirs(BIN_DIR, exist_ok=True)
 
-CLOUDFLARED_PATH = os.path.join(BIN_DIR, "cloudflared")
+CLOUDFLARED_PATH = os.path.join(BIN_DIR, "cloudflared.exe" if IS_WINDOWS else "cloudflared")
 ENV_PATH = os.path.join(PROJECT_ROOT, "config", ".env")
+PIDFILE_PATH = os.path.join(PROJECT_ROOT, ".tunnel.pid")
 
 # ── 加载配置 ──────────────────────────────────────────────
 load_dotenv(dotenv_path=os.path.join(PROJECT_ROOT, "config", ".env"))
@@ -38,14 +42,15 @@ tunnel_urls = {}  # {"frontend": "https://..."}
 urls_lock = threading.Lock()
 all_tunnels_ready = threading.Event()
 expected_tunnels = 1
+_cleanup_done = False
 
 
 def detect_platform():
     """检测当前平台，返回 (os_name, arch)"""
-    os_name = platform.system().lower()   # linux / darwin
-    machine = platform.machine().lower()  # x86_64 / aarch64 / arm64
+    os_name = platform.system().lower()   # linux / darwin / windows
+    machine = platform.machine().lower()  # x86_64 / aarch64 / arm64 / amd64
 
-    if os_name not in ("linux", "darwin"):
+    if os_name not in ("linux", "darwin", "windows"):
         print(f"❌ 不支持的操作系统: {os_name}")
         sys.exit(1)
 
@@ -62,10 +67,14 @@ def detect_platform():
 
 def download_url(os_name, arch):
     """根据平台返回 cloudflared 下载 URL"""
+    base = "https://github.com/cloudflare/cloudflared/releases/latest/download"
     if os_name == "linux":
-        return f"https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{arch}"
+        return f"{base}/cloudflared-linux-{arch}"
     elif os_name == "darwin":
-        return "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-amd64.tgz"
+        return f"{base}/cloudflared-darwin-{arch}.tgz"
+    elif os_name == "windows":
+        return f"{base}/cloudflared-windows-{arch}.exe"
+    return None
 
 
 def _download_cloudflared():
@@ -89,10 +98,11 @@ def _download_cloudflared():
                 tar.extract("cloudflared", BIN_DIR)
             os.remove(tgz_path)
         else:
-            # Linux: 直接下载二进制
+            # Linux/Windows: 直接下载二进制
             urllib.request.urlretrieve(url, CLOUDFLARED_PATH)
 
-        os.chmod(CLOUDFLARED_PATH, 0o755)
+        if not IS_WINDOWS:
+            os.chmod(CLOUDFLARED_PATH, 0o755)
         print(f"✅ cloudflared 已下载到: {CLOUDFLARED_PATH}")
         return CLOUDFLARED_PATH
     except Exception as e:
@@ -103,7 +113,7 @@ def _download_cloudflared():
 def get_cloudflared_install_guide(os_name, arch):
     """返回 cloudflared 手动安装指南"""
     url = download_url(os_name, arch)
-    
+
     if os_name == "linux":
         return f"""
 📥 手动安装 cloudflared (Linux {arch}):
@@ -121,7 +131,7 @@ def get_cloudflared_install_guide(os_name, arch):
 """
     elif os_name == "darwin":
         return f"""
-📥 手动安装 cloudflared (macOS):
+📥 手动安装 cloudflared (macOS {arch}):
 
 1. 下载压缩包:
    curl -L {url} -o cloudflared.tgz
@@ -137,12 +147,25 @@ def get_cloudflared_install_guide(os_name, arch):
 4. 清理压缩包:
    rm cloudflared.tgz
 """
+    elif os_name == "windows":
+        return f"""
+📥 手动安装 cloudflared (Windows {arch}):
+
+1. 下载可执行文件:
+   {url}
+
+2. 将下载的 .exe 文件移动到项目 bin\\ 目录:
+   move cloudflared-windows-{arch}.exe {BIN_DIR}\\cloudflared.exe
+
+3. 或添加到系统 PATH 中
+"""
+    return ""
 
 
 def ensure_cloudflared():
     """确保 cloudflared 可用：优先查找已有 → 自动下载 → 失败则打印手动指南"""
     # 优先检查 bin/ 目录
-    if os.path.isfile(CLOUDFLARED_PATH) and os.access(CLOUDFLARED_PATH, os.X_OK):
+    if os.path.isfile(CLOUDFLARED_PATH) and (IS_WINDOWS or os.access(CLOUDFLARED_PATH, os.X_OK)):
         print(f"✅ 已找到 cloudflared: {CLOUDFLARED_PATH}")
         return CLOUDFLARED_PATH
 
@@ -167,8 +190,22 @@ def ensure_cloudflared():
     sys.exit(1)
 
 
+def _remove_pidfile():
+    """安全删除 PID 文件"""
+    try:
+        if os.path.isfile(PIDFILE_PATH):
+            os.remove(PIDFILE_PATH)
+    except OSError:
+        pass
+
+
 def cleanup(signum=None, frame=None):
-    """清理所有隧道进程"""
+    """清理所有隧道进程、PID 文件和 PUBLIC_DOMAIN"""
+    global _cleanup_done
+    if _cleanup_done:
+        return
+    _cleanup_done = True
+
     for proc in tunnel_procs:
         if proc and proc.poll() is None:
             print(f"🛑 正在关闭隧道进程 (PID: {proc.pid})...")
@@ -179,6 +216,17 @@ def cleanup(signum=None, frame=None):
                 proc.kill()
     if tunnel_procs:
         print("✅ 所有隧道已关闭")
+
+    # 清理 PID 文件
+    _remove_pidfile()
+
+    # 清理 PUBLIC_DOMAIN
+    try:
+        write_env_key("PUBLIC_DOMAIN", "")
+        print("🧹 已清理 PUBLIC_DOMAIN")
+    except Exception:
+        pass
+
     if signum is not None:
         sys.exit(0)
 
@@ -227,11 +275,18 @@ def run_tunnel(cf_bin: str, name: str, local_port: str, env_key: str):
     """
     print(f"🌐 [{name}] 正在启动隧道 (转发 → 127.0.0.1:{local_port})...")
 
-    proc = subprocess.Popen(
-        [cf_bin, "tunnel", "--url", f"http://127.0.0.1:{local_port}"],
+    popen_kwargs = dict(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+    )
+    # Windows: use CREATE_NO_WINDOW to avoid flashing a console
+    if IS_WINDOWS:
+        popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    proc = subprocess.Popen(
+        [cf_bin, "tunnel", "--url", f"http://127.0.0.1:{local_port}"],
+        **popen_kwargs,
     )
     tunnel_procs.append(proc)
 
@@ -265,9 +320,11 @@ def start_tunnels():
     """启动所有 Cloudflare Tunnel 并等待公网地址就绪"""
     cf_bin = ensure_cloudflared()
 
-    # 注册信号处理
+    # 注册信号处理（Windows 只支持 SIGINT/SIGTERM 有限制，用 atexit 兜底）
     signal.signal(signal.SIGINT, cleanup)
-    signal.signal(signal.SIGTERM, cleanup)
+    if not IS_WINDOWS:
+        signal.signal(signal.SIGTERM, cleanup)
+    atexit.register(cleanup)
 
     # Define tunnels: (name, local_port, env_key)
     tunnel_configs = [
