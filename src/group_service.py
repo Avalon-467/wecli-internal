@@ -612,8 +612,14 @@ class GroupService:
     async def create_group(self, req: GroupCreateRequest, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
 
-        # Load team members from team config
-        members = _load_team_members(uid, req.team_name)
+        # Private chat (custom_name starts with "private_"): create empty group,
+        # the caller will add the single target agent via POST /members afterwards.
+        # Regular group chat: load all team members from config.
+        is_private = req.custom_name and req.custom_name.startswith("private_")
+        if is_private:
+            members = []
+        else:
+            members = _load_team_members(uid, req.team_name)
 
         # group_id 格式: {team_name}_{custom_name} 或直接使用 team_name
         if req.custom_name:
