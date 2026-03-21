@@ -33,6 +33,20 @@ if (-not $apiKeyConfigured) {
     Write-Host "LLM API configuration already exists."
 }
 
+$envValues = Read-TeamClawEnvFile -Path $envPath
+$modelConfigured = $envValues.ContainsKey("LLM_MODEL") -and `
+    -not [string]::IsNullOrWhiteSpace($envValues["LLM_MODEL"])
+
+if (-not $modelConfigured) {
+    Write-Host ""
+    Write-Host "LLM_MODEL is not configured yet. Listing available models..."
+    & $runScript auto-model
+    Write-Host ""
+    Write-Host "Set one model before starting services, for example:"
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure LLM_MODEL gpt-5.4-mini"
+    exit 1
+}
+
 Write-Host ""
 Write-Host "========== 3/4 User management =========="
 $addUser = Read-Host "Add a password user now? (y/N)"

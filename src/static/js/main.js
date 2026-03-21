@@ -546,7 +546,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_restart_confirm: '确定要重启所有服务吗？未保存的配置修改将丢失。',
         menu_settings: '⚙️ 设置',
         settings_group_llm: 'LLM 模型配置',
-        settings_group_tts: 'TTS 语音配置',
+        settings_group_tts: '音频配置',
         settings_group_openclaw: 'OpenClaw 集成',
         settings_group_oasis: 'OASIS 论坛',
         settings_group_ports: '端口配置',
@@ -556,6 +556,10 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_exec: '命令执行',
         settings_group_security: '安全密钥',
         settings_group_other: '其他',
+        settings_help_audio_group: '留空时会自动跟随当前 LLM provider。检测到 OpenAI 时默认使用 gpt-4o-mini-tts / alloy / whisper-1；检测到 Gemini 时默认使用 gemini-2.5-flash-preview-tts / charon。',
+        settings_help_tts_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
+        settings_help_tts_voice: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
+        settings_help_stt_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
         settings_group_tunnel: '🌐 公网隧道',
         tunnel_start: '启动隧道',
         tunnel_stop: '停止隧道',
@@ -1073,7 +1077,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_restart_confirm: 'Restart all services? Unsaved changes will be lost.',
         menu_settings: '⚙️ Settings',
         settings_group_llm: 'LLM Model',
-        settings_group_tts: 'TTS Voice',
+        settings_group_tts: 'Audio',
         settings_group_openclaw: 'OpenClaw Integration',
         settings_group_oasis: 'OASIS Forum',
         settings_group_ports: 'Ports',
@@ -1083,6 +1087,10 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_exec: 'Command Execution',
         settings_group_security: 'Security',
         settings_group_other: 'Other',
+        settings_help_audio_group: 'Leave these blank to follow the current LLM provider automatically. OpenAI defaults to gpt-4o-mini-tts / alloy / whisper-1; Gemini defaults to gemini-2.5-flash-preview-tts / charon.',
+        settings_help_tts_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to gpt-4o-mini-tts, Gemini defaults to gemini-2.5-flash-preview-tts.',
+        settings_help_tts_voice: 'Leave blank to follow the current LLM provider automatically. OpenAI uses alloy by default, Gemini uses charon.',
+        settings_help_stt_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to whisper-1; Gemini does not currently have a built-in STT default.',
         settings_group_tunnel: '🌐 Public Tunnel',
         tunnel_start: 'Start Tunnel',
         tunnel_stop: 'Stop Tunnel',
@@ -2339,7 +2347,7 @@ async function handleLogin() {
 // 预定义分组：已知 key 归入对应分组，其余自动归入"其他"
 const SETTINGS_GROUPS_ORDERED = [
     { id: 'llm', label: 'settings_group_llm', keys: ['LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_PROVIDER', 'LLM_VISION_SUPPORT'] },
-    { id: 'tts', label: 'settings_group_tts', keys: ['TTS_MODEL', 'TTS_VOICE'] },
+    { id: 'tts', label: 'settings_group_tts', keys: ['TTS_MODEL', 'TTS_VOICE', 'STT_MODEL'] },
     { id: 'oasis', label: 'settings_group_oasis', keys: ['OASIS_BASE_URL'] },
     { id: 'ports', label: 'settings_group_ports', keys: ['PORT_AGENT', 'PORT_SCHEDULER', 'PORT_OASIS', 'PORT_FRONTEND', 'PORT_BARK'] },
     { id: 'network', label: 'settings_group_network', keys: ['PUBLIC_DOMAIN', 'BARK_PUBLIC_URL'] },
@@ -2348,6 +2356,16 @@ const SETTINGS_GROUPS_ORDERED = [
     { id: 'exec', label: 'settings_group_exec', keys: ['ALLOWED_COMMANDS', 'EXEC_TIMEOUT', 'MAX_OUTPUT_LENGTH'] },
     { id: 'security', label: 'settings_group_security', keys: ['INTERNAL_TOKEN'] },
 ];
+
+const SETTINGS_GROUP_HELP_KEYS = {
+    tts: 'settings_help_audio_group',
+};
+
+const SETTINGS_FIELD_HELP_KEYS = {
+    TTS_MODEL: 'settings_help_tts_model',
+    TTS_VOICE: 'settings_help_tts_voice',
+    STT_MODEL: 'settings_help_stt_model',
+};
 
 let _settingsCache = {};
 
@@ -2395,29 +2413,42 @@ function renderSettings(settings) {
             if (allKeys.includes(k) || true) { usedKeys.add(k); return true; }
             return false;
         });
-        html += _renderGroup(t(group.label), groupKeys, settings);
+        html += _renderGroup({
+            title: t(group.label),
+            help: SETTINGS_GROUP_HELP_KEYS[group.id] ? t(SETTINGS_GROUP_HELP_KEYS[group.id]) : '',
+        }, groupKeys, settings);
     }
 
     // Collect remaining keys not in any group → "其他"
     const otherKeys = allKeys.filter(k => !usedKeys.has(k));
     if (otherKeys.length > 0) {
-        html += _renderGroup(t('settings_group_other'), otherKeys, settings);
+        html += _renderGroup({ title: t('settings_group_other') }, otherKeys, settings);
     }
 
     body.innerHTML = html;
     _refreshTunnelStatus();
 }
 
-function _renderGroup(title, keys, settings) {
+function _renderGroup(groupMeta, keys, settings) {
+    const title = typeof groupMeta === 'string' ? groupMeta : groupMeta.title;
+    const groupHelp = typeof groupMeta === 'string' ? '' : (groupMeta.help || '');
     let html = `<div class="settings-group">`;
     html += `<div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${title} <span class="settings-chevron">▼</span></div>`;
     html += `<div class="settings-group-body">`;
+    if (groupHelp) {
+        html += `<div style="margin-bottom:10px;font-size:12px;line-height:1.5;color:#9ca3af;">${escapeHtml(groupHelp)}</div>`;
+    }
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const helpKey = SETTINGS_FIELD_HELP_KEYS[key];
+        const helpText = helpKey ? t(helpKey) : '';
         html += `<div class="settings-field">`;
         html += `<label class="settings-label" title="${key}">${key}</label>`;
         html += `<input class="settings-input" data-key="${key}" type="${isPassword ? 'password' : 'text'}" value="${escapeHtml(val)}" placeholder="${key}" autocomplete="off" />`;
+        if (helpText) {
+            html += `<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#9ca3af;">${escapeHtml(helpText)}</div>`;
+        }
         html += `</div>`;
     }
     html += `</div></div>`;

@@ -61,6 +61,13 @@ VALID_KEYS = {
 }
 
 
+def get_run_command():
+    """返回当前平台建议使用的 TeamClaw 入口命令。"""
+    if os.name == "nt":
+        return "powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1"
+    return "bash selfskill/scripts/run.sh"
+
+
 def validate_key(key):
     """验证key是否合法"""
     if key not in VALID_KEYS:
@@ -157,7 +164,11 @@ _DEFAULT_ENV_TEMPLATE = """\
 # === LLM API 配置（支持 DeepSeek / OpenAI / Gemini / Claude 等多厂商）===
 LLM_API_KEY=your_api_key_here
 LLM_BASE_URL=https://api.deepseek.com
-LLM_MODEL=deepseek-chat
+# LLM_MODEL 为必填项。请填写你要实际使用的模型名。
+# 如果暂时不知道模型名，先配置 LLM_API_KEY / LLM_BASE_URL，然后运行：
+#   Linux/macOS: bash selfskill/scripts/run.sh auto-model
+#   Windows PowerShell: powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
+LLM_MODEL=
 # LLM_PROVIDER: 可选，显式指定模型厂商（google / anthropic / deepseek / openai）
 # 不设置时根据模型名自动推断（gemini→google, claude→anthropic, deepseek→deepseek），
 # 推断失败则 fallback 到 openai 兼容格式
@@ -168,10 +179,14 @@ LLM_MODEL=deepseek-chat
 # 如需强制覆盖，显式设为 true 或 false
 # LLM_VISION_SUPPORT=
 
-# === Audio 语音配置（可选，使用与 LLM 相同的 API 代理）===
-# TTS_MODEL=gpt-4o-mini-tts
-# TTS_VOICE=alloy
-# STT_MODEL=whisper-1
+# === Audio 语音配置（可选；留空时会自动跟随当前 LLM provider）===
+# 当前内置默认值：
+#   OpenAI -> TTS_MODEL=gpt-4o-mini-tts, TTS_VOICE=alloy, STT_MODEL=whisper-1
+#   Gemini -> TTS_MODEL=gemini-2.5-flash-preview-tts, TTS_VOICE=charon
+# 如需覆盖自动默认值，可手动填写：
+# TTS_MODEL=
+# TTS_VOICE=
+# STT_MODEL=
 
 # === 前端与 Agent 通信模式 ===
 # true: 前端使用 OpenAI 标准 /v1/chat/completions 格式与 agent 交互
@@ -212,8 +227,9 @@ TELEGRAM_BOT_TOKEN=your_telegram_bot_token
 # === Chatbot 通用配置 ===
 # TG/QQ Bot 通过 INTERNAL_TOKEN + 白名单中的用户名以用户身份调用 Agent
 AI_API_URL=http://127.0.0.1:51200/v1/chat/completions
-AI_MODEL_QQ=gemini-3-flash-preview
-AI_MODEL_TG=gemini-2.0-flash
+# 留空时默认复用 LLM_MODEL
+AI_MODEL_QQ=
+AI_MODEL_TG=
 
 # === OpenClaw 集成配置（默认自动探测，也可手动覆盖）===
 # OPENCLAW_API_URL: 默认通过 openclaw config get gateway.port 自动探测
@@ -262,18 +278,19 @@ def auto_detect_model():
     返回: list[str]  可用模型 ID 列表
     """
     _, kvs = read_env()
+    run_command = get_run_command()
 
     api_key = kvs.get("LLM_API_KEY", "").strip()
     base_url = kvs.get("LLM_BASE_URL", "").strip()
 
     if not api_key or api_key == "your_api_key_here":
         print("❌ LLM_API_KEY 未设置，无法检测模型")
-        print("   请先设置: bash selfskill/scripts/run.sh configure LLM_API_KEY <your-key>")
+        print(f"   请先设置: {run_command} configure LLM_API_KEY <your-key>")
         return []
 
     if not base_url:
         print("❌ LLM_BASE_URL 未设置，无法检测模型")
-        print("   请先设置: bash selfskill/scripts/run.sh configure LLM_BASE_URL <url>")
+        print(f"   请先设置: {run_command} configure LLM_BASE_URL <url>")
         return []
 
     # 构建 /v1/models URL
@@ -309,7 +326,7 @@ def auto_detect_model():
             print("   → API Key 无效，请检查 LLM_API_KEY")
         elif e.code == 404:
             print("   → /v1/models 端点不存在，该 API 可能不支持模型列表查询")
-            print("   → 请手动指定: bash selfskill/scripts/run.sh configure LLM_MODEL <model-name>")
+            print(f"   → 请手动指定: {run_command} configure LLM_MODEL <model-name>")
         return []
     except urllib.error.URLError as e:
         print(f"❌ 无法连接到 API: {e.reason}")
@@ -343,7 +360,7 @@ def auto_detect_model():
         print(f"   • {mid}")
 
     print(f"\n💡 请从以上列表中选择一个模型，然后执行：")
-    print(f"   bash selfskill/scripts/run.sh configure LLM_MODEL <模型名>")
+    print(f"   {run_command} configure LLM_MODEL <模型名>")
 
     return all_ids
 
@@ -389,7 +406,7 @@ def init_env():
         with open(ENV_PATH, "w", encoding="utf-8") as f:
             f.write(_DEFAULT_ENV_TEMPLATE)
         print(f"✅ 已使用内置默认模板初始化 config/.env")
-    print(f"⚠️  请编辑 {ENV_PATH} 填入 LLM_API_KEY 等必要参数")
+    print(f"⚠️  请编辑 {ENV_PATH} 填入 LLM_API_KEY / LLM_BASE_URL，并显式设置 LLM_MODEL")
 
 
 def main():
@@ -406,6 +423,7 @@ def main():
     elif cmd == "--init":
         init_env()
     elif cmd == "--auto-model":
+        run_command = get_run_command()
         print("🔍 查询 API 可用模型列表...")
         print("=" * 60)
         all_models = auto_detect_model()
@@ -413,7 +431,7 @@ def main():
         if all_models:
             print(f"\n📋 共发现 {len(all_models)} 个可用模型")
             print(f"💡 请选择一个模型并执行:")
-            print(f"   bash selfskill/scripts/run.sh configure LLM_MODEL <模型名>")
+            print(f"   {run_command} configure LLM_MODEL <模型名>")
         else:
             print("\n❌ 未能获取模型列表，请检查 API 配置")
             sys.exit(1)

@@ -19,8 +19,8 @@ QQ_BOT_USERNAME = os.getenv("QQ_BOT_USERNAME", "qquser")
 
 AI_CONF = {
     "api_key": f"{INTERNAL_TOKEN}:{QQ_BOT_USERNAME}:QQ",
-    "url": os.getenv("AI_API_URL", "http://127.0.0.1:51200/v1/chat/completions"),
-    "model": os.getenv("AI_MODEL_QQ", "gemini-3-flash-preview"),
+    "url": os.getenv("AI_API_URL", f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/v1/chat/completions"),
+    "model": os.getenv("AI_MODEL_QQ") or os.getenv("LLM_MODEL", ""),
 }
 
 # 外部手动开启的 SSH 隧道地址

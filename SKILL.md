@@ -336,6 +336,7 @@ bash selfskill/scripts/run.sh configure --batch \
   LLM_MODEL=deepseek-chat
 
 # If the user did not specify a model:
+# Leave LLM_MODEL empty until auto-model completes.
 bash selfskill/scripts/run.sh configure LLM_API_KEY sk-xxx
 bash selfskill/scripts/run.sh configure LLM_BASE_URL https://api.deepseek.com
 bash selfskill/scripts/run.sh auto-model
@@ -357,6 +358,7 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --i
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --batch LLM_API_KEY=sk-xxx LLM_BASE_URL=https://api.deepseek.com LLM_MODEL=deepseek-chat
 
 # If the user did not specify a model:
+# Leave LLM_MODEL empty until auto-model completes.
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_API_KEY sk-xxx
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_BASE_URL https://api.deepseek.com
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
@@ -413,7 +415,7 @@ These keys are required before first start:
 |---|---|---|
 | `LLM_API_KEY` | Provider API key | - |
 | `LLM_BASE_URL` | OpenAI-compatible base URL | `https://api.deepseek.com` |
-| `LLM_MODEL` | Model name | `deepseek-chat` |
+| `LLM_MODEL` | Model name | `- (must be set explicitly or discovered via auto-model)` |
 
 When `LLM_MODEL` is not given by the user:
 
@@ -423,6 +425,8 @@ When `LLM_MODEL` is not given by the user:
 4. Print the available model list only
 5. Let the caller or agent choose one model from the output
 6. Run `configure LLM_MODEL <model>`
+
+The template intentionally leaves `LLM_MODEL` empty so a DeepSeek default does not silently leak into OpenAI / Gemini / Claude installs.
 
 ## Optional Audio Configuration
 
@@ -436,6 +440,10 @@ These are optional, but they matter if the user expects voice input or read-alou
 
 Notes:
 
+- When audio settings are left blank, TeamClaw should follow the current LLM provider automatically.
+- Built-in audio defaults:
+  - OpenAI → `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, `STT_MODEL=whisper-1`
+  - Gemini → `TTS_MODEL=gemini-2.5-flash-preview-tts`, `TTS_VOICE=charon`
 - `Whisper` / `STT_MODEL` is for speech-to-text only. It does not power read-aloud.
 - TeamClaw read-aloud uses the `/tts` path.
 - TeamClaw voice input now tries speech-to-text first, then only falls back to raw multimodal audio if transcription is unavailable.

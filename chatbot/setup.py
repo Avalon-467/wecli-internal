@@ -27,18 +27,18 @@ else:
 # 需要管理的 .env 配置项
 ENV_KEYS_TG = {
     "TELEGRAM_BOT_TOKEN": ("Telegram Bot Token（从 @BotFather 获取）", ""),
-    "AI_MODEL_TG": ("Telegram Bot 使用的 AI 模型", "gemini-2.0-flash"),
+    "AI_MODEL_TG": ("Telegram Bot 使用的 AI 模型（留空则复用 LLM_MODEL）", ""),
 }
 
 ENV_KEYS_QQ = {
     "QQ_APP_ID": ("QQ Bot AppID（QQ 开放平台获取）", ""),
     "QQ_BOT_SECRET": ("QQ Bot Secret", ""),
     "QQ_BOT_USERNAME": ("QQ Bot 以哪个系统用户身份调用 Agent", "qquser"),
-    "AI_MODEL_QQ": ("QQ Bot 使用的 AI 模型", "gemini-3-flash-preview"),
+    "AI_MODEL_QQ": ("QQ Bot 使用的 AI 模型（留空则复用 LLM_MODEL）", ""),
 }
 
 ENV_KEYS_COMMON = {
-    "AI_API_URL": ("Agent OpenAI 兼容接口地址", "http://127.0.0.1:51200/v1/chat/completions"),
+    "AI_API_URL": ("Agent OpenAI 兼容接口地址（留空则按 PORT_AGENT 推导）", ""),
 }
 
 

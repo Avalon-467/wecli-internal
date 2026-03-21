@@ -96,23 +96,28 @@ if ([string]::IsNullOrWhiteSpace($baseUrl)) {
     $baseUrl = "https://api.deepseek.com"
 }
 
-$modelName = Read-Host "Enter model name (default deepseek-chat)"
-if ([string]::IsNullOrWhiteSpace($modelName)) {
-    $modelName = "deepseek-chat"
+$existingModel = Get-DotEnvValue -Path $EnvFile -Key "LLM_MODEL"
+$modelInput = Read-Host "Enter model name (leave blank to keep current, type 'auto' to discover later with auto-model)"
+if ([string]::IsNullOrWhiteSpace($modelInput)) {
+    $modelName = $existingModel
+} elseif ($modelInput -match "^(auto|AUTO)$") {
+    $modelName = ""
+} else {
+    $modelName = $modelInput
 }
 
-$ttsModel = Read-Host "Enter TTS model name (default gemini-2.5-flash-preview-tts)"
-if ([string]::IsNullOrWhiteSpace($ttsModel)) {
-    $ttsModel = "gemini-2.5-flash-preview-tts"
-}
+Write-Host ""
+Write-Host "Optional audio settings. Leave them blank to follow the detected LLM provider automatically."
+Write-Host "Current built-in audio defaults:"
+Write-Host "  OpenAI -> TTS_MODEL=gpt-4o-mini-tts, TTS_VOICE=alloy, STT_MODEL=whisper-1"
+Write-Host "  Gemini -> TTS_MODEL=gemini-2.5-flash-preview-tts, TTS_VOICE=charon"
 
+$ttsModel = Read-Host "Enter TTS model name (leave blank to use the automatic provider default)"
 $ttsVoice = ""
 if (-not [string]::IsNullOrWhiteSpace($ttsModel)) {
-    $ttsVoice = Read-Host "Enter TTS voice (default charon)"
-    if ([string]::IsNullOrWhiteSpace($ttsVoice)) {
-        $ttsVoice = "charon"
-    }
+    $ttsVoice = Read-Host "Enter TTS voice (leave blank to use the provider default)"
 }
+$sttModel = Read-Host "Enter speech-to-text model name (leave blank to use the automatic provider default if available)"
 
 $visionInput = Read-Host "Does this model support vision/image input? (y/N)"
 $visionSupport = if ($visionInput -match "^[Yy]$") { "true" } else { "false" }
@@ -129,7 +134,15 @@ Set-DotEnvValue -Path $EnvFile -Key "LLM_BASE_URL" -Value $baseUrl
 Set-DotEnvValue -Path $EnvFile -Key "LLM_MODEL" -Value $modelName
 Set-DotEnvValue -Path $EnvFile -Key "TTS_MODEL" -Value $ttsModel
 Set-DotEnvValue -Path $EnvFile -Key "TTS_VOICE" -Value $ttsVoice
+Set-DotEnvValue -Path $EnvFile -Key "STT_MODEL" -Value $sttModel
 Set-DotEnvValue -Path $EnvFile -Key "LLM_VISION_SUPPORT" -Value $visionSupport
 Set-DotEnvValue -Path $EnvFile -Key "OPENAI_STANDARD_MODE" -Value $standardMode
 
 Write-Host "API configuration saved to config/.env"
+if ([string]::IsNullOrWhiteSpace($modelName)) {
+    Write-Host ""
+    Write-Host "LLM_MODEL is still empty. Discover available models first:"
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 auto-model"
+    Write-Host "Then set one explicitly:"
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure LLM_MODEL <model>"
+}

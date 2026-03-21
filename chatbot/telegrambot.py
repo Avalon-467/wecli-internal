@@ -11,8 +11,9 @@ load_dotenv(dotenv_path=os.path.join(_project_root, "config", ".env"))
 # --- 配置区 ---
 TG_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "")
-AI_URL = os.getenv("AI_API_URL", "http://127.0.0.1:51200/v1/chat/completions")
-AI_MODEL = os.getenv("AI_MODEL_TG", "gemini-2.0-flash")
+_agent_port = os.getenv("PORT_AGENT", "51200")
+AI_URL = os.getenv("AI_API_URL", f"http://127.0.0.1:{_agent_port}/v1/chat/completions")
+AI_MODEL = os.getenv("AI_MODEL_TG") or os.getenv("LLM_MODEL", "")
 
 # --- 白名单：从 data/telegram_whitelist.json 加载 ---
 # 白名单格式: {"allowed": [{"username": "系统用户名", "chat_id": "TG数字ID", "tg_username": "TG用户名"}]}
