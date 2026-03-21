@@ -2848,12 +2848,13 @@ function renderMembers(members) {
     const isAgent = type !== 'owner';
     const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${globalId.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
 
-    // 操作按钮：外部 agent 显示 /new 和 /stop，内部 agent 显示 cancel
+    // 操作按钮：外部 agent 显示 /new, /reset(通过_meta), 和 /stop，内部 agent 显示 cancel
     let actionBtns = '';
     if (type === 'ext') {
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
           <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="新建会话">🔄 new</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','reset')" class="member-action-btn" title="重置会话 (生成新 session ID)">🔄 reset</button>
           <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="停止当前操作">⏹ stop</button>
           <button onclick="event.stopPropagation();acpStatus('${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="查看状态">📊</button>
         </div>`;
@@ -3954,15 +3955,34 @@ async function restartServices() {
 // ── ACP external agent control ──
 
 async function acpControl(agentName, action) {
-    const actionLabel = action === 'new' ? '新建会话' : '停止当前操作';
+    const actionLabels = {
+        'new': '新建会话',
+        'reset': '重置会话 (新 session ID)',
+        'stop': '停止当前操作'
+    };
+    const actionLabel = actionLabels[action] || action;
     if (!confirm(`确定要对外部 agent「${agentName}」执行 ${actionLabel} 吗？`)) return;
     toast(`⏳ 正在执行 ${actionLabel}...`);
     try {
         const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
+
+        // Build request body based on action type
+        const requestBody = {
+            team: teamName,
+            agent_name: agentName,
+            action: action
+        };
+
+        // For 'reset' action: new session with reset_session flag (--reset-session via CLI)
+        if (action === 'reset') {
+            requestBody.action = 'new';
+            requestBody.reset_session = true;
+        }
+
         const r = await fetch('/proxy_acp_control', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ team: teamName, agent_name: agentName, action: action }),
+            body: JSON.stringify(requestBody),
         });
         const data = await r.json();
         if (r.ok && data.status === 'success') {
