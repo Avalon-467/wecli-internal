@@ -18,6 +18,9 @@ logger = get_logger("ops_service")
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
 
+# Known ACP-compatible tool binaries (must match CLI status platforms list)
+_ACP_KNOWN_TOOLS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+
 # ACP protocol support (optional)
 try:
     from acp import PROTOCOL_VERSION, Client, connect_to_agent
@@ -198,7 +201,13 @@ class OpsService:
     # ------------------------------------------------------------------
 
     async def acp_control(self, req: ACPControlRequest, x_internal_token: str | None):
-        """对外部 ACP agent 执行 /new 或 /stop。"""
+        """对外部 ACP agent 执行 /new 或 /stop。
+
+        Session routing 通过命令行 --session 参数传入（bridge 当前版本不处理 _meta.sessionKey）。
+        reset_session 通过命令行 --reset-session 标志实现。
+        stop 通过在 new_session 时建立连接后直接 cancel(session_id) 实现，
+        因为 bridge 不支持 session/list 方法。
+        """
         self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
 
         agents = _load_team_external_agents(req.user_id, req.team)
@@ -211,7 +220,7 @@ class OpsService:
             raise HTTPException(status_code=400, detail="该 agent 未配置 global_name")
 
         tag = agent_info.get("tag", "").lower()
-        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             raise HTTPException(status_code=500, detail=f"ACP 工具 '{acp_tool}' 未安装")
@@ -224,7 +233,13 @@ class OpsService:
 
         proc = None
         try:
+            # 通过命令行传入 session key（bridge 只认命令行 --session，不处理 _meta.sessionKey）
             cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
+            # reset_session 通过命令行标志实现
+            if req.reset_session:
+                cmd.append("--reset-session")
+                logger.info("acp_control reset_session=true for %s", req.agent_name)
+
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdin=asyncio.subprocess.PIPE,
@@ -248,33 +263,40 @@ class OpsService:
             result: dict = {}
             if req.action == "new":
                 new_session = await asyncio.wait_for(
-                    conn.new_session(mcp_servers=[], cwd=os.getcwd()),
+                    conn.new_session(
+                        mcp_servers=[],
+                        cwd=os.getcwd(),
+                    ),
+                    timeout=10,
+                )
+                session_id = getattr(new_session, "session_id", str(new_session))
+                result = {
+                    "session_id": session_id,
+                    "acp_session": acp_session,
+                    "message": f"已为 {req.agent_name} 创建新 session",
+                }
+                logger.info("acp_control new session_id=%s acp_session=%s", session_id, acp_session)
+
+            elif req.action == "stop":
+                # bridge 不支持 session/list，直接用 new_session 建立连接后 cancel 该 session
+                new_session = await asyncio.wait_for(
+                    conn.new_session(
+                        mcp_servers=[],
+                        cwd=os.getcwd(),
+                    ),
+                    timeout=10,
+                )
+                session_id = getattr(new_session, "session_id", str(new_session))
+                await asyncio.wait_for(
+                    conn.cancel(session_id=session_id),
                     timeout=10,
                 )
                 result = {
-                    "session_id": getattr(new_session, "session_id", str(new_session)),
-                    "message": f"已为 {req.agent_name} 创建新 session",
+                    "cancelled_session": session_id,
+                    "acp_session": acp_session,
+                    "message": f"已取消 {req.agent_name} 的当前操作",
                 }
-
-            elif req.action == "stop":
-                # list_sessions to find the current one, then cancel
-                sessions_resp = await asyncio.wait_for(
-                    conn.list_sessions(),
-                    timeout=10,
-                )
-                sessions_list = getattr(sessions_resp, "sessions", []) or []
-                if sessions_list:
-                    target_sid = sessions_list[-1].session_id
-                    await asyncio.wait_for(
-                        conn.cancel(session_id=target_sid),
-                        timeout=10,
-                    )
-                    result = {
-                        "cancelled_session": target_sid,
-                        "message": f"已取消 {req.agent_name} 的当前操作",
-                    }
-                else:
-                    result = {"message": f"{req.agent_name} 没有活跃 session"}
+                logger.info("acp_control stop cancelled session_id=%s", session_id)
 
             return {"status": "success", "action": req.action, **result}
 
@@ -331,7 +353,7 @@ class OpsService:
         """尝试通过 CLI 获取所有 agent sessions（一次调用，高效）。"""
         # 取第一个 agent 的 tag 来决定 binary
         first_tag = agents[0].get("tag", "").lower() if agents else ""
-        acp_tool = first_tag if first_tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = first_tag if first_tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             return None
@@ -346,8 +368,13 @@ class OpsService:
             if proc.returncode != 0:
                 return None
 
-            all_sessions = json.loads(stdout.decode("utf-8", errors="replace"))
-            if not isinstance(all_sessions, list):
+            raw = json.loads(stdout.decode("utf-8", errors="replace"))
+            # CLI may return {"sessions": [...]} or a bare list
+            if isinstance(raw, dict):
+                all_sessions = raw.get("sessions", [])
+            elif isinstance(raw, list):
+                all_sessions = raw
+            else:
                 return None
 
             # Build global_name -> agent_info mapping
@@ -372,7 +399,11 @@ class OpsService:
             return None
 
     async def _acp_status_single(self, agent_info: dict) -> dict:
-        """通过 ACP 协议查询单个外部 agent 的 session 列表。"""
+        """通过 CLI 查询单个外部 agent 的 session 列表。
+
+        bridge 不支持 session/list 方法，改用 `openclaw sessions --json` 过滤
+        对应 agent 的 session key 前缀来判断状态。
+        """
         name = agent_info.get("name", "")
         global_name = agent_info.get("global_name", "")
         tag = agent_info.get("tag", "").lower()
@@ -383,71 +414,56 @@ class OpsService:
             "tag": agent_info.get("tag", ""),
         }
 
-        if not global_name or not _ACP_AVAILABLE:
-            return {**base_result, "status": "unavailable", "reason": "no global_name or ACP not available"}
+        if not global_name:
+            return {**base_result, "status": "unavailable", "reason": "no global_name"}
 
-        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             return {**base_result, "status": "unavailable", "reason": f"binary '{acp_tool}' not found"}
 
-        acp_session = f"agent:{global_name}:status_probe"
-        proc = None
+        # 用 CLI sessions --json 列出所有 session，过滤 agent:<global_name>: 前缀
+        session_prefix = f"agent:{global_name}:"
         try:
-            cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
             proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.PIPE,
+                acp_bin, "sessions", "--json",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=8)
+            if proc.returncode != 0:
+                return {**base_result, "status": "unavailable", "reason": "CLI sessions failed"}
 
-            safe_stdout = _SecureStreamReader(proc.stdout)
-            client = _ACPClient()
-            conn = connect_to_agent(client, proc.stdin, safe_stdout)
+            raw = json.loads(stdout.decode("utf-8", errors="replace"))
+            # CLI returns {"sessions": [...], ...} or bare list
+            if isinstance(raw, dict):
+                all_sessions = raw.get("sessions", [])
+            elif isinstance(raw, list):
+                all_sessions = raw
+            else:
+                return {**base_result, "status": "unavailable", "reason": "unexpected CLI output"}
 
-            await asyncio.wait_for(
-                conn.initialize(
-                    protocol_version=PROTOCOL_VERSION,
-                    client_capabilities=ClientCapabilities(),
-                    client_info=Implementation(name="teamclaw-status", version="1.0"),
-                ),
-                timeout=8,
-            )
-
-            sessions_resp = await asyncio.wait_for(
-                conn.list_sessions(),
-                timeout=8,
-            )
-            sessions_list = getattr(sessions_resp, "sessions", []) or []
-            session_infos = []
-            for s in sessions_list:
-                session_infos.append({
-                    "session_id": getattr(s, "session_id", str(s)),
-                })
+            # 过滤属于该 agent 的 session（key 以 agent:<global_name>: 开头）
+            agent_sessions = [
+                s for s in all_sessions
+                if str(s.get("key", s.get("session_key", ""))).startswith(session_prefix)
+            ]
 
             return {
                 **base_result,
-                "status": "online" if session_infos else "idle",
-                "session_count": len(session_infos),
-                "sessions": session_infos,
+                "status": "online" if agent_sessions else "idle",
+                "session_count": len(agent_sessions),
+                "sessions": [
+                    {
+                        "session_id": s.get("sessionId", s.get("session_id", s.get("id", ""))),
+                        "key": s.get("key", s.get("session_key", "")),
+                        "age": s.get("ageMs", s.get("age", "")),
+                    }
+                    for s in agent_sessions
+                ],
             }
 
         except asyncio.TimeoutError:
-            return {**base_result, "status": "timeout", "reason": "ACP handshake timeout"}
-        except Exception as e:
+            return {**base_result, "status": "timeout", "reason": "CLI sessions timeout"}
+        except (json.JSONDecodeError, Exception) as e:
             return {**base_result, "status": "error", "reason": str(e)}
-        finally:
-            if proc:
-                try:
-                    proc.stdout.feed_eof()
-                    if proc.stdin:
-                        proc.stdin.close()
-                    proc.terminate()
-                    try:
-                        await asyncio.wait_for(proc.wait(), timeout=1)
-                    except asyncio.TimeoutError:
-                        proc.kill()
-                        await proc.wait()
-                except Exception:
-                    pass

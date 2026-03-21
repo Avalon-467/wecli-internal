@@ -146,6 +146,18 @@ async def list_group_members(group_db_path: str, group_id: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+async def get_group_member_by_global_id(group_db_path: str, group_id: str, global_id: str) -> dict | None:
+    """根据 global_id 查询群内某个成员的信息。"""
+    async with aiosqlite.connect(group_db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT user_id, short_name, global_id, is_agent, member_type, tag FROM group_members WHERE group_id = ? AND global_id = ?",
+            (group_id, global_id),
+        )
+        row = await cursor.fetchone()
+    return dict(row) if row else None
+
+
 async def list_recent_group_messages(group_db_path: str, group_id: str, limit: int = 100) -> list[dict]:
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
