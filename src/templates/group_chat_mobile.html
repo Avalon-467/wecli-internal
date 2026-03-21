@@ -3087,14 +3087,13 @@ async function startPrivateChat(agentKey, agentName, memberType) {
     : agentName;
 
   // Build custom_name (without team_name prefix).
-  // Backend computes: group_id = "{team_name}_{custom_name}" = "_private_" + "_" + customName
-  // So the full group_id will be: _private_{customName}
+  // Backend computes: group_id = "{team_name}_{custom_name}"
+  const actualTeamForId = team || '_private_';
   const safeKey = agentKey.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 24);
-  const teamPart = team ? `_${team.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 12)}` : '';
-  const customName = `private${teamPart}_${safeKey}`;
-  // Full group_id as backend would compute it: _private_ + _ + customName
-  const fullGroupId = `_private__${customName}`;
-  console.log('[DEBUG startPrivateChat] agentKey=', agentKey, 'customName=', customName, 'fullGroupId=', fullGroupId);
+  const customName = `private_${safeKey}`;
+  // Full group_id as backend would compute it: {actualTeam} + _ + customName
+  const fullGroupId = `${actualTeamForId}_${customName}`;
+  console.log('[DEBUG startPrivateChat] agentKey=', agentKey, 'team=', team, 'customName=', customName, 'fullGroupId=', fullGroupId);
 
   // Check if group already exists using the full group_id
   try {
@@ -3116,10 +3115,11 @@ async function startPrivateChat(agentKey, agentName, memberType) {
 
   // Create private group — send customName (without _private_ prefix) as custom_name
   try {
-    console.log('[DEBUG POST creating]', { name: groupName, team_name: '_private_', custom_name: customName });
+    const actualTeam = team || '_private_';
+    console.log('[DEBUG POST creating]', { name: groupName, team_name: actualTeam, custom_name: customName });
     const createResp = await api('POST', '/proxy_groups', {
       name: groupName,
-      team_name: '_private_',
+      team_name: actualTeam,
       custom_name: customName
     });
     console.log('[DEBUG POST result]', createResp);
