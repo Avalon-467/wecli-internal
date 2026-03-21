@@ -58,6 +58,10 @@ Use TeamClaw as a bridge layer for bots, external tools, or other OpenAI-compati
 
 ## Where To Go Next
 
+- Documentation map: [index.md](./index.md)
+- Codebase map: [repo-index.md](./repo-index.md)
 - Installation, Windows / WSL setup, startup expectations, access notes, and audio setup: `SKILL.md`
+- OASIS runtime model and orchestration semantics: [oasis-reference.md](./oasis-reference.md)
+- Runtime architecture and auth model: [runtime-reference.md](./runtime-reference.md)
 - CLI usage: [cli.md](./cli.md)
 - Ports and service map: [ports.md](./ports.md)

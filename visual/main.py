@@ -41,7 +41,7 @@ except FileNotFoundError:
     # Fallback built-in experts if file not found
     DEFAULT_EXPERTS = [
         {"name": "创意专家", "tag": "creative", "persona": "Creative thinker", "temperature": 0.9},
-        {"name": "批判专家", "tag": "critical", "persona": "Critical analyst", "temperature": 0.3},
+        {"name": "PUA专家", "tag": "critical", "persona": "High-pressure reviewer who forces evidence, root-cause thinking, and verification", "temperature": 0.4},
         {"name": "数据分析师", "tag": "data", "persona": "Data-driven analyst", "temperature": 0.5},
         {"name": "综合顾问", "tag": "synthesis", "persona": "Synthesis advisor", "temperature": 0.5},
         {"name": "经济学家", "tag": "economist", "persona": "Economist", "temperature": 0.5},
@@ -257,7 +257,7 @@ def layout_to_yaml(data: dict) -> str:
     {
         "nodes": [
             {"id": "n1", "name": "创意专家", "tag": "creative", "x": 100, "y": 200, "type": "expert"},
-            {"id": "n2", "name": "批判专家", "tag": "critical", "x": 300, "y": 200, "type": "expert"},
+            {"id": "n2", "name": "PUA专家", "tag": "critical", "x": 300, "y": 200, "type": "expert"},
             {"id": "n3", "name": "助手", "tag": "session", "x": 500, "y": 200, "type": "session_agent", "session_id": "abc123"},
             ...
         ],
