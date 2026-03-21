@@ -162,6 +162,14 @@ TeamClaw is no longer just chat + orchestration. It also includes:
 - login tokens and password-based remote access
 - scheduled tasks and system-triggered execution
 
+## Acknowledgements
+
+TeamClaw also benefited from several open-source projects:
+
+- [`msitarzewski/agency-agents`](https://github.com/msitarzewski/agency-agents): inspiration for expanding our preset expert pool
+- [`AGI-Villa/agent-town`](https://github.com/AGI-Villa/agent-town): reference for the interaction and presentation design behind OASIS Town
+- [`tanweai/pua`](https://github.com/tanweai/pua): inspiration for upgrading our original critical expert into a stronger PUA-style reviewer persona
+
 ## Documentation Paths
 
 Start with the level that matches your task:
@@ -356,6 +364,14 @@ TeamClaw 现在不只是“聊天 + 编排”，还包括：
 - 设置页与一键重启
 - 登录 token 与远程密码登录
 - 定时任务与 system trigger 执行
+
+## 致谢
+
+TeamClaw 的一些设计也受到了这些开源项目的启发：
+
+- [`msitarzewski/agency-agents`](https://github.com/msitarzewski/agency-agents)：参考其思路扩展了我们的预设专家池
+- [`AGI-Villa/agent-town`](https://github.com/AGI-Villa/agent-town)：参考其设计实现了 OASIS Town 的交互与表现方式
+- [`tanweai/pua`](https://github.com/tanweai/pua)：用于改进我们原本的批判专家，升级成更强的 PUA 风格专家
 
 ## 文档入口
 
