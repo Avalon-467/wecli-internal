@@ -38,6 +38,9 @@ from session_summary import first_human_title
 
 logger = get_logger("group_service")
 
+# Known ACP-compatible tool binaries (must match CLI status platforms list)
+_ACP_KNOWN_TOOLS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+
 # ACP long-lived connection support
 try:
     from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block, image_block, audio_block
@@ -266,6 +269,7 @@ class GroupService:
         agent_info: dict,
         message: str,
         attachments: list[Attachment] | None = None,
+        metadata: dict | None = None,
     ) -> str | None:
         """Send message to external agent via ACP protocol.
 
@@ -273,6 +277,7 @@ class GroupService:
             agent_info: {"global_name", "tag", "api_url", "api_key", "model", ...}
             message: The message to send (already contains teamclaw_type instruction in prompt)
             attachments: Optional list of Attachment objects (images/audio/files)
+            metadata: Optional dict for ACP _meta field control (e.g., resetSession)
 
         Returns:
             Agent response text, or None if failed.
@@ -288,7 +293,7 @@ class GroupService:
             return None
 
         # Determine ACP tool binary from tag
-        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
             logger.warning("ACP binary '%s' not found, falling back to HTTP", acp_tool)
@@ -317,7 +322,12 @@ class GroupService:
                 client_info=Implementation(name="teamclaw-group", version="1.0"),
             )
 
-            session = await conn.new_session(mcp_servers=[], cwd=os.getcwd())
+            # Support resetSession via _meta field
+            session = await conn.new_session(
+                mcp_servers=[],
+                cwd=os.getcwd(),
+                metadata=metadata
+            )
 
             # Build prompt blocks: text + optional multimodal attachments
             prompt_blocks = [text_block(message)]
@@ -343,6 +353,7 @@ class GroupService:
             await conn.prompt(
                 session_id=session.session_id,
                 prompt=prompt_blocks,
+                metadata=metadata,
             )
 
             reply = client.get_and_clear_text()

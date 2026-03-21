@@ -16,6 +16,7 @@ API token 等配置，并写入 TeamClaw 的 config/.env。
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 
@@ -158,16 +159,37 @@ def parse_json_output(raw):
 
 def print_install_guide():
     """输出推荐的 OpenClaw 安装与初始化流程。"""
+    is_windows = os.name == "nt"
+    sync_cmd = (
+        r"powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 check-openclaw"
+        if is_windows
+        else "bash selfskill/scripts/run.sh check-openclaw"
+    )
     print("OpenClaw 安装流程（本地推荐）:")
     print("  1. 确保 Node.js >= 22")
     print("  2. 安装 CLI: npm install -g openclaw@latest --ignore-scripts")
-    print("  3. 确认 openclaw 已在 PATH 中；必要时把 $(npm prefix -g)/bin 加入 PATH")
-    print("  4. 运行初始化向导: openclaw onboard --install-daemon")
-    print("     如果要复用 TeamClaw 的 OpenAI key，向导里选择 openai-api-key")
+    if is_windows:
+        print("  3. Windows / 自动化场景优先使用非交互 onboarding:")
+        print("     openclaw onboard --non-interactive --accept-risk --install-daemon")
+        print("     如需复用 TeamClaw 的 OpenAI key，可追加:")
+        print("     openclaw onboard --non-interactive --accept-risk --install-daemon --openai-api-key <LLM_API_KEY>")
+    else:
+        print("  3. 本地交互模式: openclaw onboard --install-daemon")
+        print("     自动化 / 无交互模式: openclaw onboard --non-interactive --accept-risk --install-daemon")
+    print("  4. 确认 openclaw 已在 PATH 中；必要时补全 npm 全局 bin 路径")
     print("  5. 启用 HTTP Chat Completions: openclaw config set gateway.http.endpoints.chatCompletions.enabled true")
     print("  6. 重启 Gateway: openclaw gateway restart")
-    print("  7. 完成后执行: python selfskill/scripts/configure_openclaw.py --auto-detect")
+    print(f"  7. 完成后执行: {sync_cmd}")
     print("     这一步会自动同步 TeamClaw .env，并清理缺失 transcript 的 session 坏索引")
+    print("  8. 如果 TeamClaw 已在运行，再执行一次 stop -> start，让 OASIS 重新加载 openclaw CLI")
+    if is_windows:
+        print("")
+        print("Windows 本地控制台若提示 'gateway token missing'，有两种做法：")
+        print("  A. 保持 token 模式：把 OPENCLAW_GATEWAY_TOKEN 粘贴到 Control UI settings")
+        print("  B. 仅本机 loopback 调试：")
+        print("     openclaw config set gateway.auth.mode none")
+        print("     openclaw config unset gateway.auth.token")
+        print("     openclaw gateway restart")
     print("")
     print("自动化安装时，可使用最小本地模式：")
     print("  TOKEN=$(python - <<'PY'")
@@ -190,13 +212,22 @@ def print_install_guide():
 
 def detect_gateway_runtime():
     """检测 gateway 运行状态。"""
-    rc, out, _ = run_cmd(["openclaw", "gateway", "status"], timeout=20)
-    if rc != 0:
-        return None
-    if "Runtime: running" in out:
+    rc, out, err = run_cmd(["openclaw", "gateway", "status"], timeout=20)
+    text = "\n".join(part for part in (out, err) if part)
+    if "Runtime: running" in text:
         return "running"
-    if "Runtime: stopped" in out or "Gateway not running" in out:
+    if "Runtime: stopped" in text or "Gateway not running" in text:
         return "stopped"
+    port = detect_gateway_port() or DEFAULT_GATEWAY_PORT
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=2):
+            return "running"
+    except OSError:
+        if rc == 0 and not text:
+            return None
+        return "stopped"
+    if rc == 0 and not text:
+        return None
     return None
 
 
@@ -314,6 +345,20 @@ def detect_gateway_port():
             port = line.strip()
             if port.isdigit():
                 return int(port)
+    return None
+
+
+def detect_gateway_auth_mode():
+    """探测 OpenClaw gateway.auth.mode。"""
+    mode = get_config_value("gateway", "auth", "mode")
+    if isinstance(mode, str) and mode.strip():
+        return mode.strip().lower()
+
+    rc, out, _ = run_cmd(["openclaw", "config", "get", "gateway.auth.mode"])
+    if rc == 0 and out.strip():
+        value = parse_non_banner_value(out)
+        if value:
+            return value.strip().lower()
     return None
 
 
@@ -525,6 +570,15 @@ def auto_detect_and_configure():
         print("   openclaw config set gateway.http.endpoints.chatCompletions.enabled true")
         print("   openclaw gateway restart")
 
+    auth_mode = detect_gateway_auth_mode()
+    print("\n🔍 探测 Gateway 认证模式...")
+    if auth_mode:
+        print(f"   Gateway Auth: {auth_mode}")
+        if auth_mode == "none":
+            print("   ℹ️ 当前为 loopback + 无认证控制台，浏览器访问无需再粘贴 token")
+    else:
+        print("   ℹ️ 未能探测 gateway.auth.mode，后续按 token 模式兼容处理")
+
     # 1. 探测 gateway 端口 → OPENCLAW_API_URL
     print("\n🔍 探测 Gateway 端口...")
     port = detect_gateway_port()
@@ -552,10 +606,18 @@ def auto_detect_and_configure():
         changes += 1
     else:
         _, kvs = read_env()
-        if "OPENCLAW_GATEWAY_TOKEN" in kvs:
+        if auth_mode == "none":
+            if "OPENCLAW_GATEWAY_TOKEN" in kvs and kvs["OPENCLAW_GATEWAY_TOKEN"]:
+                print("   ℹ️ Gateway 当前为 auth=none；保留 .env 中已有 token 供兼容调用使用")
+            else:
+                print("   ℹ️ Gateway 当前为 auth=none；无需额外 token")
+        elif "OPENCLAW_GATEWAY_TOKEN" in kvs:
             print("   ⚠️ 无法自动探测 token，保留现有配置")
         else:
-            print("   ℹ️ 未检测到 gateway token（CLI 模式下通常不需要）")
+            if auth_mode and auth_mode != "token":
+                print(f"   ℹ️ 当前 auth={auth_mode}；未检测到 gateway token")
+            else:
+                print("   ℹ️ 未检测到 gateway token（CLI 模式下通常不需要）")
 
     # 3. 探测 sessions 文件 → OPENCLAW_SESSIONS_FILE
     print("\n🔍 探测 Sessions 文件...")
@@ -596,7 +658,10 @@ def auto_detect_and_configure():
 
     print("\n💡 OpenClaw 集成要点：")
     print("   • OpenClaw Agent 优先通过 CLI 调用（无需额外配置）")
-    print("   • HTTP 回退模式需要 OPENCLAW_API_URL + OPENCLAW_GATEWAY_TOKEN")
+    if auth_mode == "none":
+        print("   • HTTP 回退模式至少需要 OPENCLAW_API_URL；auth=none 时 token 可留空")
+    else:
+        print("   • HTTP 回退模式通常需要 OPENCLAW_API_URL + OPENCLAW_GATEWAY_TOKEN")
     print("   • 前端画布需要 OPENCLAW_SESSIONS_FILE 来加载 Agent sessions")
 
     # 4. 初始化 workspace 默认模板
@@ -922,8 +987,22 @@ def show_status():
     else:
         print("⚠️ HTTP Chat Completions: 未开启")
 
+    auth_mode = detect_gateway_auth_mode()
+    if auth_mode:
+        if auth_mode == "none":
+            print("✅ Gateway Auth: none（loopback 下控制台无需 token）")
+        else:
+            print(f"✅ Gateway Auth: {auth_mode}")
+    else:
+        print("ℹ️ Gateway Auth: 未知")
+
     token = detect_gateway_token()
-    if token:
+    if auth_mode == "none":
+        if token:
+            print(f"ℹ️ Gateway Token: {mask_secret(token)}（当前 auth=none，可选）")
+        else:
+            print("ℹ️ Gateway Token: 当前 auth=none，不需要")
+    elif token:
         print(f"✅ Gateway Token: {mask_secret(token)}")
     else:
         print("ℹ️ Gateway Token: 未配置（CLI 模式不需要）")

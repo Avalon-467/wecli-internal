@@ -242,6 +242,13 @@ case "${1:-help}" in
             echo ""
             echo "🔍 自动探测 OpenClaw 配置..."
             python selfskill/scripts/configure_openclaw.py --auto-detect
+            if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+                echo ""
+                echo "💡 如果 TeamClaw 在安装或重配 OpenClaw 之前已启动，请执行一次 stop -> start，"
+                echo "   让 OASIS 重新加载 openclaw CLI 和 gateway 设置："
+                echo "   bash selfskill/scripts/run.sh stop"
+                echo "   bash selfskill/scripts/run.sh start"
+            fi
             echo ""
             echo "=== OpenClaw 检测完成 ==="
             exit 0
@@ -325,8 +332,14 @@ case "${1:-help}" in
                     python selfskill/scripts/configure_openclaw.py --init-workspace
 
                     echo ""
-                    echo "📋 下一步：运行 OpenClaw 初始化向导"
-                    echo "   openclaw onboard --install-daemon"
+                    echo "📋 下一步：完成 OpenClaw onboarding"
+                    echo "   本地交互模式: openclaw onboard --install-daemon"
+                    echo "   自动化 / 无交互模式: openclaw onboard --non-interactive --accept-risk --install-daemon"
+                    echo "   如需复用现有 OpenAI key，可追加: --openai-api-key <LLM_API_KEY>"
+                    echo ""
+                    echo "   之后启用 TeamClaw 所需的 HTTP 兼容端点："
+                    echo "   openclaw config set gateway.http.endpoints.chatCompletions.enabled true"
+                    echo "   openclaw gateway restart"
                     echo ""
                     echo "   向导完成后，再次运行此命令以自动配置 TeamClaw 集成："
                     echo "   bash selfskill/scripts/run.sh check-openclaw"
