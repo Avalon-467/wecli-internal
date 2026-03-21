@@ -753,9 +753,12 @@ class MiniTimeAgent:
     # ------------------------------------------------------------------
     # Public interface: task management
     # ------------------------------------------------------------------
-    async def cancel_task(self, user_id: str):
-        """Cancel the active streaming task for a user."""
-        await self._task_registry.cancel(user_id)
+    async def cancel_task(self, user_id: str) -> bool:
+        """Cancel the active streaming task for a user.
+
+        Returns ``True`` if a running task was found and cancelled.
+        """
+        return await self._task_registry.cancel(user_id)
 
     def register_task(self, user_id: str, task: asyncio.Task):
         """Register an active streaming task for a user."""

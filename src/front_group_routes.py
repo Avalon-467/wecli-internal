@@ -223,3 +223,55 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             return jsonify(r.json()), r.status_code
         except Exception as e:
             return jsonify({"error": str(e)}), 500
+
+    # ── ACP external agent management ──
+
+    @app.route("/proxy_acp_control", methods=["POST"])
+    def proxy_acp_control():
+        """代理 ACP /new 和 /stop 操作到后端。"""
+        user_id = session.get("user_id", "")
+        if not user_id:
+            return jsonify({"error": "未登录"}), 401
+        try:
+            data = request.get_json(silent=True) or {}
+            data["user_id"] = user_id
+            r = requests.post(
+                "http://127.0.0.1:{port}/acp_control".format(port=port_agent),
+                json=data,
+                headers={"X-Internal-Token": internal_token},
+                timeout=20,
+            )
+            try:
+                resp_data = r.json()
+            except Exception:
+                resp_data = {"error": r.text or "Unknown error"}
+            return jsonify(resp_data), r.status_code
+        except requests.exceptions.Timeout:
+            return jsonify({"error": "ACP 操作超时"}), 504
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/proxy_acp_status", methods=["POST"])
+    def proxy_acp_status():
+        """代理 ACP 状态查询到后端。"""
+        user_id = session.get("user_id", "")
+        if not user_id:
+            return jsonify({"error": "未登录"}), 401
+        try:
+            data = request.get_json(silent=True) or {}
+            data["user_id"] = user_id
+            r = requests.post(
+                "http://127.0.0.1:{port}/acp_status".format(port=port_agent),
+                json=data,
+                headers={"X-Internal-Token": internal_token},
+                timeout=15,
+            )
+            try:
+                resp_data = r.json()
+            except Exception:
+                resp_data = {"error": r.text or "Unknown error"}
+            return jsonify(resp_data), r.status_code
+        except requests.exceptions.Timeout:
+            return jsonify({"error": "状态查询超时"}), 504
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500

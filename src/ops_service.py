@@ -1,4 +1,7 @@
+import asyncio
+import json
 import os
+import shutil
 from typing import Any, Callable
 
 import httpx
@@ -7,9 +10,79 @@ from fastapi.responses import StreamingResponse
 
 from auth_utils import extract_user_password_session, is_internal_bearer, parse_bearer_parts
 from logging_utils import get_logger
-from ops_models import CancelRequest, LoginRequest, TTSRequest
+from ops_models import ACPControlRequest, ACPStatusRequest, CancelRequest, LoginRequest, TTSRequest
 
 logger = get_logger("ops_service")
+
+# Project root for team-scoped paths
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
+
+# ACP protocol support (optional)
+try:
+    from acp import PROTOCOL_VERSION, Client, connect_to_agent
+    from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
+    _ACP_AVAILABLE = True
+except ImportError:
+    _ACP_AVAILABLE = False
+
+
+if _ACP_AVAILABLE:
+    class _SecureStreamReader(asyncio.StreamReader):
+        """Wraps subprocess stdout, only passing JSON-RPC lines."""
+        def __init__(self, real_reader, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._real_reader = real_reader
+
+        async def readline(self):
+            while True:
+                line = await self._real_reader.readline()
+                if not line:
+                    return b""
+                if line.strip().startswith(b'{'):
+                    return line
+                continue
+
+    class _ACPClient(Client):
+        """Minimal ACP client for control operations."""
+        def __init__(self):
+            self.chunks: list[str] = []
+
+        async def session_update(self, session_id, update, **kwargs):
+            if isinstance(update, AgentMessageChunk) and hasattr(update.content, 'text'):
+                self.chunks.append(update.content.text)
+
+
+def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
+    """Load external agents from team's external_agents.json."""
+    if not user_id or not team:
+        return []
+    path = os.path.join(_PROJECT_ROOT, "data", "user_files", user_id, "teams", team, "external_agents.json")
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            return []
+        result = []
+        for a in data:
+            if not isinstance(a, dict) or "name" not in a:
+                continue
+            ext_config = a.get("config") or a.get("meta") or {}
+            result.append({
+                "user_id": "ext",
+                "session_id": a.get("name", ""),
+                "member_type": "ext",
+                "name": a.get("name", ""),
+                "tag": a.get("tag", ""),
+                "global_name": a.get("global_name", ""),
+                "api_url": ext_config.get("api_url", ""),
+                "api_key": ext_config.get("api_key", ""),
+                "model": ext_config.get("model", ""),
+            })
+        return result
+    except Exception:
+        return []
 
 
 class OpsService:
@@ -49,8 +122,10 @@ class OpsService:
         self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
         task_key = f"{req.user_id}#{req.session_id}"
         logger.info("cancel user=%s session=%s", req.user_id, req.session_id)
-        await self.agent.cancel_task(task_key)
-        return {"status": "success", "message": "已终止"}
+        actually_cancelled = await self.agent.cancel_task(task_key)
+        if actually_cancelled:
+            return {"status": "success", "message": "已终止", "cancelled": True}
+        return {"status": "success", "message": "当前没有运行中的任务", "cancelled": False}
 
     async def text_to_speech(self, req: TTSRequest, x_internal_token: str | None):
         self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
@@ -101,3 +176,262 @@ class OpsService:
             media_type="audio/mpeg",
             headers={"Content-Disposition": "inline; filename=tts_output.mp3"},
         )
+
+    # ------------------------------------------------------------------
+    # ACP external agent management
+    # ------------------------------------------------------------------
+
+    async def acp_control(self, req: ACPControlRequest, x_internal_token: str | None):
+        """对外部 ACP agent 执行 /new 或 /stop。"""
+        self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
+
+        agents = _load_team_external_agents(req.user_id, req.team)
+        agent_info = next((a for a in agents if a["name"] == req.agent_name), None)
+        if not agent_info:
+            raise HTTPException(status_code=404, detail=f"外部 agent '{req.agent_name}' 未找到")
+
+        global_name = agent_info.get("global_name", "")
+        if not global_name:
+            raise HTTPException(status_code=400, detail="该 agent 未配置 global_name")
+
+        tag = agent_info.get("tag", "").lower()
+        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_bin = shutil.which(acp_tool)
+        if not acp_bin:
+            raise HTTPException(status_code=500, detail=f"ACP 工具 '{acp_tool}' 未安装")
+
+        if not _ACP_AVAILABLE:
+            raise HTTPException(status_code=500, detail="ACP 协议库不可用")
+
+        acp_session = f"agent:{global_name}:group_chat"
+        logger.info("acp_control action=%s agent=%s session=%s", req.action, req.agent_name, acp_session)
+
+        proc = None
+        try:
+            cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            safe_stdout = _SecureStreamReader(proc.stdout)
+            client = _ACPClient()
+            conn = connect_to_agent(client, proc.stdin, safe_stdout)
+
+            await asyncio.wait_for(
+                conn.initialize(
+                    protocol_version=PROTOCOL_VERSION,
+                    client_capabilities=ClientCapabilities(),
+                    client_info=Implementation(name="teamclaw-ops", version="1.0"),
+                ),
+                timeout=10,
+            )
+
+            result: dict = {}
+            if req.action == "new":
+                new_session = await asyncio.wait_for(
+                    conn.new_session(mcp_servers=[], cwd=os.getcwd()),
+                    timeout=10,
+                )
+                result = {
+                    "session_id": getattr(new_session, "session_id", str(new_session)),
+                    "message": f"已为 {req.agent_name} 创建新 session",
+                }
+
+            elif req.action == "stop":
+                # list_sessions to find the current one, then cancel
+                sessions_resp = await asyncio.wait_for(
+                    conn.list_sessions(),
+                    timeout=10,
+                )
+                sessions_list = getattr(sessions_resp, "sessions", []) or []
+                if sessions_list:
+                    target_sid = sessions_list[-1].session_id
+                    await asyncio.wait_for(
+                        conn.cancel(session_id=target_sid),
+                        timeout=10,
+                    )
+                    result = {
+                        "cancelled_session": target_sid,
+                        "message": f"已取消 {req.agent_name} 的当前操作",
+                    }
+                else:
+                    result = {"message": f"{req.agent_name} 没有活跃 session"}
+
+            return {"status": "success", "action": req.action, **result}
+
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=504, detail="ACP 操作超时")
+        except Exception as e:
+            logger.warning("acp_control failed: %s", e)
+            raise HTTPException(status_code=500, detail=f"ACP 操作失败: {e}")
+        finally:
+            if proc:
+                try:
+                    proc.stdout.feed_eof()
+                    if proc.stdin:
+                        proc.stdin.close()
+                    proc.terminate()
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=1)
+                    except asyncio.TimeoutError:
+                        proc.kill()
+                        await proc.wait()
+                except Exception:
+                    pass
+
+    async def acp_status(self, req: ACPStatusRequest, x_internal_token: str | None):
+        """查询外部 agent 的 session 状态列表。
+
+        优先走 CLI `openclaw sessions --all-agents --json` 获取全局状态，
+        如 CLI 不支持则逐个通过 ACP 协议 list_sessions。
+        """
+        self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
+
+        agents = _load_team_external_agents(req.user_id, req.team)
+        if req.agent_name:
+            agents = [a for a in agents if a["name"] == req.agent_name]
+
+        if not agents:
+            return {"status": "success", "agents": []}
+
+        results = []
+
+        # 方案 A: 尝试 CLI 快速获取
+        cli_data = await self._acp_status_via_cli(agents)
+        if cli_data is not None:
+            return {"status": "success", "agents": cli_data}
+
+        # 方案 B: 逐个走 ACP 协议
+        for agent_info in agents:
+            status_info = await self._acp_status_single(agent_info)
+            results.append(status_info)
+
+        return {"status": "success", "agents": results}
+
+    async def _acp_status_via_cli(self, agents: list[dict]) -> list[dict] | None:
+        """尝试通过 CLI 获取所有 agent sessions（一次调用，高效）。"""
+        # 取第一个 agent 的 tag 来决定 binary
+        first_tag = agents[0].get("tag", "").lower() if agents else ""
+        acp_tool = first_tag if first_tag in {"openclaw", "codex"} else "openclaw"
+        acp_bin = shutil.which(acp_tool)
+        if not acp_bin:
+            return None
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                acp_bin, "sessions", "--all-agents", "--json",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=8)
+            if proc.returncode != 0:
+                return None
+
+            all_sessions = json.loads(stdout.decode("utf-8", errors="replace"))
+            if not isinstance(all_sessions, list):
+                return None
+
+            # Build global_name -> agent_info mapping
+            gname_map = {a["global_name"]: a for a in agents if a.get("global_name")}
+
+            results = []
+            for agent_info in agents:
+                gn = agent_info.get("global_name", "")
+                agent_sessions = [s for s in all_sessions if s.get("agent") == gn]
+                results.append({
+                    "name": agent_info["name"],
+                    "global_name": gn,
+                    "tag": agent_info.get("tag", ""),
+                    "status": "online" if agent_sessions else "idle",
+                    "session_count": len(agent_sessions),
+                    "sessions": agent_sessions,
+                })
+            return results
+
+        except (asyncio.TimeoutError, json.JSONDecodeError, Exception) as e:
+            logger.debug("CLI status fallback: %s", e)
+            return None
+
+    async def _acp_status_single(self, agent_info: dict) -> dict:
+        """通过 ACP 协议查询单个外部 agent 的 session 列表。"""
+        name = agent_info.get("name", "")
+        global_name = agent_info.get("global_name", "")
+        tag = agent_info.get("tag", "").lower()
+
+        base_result = {
+            "name": name,
+            "global_name": global_name,
+            "tag": agent_info.get("tag", ""),
+        }
+
+        if not global_name or not _ACP_AVAILABLE:
+            return {**base_result, "status": "unavailable", "reason": "no global_name or ACP not available"}
+
+        acp_tool = tag if tag in {"openclaw", "codex"} else "openclaw"
+        acp_bin = shutil.which(acp_tool)
+        if not acp_bin:
+            return {**base_result, "status": "unavailable", "reason": f"binary '{acp_tool}' not found"}
+
+        acp_session = f"agent:{global_name}:status_probe"
+        proc = None
+        try:
+            cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+            safe_stdout = _SecureStreamReader(proc.stdout)
+            client = _ACPClient()
+            conn = connect_to_agent(client, proc.stdin, safe_stdout)
+
+            await asyncio.wait_for(
+                conn.initialize(
+                    protocol_version=PROTOCOL_VERSION,
+                    client_capabilities=ClientCapabilities(),
+                    client_info=Implementation(name="teamclaw-status", version="1.0"),
+                ),
+                timeout=8,
+            )
+
+            sessions_resp = await asyncio.wait_for(
+                conn.list_sessions(),
+                timeout=8,
+            )
+            sessions_list = getattr(sessions_resp, "sessions", []) or []
+            session_infos = []
+            for s in sessions_list:
+                session_infos.append({
+                    "session_id": getattr(s, "session_id", str(s)),
+                })
+
+            return {
+                **base_result,
+                "status": "online" if session_infos else "idle",
+                "session_count": len(session_infos),
+                "sessions": session_infos,
+            }
+
+        except asyncio.TimeoutError:
+            return {**base_result, "status": "timeout", "reason": "ACP handshake timeout"}
+        except Exception as e:
+            return {**base_result, "status": "error", "reason": str(e)}
+        finally:
+            if proc:
+                try:
+                    proc.stdout.feed_eof()
+                    if proc.stdin:
+                        proc.stdin.close()
+                    proc.terminate()
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=1)
+                    except asyncio.TimeoutError:
+                        proc.kill()
+                        await proc.wait()
+                except Exception:
+                    pass

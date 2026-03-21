@@ -14,12 +14,19 @@ class TaskRegistry:
             self._task_lock = asyncio.Lock()
         return self._task_lock
 
-    async def cancel(self, task_key: str, timeout_seconds: float = 5.0) -> None:
+    async def cancel(self, task_key: str, timeout_seconds: float = 5.0) -> bool:
+        """Cancel the active task for *task_key*.
+
+        Returns ``True`` if a running task was actually found and cancelled,
+        ``False`` if no active task existed for the key.
+        """
         lock = await self._get_task_lock()
         async with lock:
             task = self._active_tasks.get(task_key)
+            actually_cancelled = False
             if task and not task.done():
                 task.cancel()
+                actually_cancelled = True
                 try:
                     await asyncio.wait_for(
                         asyncio.ensure_future(self._wait_task(task)),
@@ -39,6 +46,7 @@ class TaskRegistry:
                 except (asyncio.CancelledError, Exception):
                     pass
             self._active_tasks.pop(task_key, None)
+            return actually_cancelled
 
     @staticmethod
     async def _wait_task(task: asyncio.Task) -> None:

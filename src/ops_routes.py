@@ -2,7 +2,7 @@ from typing import Any, Callable
 
 from fastapi import APIRouter, Header
 
-from ops_models import CancelRequest, LoginRequest, TTSRequest
+from ops_models import ACPControlRequest, ACPStatusRequest, CancelRequest, LoginRequest, TTSRequest
 from ops_service import OpsService
 
 
@@ -40,5 +40,13 @@ def create_ops_router(
     @router.post("/tts")
     async def text_to_speech(req: TTSRequest, x_internal_token: str | None = Header(None)):
         return await service.text_to_speech(req, x_internal_token)
+
+    @router.post("/acp_control")
+    async def acp_control(req: ACPControlRequest, x_internal_token: str | None = Header(None)):
+        return await service.acp_control(req, x_internal_token)
+
+    @router.post("/acp_status")
+    async def acp_status(req: ACPStatusRequest, x_internal_token: str | None = Header(None)):
+        return await service.acp_status(req, x_internal_token)
 
     return router

@@ -561,6 +561,14 @@
   .member-info { margin-left: 10px; }
   .member-name { font-size: 14px; font-weight: 500; }
   .member-tag  { font-size: 12px; color: var(--text-secondary); }
+  .member-action-btn {
+    padding: 2px 8px; font-size: 11px; border-radius: 4px;
+    border: 1px solid var(--border); background: var(--bg-secondary);
+    color: var(--text); cursor: pointer; white-space: nowrap;
+  }
+  .member-action-btn:hover { background: var(--bg-hover, #e5e7eb); }
+  .member-action-btn.member-action-danger { color: #ef4444; border-color: #fca5a5; }
+  .member-action-btn.member-action-danger:hover { background: #fee2e2; }
 
   .drawer-actions {
     padding: 12px 14px;
@@ -2829,12 +2837,31 @@ function renderMembers(members) {
     const initial = getInitial(name);
     const isAgent = type !== 'owner';
     const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
+
+    // 操作按钮：外部 agent 显示 /new 和 /stop，内部 agent 显示 cancel
+    let actionBtns = '';
+    if (type === 'ext') {
+      actionBtns = `
+        <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
+          <button onclick="event.stopPropagation();acpControl('${sid.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="新建会话">🔄 new</button>
+          <button onclick="event.stopPropagation();acpControl('${sid.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="停止当前操作">⏹ stop</button>
+          <button onclick="event.stopPropagation();acpStatus('${sid.replace(/'/g, "\\'")}')" class="member-action-btn" title="查看状态">📊</button>
+        </div>`;
+    } else if (type === 'oasis') {
+      actionBtns = `
+        <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
+          <button onclick="event.stopPropagation();cancelInternalAgent('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}')" class="member-action-btn member-action-danger" title="终止当前任务">⏹ 终止</button>
+          <button onclick="event.stopPropagation();deleteInternalSession('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}')" class="member-action-btn" title="清除历史">🗑 清除历史</button>
+        </div>`;
+    }
+
     return `
       <div class="member-item" onclick="insertMention('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
         <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail('${uid.replace(/'/g, "\\'")}#${sid.replace(/'/g, "\\'")}')" title="查看详情"` : ''}>${initial}</div>
         <div class="member-info" style="flex:1;">
           <div class="member-name">${esc(name)}</div>
           <div class="member-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
+          ${actionBtns}
         </div>
         ${removeBtn}
       </div>`;
@@ -3662,6 +3689,11 @@ async function loadProfile() {
         <span class="profile-row-label">系统设置</span>
         <span class="profile-row-arrow">›</span>
       </div>
+      <div class="profile-row" onclick="restartTeamclaw()">
+        <span class="profile-row-icon">🔄</span>
+        <span class="profile-row-label">重启 Teamclaw</span>
+        <span class="profile-row-arrow">›</span>
+      </div>
       <div class="profile-row" onclick="showAbout()">
         <span class="profile-row-icon">ℹ️</span>
         <span class="profile-row-label">关于</span>
@@ -3885,6 +3917,118 @@ async function restartServices() {
         // 网络断开说明服务已在重启中
         toast('✅ 服务正在重启，页面将在 15 秒后刷新');
         closeSettings();
+        setTimeout(() => location.reload(), 15000);
+    }
+}
+
+// ── ACP external agent control ──
+
+async function acpControl(agentName, action) {
+    const actionLabel = action === 'new' ? '新建会话' : '停止当前操作';
+    if (!confirm(`确定要对外部 agent「${agentName}」执行 ${actionLabel} 吗？`)) return;
+    toast(`⏳ 正在执行 ${actionLabel}...`);
+    try {
+        const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
+        const r = await fetch('/proxy_acp_control', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ team: teamName, agent_name: agentName, action: action }),
+        });
+        const data = await r.json();
+        if (r.ok && data.status === 'success') {
+            toast(`✅ ${data.message || actionLabel + '成功'}`);
+        } else {
+            toast(`❌ ${data.detail || data.error || actionLabel + '失败'}`);
+        }
+    } catch (e) {
+        toast('❌ 请求失败: ' + e.message);
+    }
+}
+
+async function acpStatus(agentName) {
+    toast('⏳ 查询状态中...');
+    try {
+        const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
+        const r = await fetch('/proxy_acp_status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ team: teamName, agent_name: agentName }),
+        });
+        const data = await r.json();
+        if (r.ok && data.status === 'success' && data.agents && data.agents.length > 0) {
+            const a = data.agents[0];
+            const statusEmoji = a.status === 'online' ? '🟢' : a.status === 'idle' ? '⚪' : '🔴';
+            let msg = `${statusEmoji} ${a.name}\n状态: ${a.status}\nSessions: ${a.session_count || 0}`;
+            if (a.sessions && a.sessions.length > 0) {
+                msg += '\n' + a.sessions.map(s => `  · ${s.session_id || s.agent || JSON.stringify(s)}`).join('\n');
+            }
+            if (a.reason) msg += `\n原因: ${a.reason}`;
+            alert(msg);
+        } else {
+            toast('ℹ️ ' + (data.error || data.detail || '无状态信息'));
+        }
+    } catch (e) {
+        toast('❌ 查询失败: ' + e.message);
+    }
+}
+
+async function cancelInternalAgent(uid, sid) {
+    if (!confirm(`确定要终止内部 agent「${sid}」的当前任务吗？`)) return;
+    toast('⏳ 正在终止...');
+    try {
+        const r = await fetch('/proxy_cancel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: sid }),
+        });
+        const data = await r.json();
+        if (r.ok) {
+            if (data.cancelled === false) {
+                toast('ℹ️ 当前没有运行中的任务');
+            } else {
+                toast('✅ 已终止');
+            }
+        } else {
+            toast('❌ ' + (data.detail || data.error || '终止失败'));
+        }
+    } catch (e) {
+        toast('❌ 请求失败: ' + e.message);
+    }
+}
+
+async function deleteInternalSession(uid, sid) {
+    if (!confirm(`确定要清除内部 agent「${sid}」的会话历史吗？此操作不可恢复。`)) return;
+    toast('⏳ 正在清除...');
+    try {
+        const r = await fetch('/proxy_delete_session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: sid }),
+        });
+        const data = await r.json();
+        if (r.ok) {
+            toast('✅ 历史已清除');
+        } else {
+            toast('❌ ' + (data.detail || data.error || '清除失败'));
+        }
+    } catch (e) {
+        toast('❌ 请求失败: ' + e.message);
+    }
+}
+
+async function restartTeamclaw() {
+    if (!confirm('确定要重启 Teamclaw 吗？这将中断当前所有连接，服务将在约 15 秒后恢复。')) return;
+    toast('🔄 正在重启 Teamclaw...');
+    try {
+        await fetch('/proxy_restart', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        toast('✅ 重启信号已发送，页面将在 15 秒后刷新');
+        setTimeout(() => location.reload(), 15000);
+    } catch (e) {
+        // 网络断开说明服务已在重启中
+        toast('✅ 服务正在重启，页面将在 15 秒后刷新');
         setTimeout(() => location.reload(), 15000);
     }
 }
