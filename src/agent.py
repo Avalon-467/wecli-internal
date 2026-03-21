@@ -260,17 +260,21 @@ class MiniTimeAgent:
     def _build_chat_rules(self, state: AgentState) -> str:
         """根据消息上下文动态组装聊天行为规则。
 
-        - 检测最后一条 HumanMessage 是否包含 [群聊 xxx 成员数:N] 前缀
-        - 群聊：注入群聊通用规则 + 根据成员数选择小群/大群规则
+        - 检测最后一条 HumanMessage 是否包含 [私聊] 或 [群聊 xxx 成员数:N] 前缀
         - 私聊：注入私聊规则
+        - 群聊：注入群聊通用规则 + 根据成员数选择小群/大群规则
         """
         messages = state.get("messages", [])
-        # 从最后一条 HumanMessage 中检测群聊标记
+        # 从最后一条 HumanMessage 中检测场景标记
         last_human_text = ""
         for m in reversed(messages):
             if isinstance(m, HumanMessage):
                 last_human_text = m.content if isinstance(m.content, str) else str(m.content)
                 break
+
+        # 优先检测私聊标记
+        if "[私聊]" in last_human_text:
+            return self._prompts.get("private_chat_rules", "")
 
         # 匹配 [群聊 xxx 成员数:N] 格式
         group_match = re.search(r"\[群聊\s+\S+\s+成员数:(\d+)\]", last_human_text)
@@ -290,7 +294,7 @@ class MiniTimeAgent:
                 size_rules = self._prompts.get("group_chat_large", "")
                 group_rules = self._prompts.get("group_chat_rules", "")
                 return group_rules.replace("{size_specific_rules}", size_rules)
-            # 私聊场景
+            # 默认私聊场景
             return self._prompts.get("private_chat_rules", "")
 
     # ------------------------------------------------------------------

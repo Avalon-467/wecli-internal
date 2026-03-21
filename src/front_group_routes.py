@@ -31,8 +31,8 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             body = request.get_json(silent=True) or {}
             print(f"[DEBUG proxy_create_group] body={body}")
             # Validate required fields before forwarding
-            if not body.get("name") or not body.get("team_name"):
-                return jsonify({"error": "缺少必填字段: name 和 team_name"}), 400
+            if not body.get("name"):
+                return jsonify({"error": "缺少必填字段: name"}), 400
             r = requests.post(
                 "http://127.0.0.1:{port}/groups".format(port=port_agent),
                 json=body,
@@ -63,7 +63,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
             r = requests.get(
                 "http://127.0.0.1:{port}/groups/{group_id}".format(port=port_agent, group_id=group_id),
                 headers=_group_auth_headers(),
-                timeout=20,  # larger timeout for messages with attachments
+                timeout=20,
             )
             print(f"[DEBUG proxy_get_group] agent_status={r.status_code} body={r.text[:200]}")
             return jsonify(r.json()), r.status_code
@@ -109,7 +109,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
                 ),
                 params={"after_id": after_id},
                 headers=_group_auth_headers(),
-                timeout=20,  # larger timeout for messages with attachments
+                timeout=20,
             )
             return jsonify(r.json()), r.status_code
         except Exception as e:
@@ -127,7 +127,7 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
                 ),
                 json=request.get_json(silent=True),
                 headers=headers,
-                timeout=30,  # larger timeout for messages with attachments
+                timeout=30,
             )
             return jsonify(r.json()), r.status_code
         except Exception as e:
@@ -187,8 +187,10 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
     @app.route("/proxy_groups/<group_id>/sync_members", methods=["POST"])
     def proxy_sync_members(group_id):
         try:
+            team_name = request.args.get("team_name", "")
             r = requests.post(
                 "http://127.0.0.1:{port}/groups/{group_id}/sync_members".format(port=port_agent, group_id=group_id),
+                params={"team_name": team_name} if team_name else {},
                 headers=_group_auth_headers(),
                 timeout=30,
             )
@@ -211,12 +213,12 @@ def register_group_routes(app, *, port_agent: int, internal_token: str) -> None:
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
-    @app.route("/proxy_groups/<group_id>/members/<user_id>/<session_id>", methods=["DELETE"])
-    def proxy_remove_member(group_id, user_id, session_id):
+    @app.route("/proxy_groups/<group_id>/members/<global_id>", methods=["DELETE"])
+    def proxy_remove_member(group_id, global_id):
         try:
             r = requests.delete(
-                "http://127.0.0.1:{port}/groups/{group_id}/members/{user_id}/{session_id}".format(
-                    port=port_agent, group_id=group_id, user_id=user_id, session_id=session_id),
+                "http://127.0.0.1:{port}/groups/{group_id}/members/{global_id}".format(
+                    port=port_agent, group_id=group_id, global_id=global_id),
                 headers=_group_auth_headers(),
                 timeout=10,
             )

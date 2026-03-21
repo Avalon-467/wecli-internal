@@ -1685,13 +1685,14 @@ async function openChat(groupId, name) {
   document.querySelector('.tab-bar').classList.add('hidden');
 
   try {
-    const data = await api('GET', `/proxy_groups/${groupId}`);
-    // Use team_name from server response (stored in DB)
-    currentTeamName = data.team_name || groupId;
+    const data = await api('GET', `/proxy_groups/${encodeURIComponent(groupId)}`);
+    // Extract team name from group name (format: "teamName" or "teamName#customName")
+    const groupName = data.name || name || '';
+    currentTeamName = groupName;
     renderMembers(data.members || []);
     renderMessages(data.messages || []);
     // Check mute status
-    const muteData = await api('GET', `/proxy_groups/${groupId}/mute_status`);
+    const muteData = await api('GET', `/proxy_groups/${encodeURIComponent(groupId)}/mute_status`);
     isMuted = muteData.muted;
     updateMuteBtn();
     // Load workflows for this team
@@ -1760,9 +1761,12 @@ function updateLastMsgId(msgs) {
 
 function renderOneMsgHTML(m) {
   const sender = m.sender || 'unknown';
-  // 用映射表将 sender 转换为友好显示名（如 team name / agent title）
-  const displayName = senderNameMap[sender] || sender;
+  const senderDisplay = m.sender_display || '';
+  // agent 判断：有 sender_display 就是 agent
   const isSelf = sender === getCurrentUser();
+  const isAgent = !isSelf && !!senderDisplay;
+  // 显示名优先用 sender_display (tag#type#short_name)，再查映射表
+  const displayName = senderDisplay || senderNameMap[sender] || sender;
   const isSystem = sender === 'system';
   const ts = m.timestamp ? formatTime(m.timestamp) : '';
   const initial = getInitial(displayName);
@@ -1806,7 +1810,7 @@ function renderOneMsgHTML(m) {
 
   return `
     <div class="msg-row ${colorClass}">
-      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetail('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
+      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetailBySender('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(displayName)}</div>
         <div class="${bubbleClass}">${contentHTML}${attachHTML}</div>
@@ -1921,7 +1925,7 @@ async function sendMessage() {
     } else {
       const body = { content: text || '(附件)' };
       if (attachToSend) body.attachments = attachToSend;
-      await api('POST', `/proxy_groups/${currentGroupId}/messages`, body);
+      await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
     }
@@ -2771,7 +2775,7 @@ async function pollNewMessages() {
   if (_polling) return;  // 上一次 poll 还没完成，跳过
   _polling = true;
   try {
-    const data = await api('GET', `/proxy_groups/${currentGroupId}/messages?after_id=${lastMsgId}`);
+    const data = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}/messages?after_id=${lastMsgId}`);
     const msgs = data.messages || [];
     if (msgs.length) appendMessages(msgs);
   } catch (_) { /* silent */ } finally {
@@ -2805,20 +2809,22 @@ function closeChatActions() {
 
 function buildSenderNameMap(members) {
   // 构建 sender -> display name 映射
-  // agent 发消息时 sender 可能是 "user_id#session_id" 或 "ext#name"
-  // 我们把所有可能的 key 都映射到友好名字 (title)
+  // agent 发消息时 sender 可能是 "tag#type#short_name" 格式
+  // 也兼容旧格式 "user_id#session_id" 或 "ext#name"
   const map = {};
   for (const m of members) {
-    const uid = m.user_id || '';
-    const sid = m.session_id || '';
-    const displayName = m.title || m.name || sid || uid;
+    const shortName = m.short_name || '';
+    const globalId = m.global_id || '';
+    const tag = m.tag || '';
+    const mType = m.member_type || 'oasis';
+    const displayName = m.title || shortName || globalId;
     if (!displayName) continue;
-    // 主 key: "user_id#session_id"
-    if (uid && sid) map[`${uid}#${sid}`] = displayName;
-    // 兼容 sender 只是 session_id 的情况
-    if (sid) map[sid] = map[sid] || displayName;
-    // 外部 agent: sender 可能是 "ext#name"
-    if (m.member_type === 'ext' && sid) map[`ext#${sid}`] = displayName;
+    // sender_display 格式: "tag#type#short_name"
+    const senderDisplay = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
+    map[senderDisplay] = displayName;
+    // 兼容 global_id 作为 sender key
+    if (globalId) map[globalId] = displayName;
+    if (shortName) map[shortName] = map[shortName] || displayName;
   }
   return map;
 }
@@ -2830,37 +2836,38 @@ function renderMembers(members) {
   const list = document.getElementById('member-list');
   list.innerHTML = members.map(m => {
     const type = m.member_type || 'oasis';
-    const name = m.title || m.session_id || m.user_id;
-    const uid = m.user_id || '';
-    const sid = m.session_id || '';
+    const shortName = m.short_name || m.title || m.global_id || '';
+    const globalId = m.global_id || '';
+    const tag = m.tag || '';
+    const name = m.title || shortName;
     const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
     const initial = getInitial(name);
     const isAgent = type !== 'owner';
-    const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
+    const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${globalId.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
 
     // 操作按钮：外部 agent 显示 /new 和 /stop，内部 agent 显示 cancel
     let actionBtns = '';
     if (type === 'ext') {
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
-          <button onclick="event.stopPropagation();acpControl('${sid.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="新建会话">🔄 new</button>
-          <button onclick="event.stopPropagation();acpControl('${sid.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="停止当前操作">⏹ stop</button>
-          <button onclick="event.stopPropagation();acpStatus('${sid.replace(/'/g, "\\'")}')" class="member-action-btn" title="查看状态">📊</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="新建会话">🔄 new</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="停止当前操作">⏹ stop</button>
+          <button onclick="event.stopPropagation();acpStatus('${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="查看状态">📊</button>
         </div>`;
     } else if (type === 'oasis') {
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
-          <button onclick="event.stopPropagation();cancelInternalAgent('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}')" class="member-action-btn member-action-danger" title="终止当前任务">⏹ 终止</button>
-          <button onclick="event.stopPropagation();deleteInternalSession('${uid.replace(/'/g, "\\'")}','${sid.replace(/'/g, "\\'")}')" class="member-action-btn" title="清除历史">🗑 清除历史</button>
+          <button onclick="event.stopPropagation();cancelInternalAgent('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn member-action-danger" title="终止当前任务">⏹ 终止</button>
+          <button onclick="event.stopPropagation();deleteInternalSession('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="清除历史">🗑 清除历史</button>
         </div>`;
     }
 
     return `
-      <div class="member-item" onclick="insertMention('${uid}#${sid}', '${name.replace(/'/g, "\\'")}')">
-        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail('${uid.replace(/'/g, "\\'")}#${sid.replace(/'/g, "\\'")}')" title="查看详情"` : ''}>${initial}</div>
+      <div class="member-item" onclick="insertMention('${globalId}', '${name.replace(/'/g, "\\'")}')">
+        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail({name:'${name.replace(/'/g, "\\\\'")}',type:'${type}',global_id:'${globalId.replace(/'/g, "\\\\'")}',tag:'${(tag||'').replace(/'/g, "\\\\'")}',short_name:'${shortName.replace(/'/g, "\\\\'")}'})" title="查看详情"` : ''}>${initial}</div>
         <div class="member-info" style="flex:1;">
           <div class="member-name">${esc(name)}</div>
-          <div class="member-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
+          <div class="member-tag">${typeLabel} · ${tag ? esc(tag) + ' · ' : ''}${esc(globalId)}</div>
           ${actionBtns}
         </div>
         ${removeBtn}
@@ -3033,7 +3040,7 @@ async function toggleMute() {
   if (!currentGroupId) return;
   try {
     const endpoint = isMuted ? 'unmute' : 'mute';
-    await api('POST', `/proxy_groups/${currentGroupId}/${endpoint}`);
+    await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/${endpoint}`);
     isMuted = !isMuted;
     updateMuteBtn();
     toast(isMuted ? '已静音' : '已取消静音');
@@ -3046,7 +3053,7 @@ async function deleteGroup() {
   if (!currentGroupId) return;
   if (!confirm('确定要解散群聊吗？所有消息将被删除。')) return;
   try {
-    await api('DELETE', `/proxy_groups/${currentGroupId}`);
+    await api('DELETE', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     toast('群聊已解散');
     toggleDrawer();
     goBack();
@@ -3057,12 +3064,14 @@ async function deleteGroup() {
 
 async function syncMembers() {
   if (!currentGroupId) return;
-  if (!confirm('确定要从team配置重新同步群成员吗？这将清除现有的agent成员并重新加载。')) return;
+  const teamName = prompt('请输入要同步的 team 名称：');
+  if (!teamName) return;
+  if (!confirm(`确定要从 team "${teamName}" 重新同步群成员吗？这将清除现有的agent成员并重新加载。`)) return;
   try {
-    const data = await api('POST', `/proxy_groups/${currentGroupId}/sync_members`);
+    const data = await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/sync_members?team_name=${encodeURIComponent(teamName)}`);
     toast(`✅ 已同步 ${data.added_members} 个成员`);
     // Refresh members list
-    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
     toast('同步失败: ' + e.message);
@@ -3073,74 +3082,48 @@ async function syncMembers() {
 let addAgentSelected = new Set(); // session_id set
 
 // ── Private Chat ──────────────────────────────────────────────────
-async function startPrivateChat(agentKey, agentName, memberType) {
+// agentInfo: { name, type, global_id, short_name, tag }
+async function startPrivateChat(agentInfo) {
   closeAgentDetail();
   const userId = window.__currentUser;
   if (!userId) { toast('未登录'); return; }
 
-  // Determine team context from contacts dropdown
-  const team = window.__currentAgentTeam || '';
+  const agentName = agentInfo.short_name || agentInfo.name;
+  const memberType = agentInfo.type;
+  const globalId = agentInfo.global_id || '';
+  const tag = agentInfo.tag || '';
 
-  // Naming: team#agentName  or  agentName (no team)
-  const groupName = team
-    ? `${team}#${agentName}`
-    : agentName;
+  // group_id = owner::private_shortname (后端生成)
+  const groupName = `私聊_${agentName}`;
+  const customName = `private_${agentName.replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_').substring(0, 24)}`;
 
-  // Build custom_name (without team_name prefix).
-  // Backend computes: group_id = "{team_name}_{custom_name}"
-  const actualTeamForId = team || '_private_';
-  const safeKey = agentKey.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 24);
-  const customName = `private_${safeKey}`;
-  // Full group_id as backend would compute it: {actualTeam} + _ + customName
-  const fullGroupId = `${actualTeamForId}_${customName}`;
-  console.log('[DEBUG startPrivateChat] agentKey=', agentKey, 'team=', team, 'customName=', customName, 'fullGroupId=', fullGroupId);
+  console.log('[DEBUG startPrivateChat]', { agentInfo, groupName, customName });
 
-  // Check if group already exists using the full group_id
+  // Create or get existing private group (后端已存在时返回 exists:true)
   try {
-    const existing = await api('GET', `/proxy_groups/${encodeURIComponent(fullGroupId)}`);
-    console.log('[DEBUG GET found existing]', existing);
-    // Group exists — open it directly
-    await openChat(fullGroupId, groupName);
-    switchTab('chats');
-    toast(`已打开私聊: ${groupName}`);
-    return;
-  } catch (e) {
-    console.log('[DEBUG GET error]', e.message);
-    if (!e.message.includes('404') && !e.message.includes('不存在')) {
-      toast('打开私聊失败: ' + e.message);
-      return;
-    }
-    // 404 — group does not exist, create below
-  }
-
-  // Create private group — send customName (without _private_ prefix) as custom_name
-  try {
-    const actualTeam = team || '_private_';
-    console.log('[DEBUG POST creating]', { name: groupName, team_name: actualTeam, custom_name: customName });
     const createResp = await api('POST', '/proxy_groups', {
       name: groupName,
-      team_name: actualTeam,
       custom_name: customName
     });
-    console.log('[DEBUG POST result]', createResp);
 
-    // Use the group_id returned by backend (authoritative)
     const actualGroupId = createResp.group_id || createResp.id;
     if (!actualGroupId) {
       throw new Error('创建失败: ' + JSON.stringify(createResp));
     }
 
-    // Add the agent as member (owner is auto-added by backend on group creation)
-    const mType = memberType || 'oasis';
-    await api('POST', `/proxy_groups/${encodeURIComponent(actualGroupId)}/members`, {
-      session_id: agentKey,
-      member_type: mType
-    });
+    // Only add member if newly created (not exists)
+    if (!createResp.exists) {
+      await api('POST', `/proxy_groups/${encodeURIComponent(actualGroupId)}/members`, {
+        short_name: agentName,
+        global_id: globalId,
+        member_type: memberType,
+        tag: tag
+      });
+    }
 
-    // Navigate to the new private chat
     await openChat(actualGroupId, groupName);
     switchTab('chats');
-    toast(`已创建私聊: ${groupName}`);
+    toast(createResp.exists ? `已打开私聊: ${groupName}` : `已创建私聊: ${groupName}`);
   } catch (e) {
     toast('创建私聊失败: ' + e.message);
   }
@@ -3183,24 +3166,24 @@ async function loadAddAgentMembers() {
       const data = await api('GET', `/teams/${encodeURIComponent(team)}/members`);
       const members = data.members || [];
       agents = members.map(m => ({
-        name: m.name || m.global_name || '未命名',
-        global_name: m.global_name || m.name || '',
+        short_name: m.name || m.global_name || '未命名',
+        global_id: m.type === 'ext' ? (m.global_name || m.name || '') : (m.session || m.global_name || ''),
         type: m.type,
         tag: m.tag || ''
       }));
     } else {
       const data = await api('GET', '/internal_agents');
       agents = (data.agents || []).map(a => ({
-        name: (a.meta && a.meta.name) || a.session || '未命名',
-        global_name: a.session || '',
+        short_name: (a.meta && a.meta.name) || a.session || '未命名',
+        global_id: a.session || '',
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || ''
       }));
     }
 
-    // Filter out already in group
-    const existingKeys = new Set(currentMembers.map(m => m.session_id || m.global_name || ''));
-    const available = agents.filter(a => !existingKeys.has(a.global_name) && !existingKeys.has(a.name));
+    // Filter out already in group (by global_id)
+    const existingGlobalIds = new Set(currentMembers.map(m => m.global_id || ''));
+    const available = agents.filter(a => !existingGlobalIds.has(a.global_id));
 
     if (!available.length) {
       body.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-secondary);">暂无可添加的成员</div>';
@@ -3214,14 +3197,14 @@ async function loadAddAgentMembers() {
     if (internalAgents.length > 0) {
       html += '<div class="contact-section-title">内部 Agent (' + internalAgents.length + ')</div>';
       html += internalAgents.map(a => {
-        const key = a.global_name || a.name;
+        const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
-        const initial = (a.name[0] || '?').toUpperCase();
+        const initial = (a.short_name[0] || '?').toUpperCase();
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
             <div class="contact-avatar oasis">${initial}</div>
-            <div class="contact-name">${esc(a.name)}</div>
+            <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </label>`;
       }).join('');
@@ -3230,14 +3213,14 @@ async function loadAddAgentMembers() {
     if (externalAgents.length > 0) {
       html += '<div class="contact-section-title">外部 Agent (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
-        const key = a.global_name || a.name;
+        const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
-        const initial = (a.name[0] || '?').toUpperCase();
+        const initial = (a.short_name[0] || '?').toUpperCase();
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
             <div class="contact-avatar ext">${initial}</div>
-            <div class="contact-name">${esc(a.name)}</div>
+            <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </label>`;
       }).join('');
@@ -3271,11 +3254,18 @@ async function confirmAddAgents() {
   footer.innerHTML = '<div style="text-align:center;padding:12px;color:var(--text-secondary);">添加中...</div>';
 
   let success = 0, failed = 0;
-  for (const sessionId of addAgentSelected) {
+  for (const globalId of addAgentSelected) {
+    // Find the checkbox to get short_name, type, tag
+    const checkbox = document.querySelector(`input[value="${CSS.escape(globalId)}"]`);
+    const shortName = checkbox ? checkbox.dataset.short : globalId;
+    const memberType = checkbox ? checkbox.dataset.type : 'oasis';
+    const tag = checkbox ? checkbox.dataset.tag : '';
     try {
-      await api('POST', `/proxy_groups/${currentGroupId}/members`, {
-        session_id: sessionId,
-        member_type: 'oasis'
+      await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+        short_name: shortName,
+        global_id: globalId,
+        member_type: memberType,
+        tag: tag
       });
       success++;
     } catch (e) {
@@ -3287,7 +3277,7 @@ async function confirmAddAgents() {
   closeAddAgentModal();
 
   // Refresh member list
-  const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+  const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
   renderMembers(groupData.members || []);
 }
 
@@ -3295,31 +3285,33 @@ function closeAddAgentModal() {
   document.getElementById('add-agent-overlay').style.display = 'none';
 }
 
-async function addAgentToGroup(sessionId) {
+async function addAgentToGroup(globalId, shortName, memberType, tag) {
   if (!currentGroupId) return;
   try {
-    await api('POST', `/proxy_groups/${currentGroupId}/members`, {
-      session_id: sessionId,
-      member_type: 'oasis',
+    await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+      short_name: shortName || globalId,
+      global_id: globalId,
+      member_type: memberType || 'oasis',
+      tag: tag || '',
     });
     toast('✅ 已添加 Agent');
     closeAddAgentModal();
     // 刷新成员列表
-    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
     toast('添加失败: ' + e.message);
   }
 }
 
-async function removeMemberFromGroup(userId, sessionId, name) {
+async function removeMemberFromGroup(globalId, name) {
   if (!currentGroupId) return;
   if (!confirm(`确定要移除成员 "${name}" 吗？`)) return;
   try {
-    await api('DELETE', `/proxy_groups/${currentGroupId}/members/${encodeURIComponent(userId)}/${encodeURIComponent(sessionId)}`);
+    await api('DELETE', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members/${encodeURIComponent(globalId)}`);
     toast('✅ 已移除成员');
     // 刷新成员列表
-    const groupData = await api('GET', `/proxy_groups/${currentGroupId}`);
+    const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
     toast('移除失败: ' + e.message);
@@ -3353,49 +3345,74 @@ function stringToColor(str) {
   return `hsl(${hue}, 55%, 55%)`;
 }
 
+// ── Agent Detail: from chat bubble sender key ──
+function showAgentDetailBySender(senderKey) {
+  // senderKey 可能是 sender_display (tag#type#short_name) 或 sender (user_id#global_id)
+  // 从 currentMembers 中查找匹配的成员
+  const member = currentMembers.find(m => {
+    const tag = m.tag || '';
+    const mType = m.member_type || 'oasis';
+    const shortName = m.short_name || '';
+    const senderDisplay = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
+    if (senderDisplay === senderKey) return true;
+    if (m.global_id === senderKey) return true;
+    // 兼容旧格式
+    const oldKey = `${m.user_id || ''}#${m.global_id || ''}`;
+    return oldKey === senderKey;
+  });
+  if (!member) {
+    toast('未找到该成员信息'); return;
+  }
+  showAgentDetail({
+    name: member.title || member.short_name || member.global_id,
+    type: member.member_type || 'oasis',
+    global_id: member.global_id || '',
+    short_name: member.short_name || '',
+    tag: member.tag || ''
+  });
+}
+
 // ── Agent Detail Modal ──
-async function showAgentDetail(agentKey) {
+// agentInfo: { name, type, global_name, session_id, user_id, tag }
+// 调用方负责传入完整信息
+async function showAgentDetail(agentInfo) {
+  if (!agentInfo || !agentInfo.name || !agentInfo.type) {
+    toast('agent 信息不完整'); return;
+  }
   const overlay = document.getElementById('agent-detail-overlay');
   const body = document.getElementById('agent-detail-body');
   const title = document.getElementById('agent-detail-title');
   overlay.style.display = 'flex';
   body.innerHTML = '<div class="agent-detail-loading">加载中...</div>';
-  title.textContent = `🤖 ${agentKey}`;
 
-  // Try to find agent info from currentMembers
-  const member = currentMembers.find(m => {
-    const key = `${m.user_id || ''}#${m.session_id || ''}`;
-    return key === agentKey || m.user_id === agentKey;
-  });
-  const memberType = member ? (member.member_type || 'oasis') : 'unknown';
-  const memberTitle = member ? (member.title || member.session_id || member.user_id) : agentKey;
+  const memberType = agentInfo.type;
+  const memberTitle = agentInfo.name;
   title.textContent = `🤖 ${memberTitle}`;
 
-  // For internal (oasis) agents, try fetching detailed config from openclaw
-  if (memberType === 'oasis' || memberType === 'unknown') {
-    // The agent name for openclaw lookup — use user_id (which is the agent global name)
-    const lookupName = member ? (member.user_id || agentKey) : agentKey;
+  // For oasis agents, try fetching detailed config from openclaw
+  if (memberType === 'oasis') {
+    const lookupName = agentInfo.global_id || agentInfo.name;
     try {
       const resp = await fetch(`/proxy_openclaw_agent_detail?name=${encodeURIComponent(lookupName)}`);
       if (resp.ok) {
         const data = await resp.json();
         if (data.ok) {
-          body.innerHTML = renderAgentDetailBody(memberTitle, lookupName, memberType, data);
+          body.innerHTML = renderAgentDetailBody(memberTitle, lookupName, memberType, data, agentInfo);
           return;
         }
       }
     } catch (e) { /* fallback below */ }
   }
 
-  // Fallback: show basic info from member data
-  body.innerHTML = renderAgentBasicInfo(memberTitle, agentKey, memberType, member);
+  // Basic info
+  body.innerHTML = renderAgentBasicInfo(memberTitle, memberType, agentInfo);
 }
 
 function closeAgentDetail() {
   document.getElementById('agent-detail-overlay').style.display = 'none';
 }
 
-function renderAgentDetailBody(name, agentId, memberType, data) {
+function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   const config = data.config || {};
   const tools = config.tools || {};
   const model = config.model || {};
@@ -3476,32 +3493,34 @@ function renderAgentDetailBody(name, agentId, memberType, data) {
 
   if (!html) html = '<div class="agent-detail-error">未获取到详细信息</div>';
 
-  // Add private chat button — use name as agentKey for lookup
+  // Add private chat button
+  const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}', 'ext')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
   </div>`;
   return html;
 }
 
-function renderAgentBasicInfo(name, agentKey, memberType, member) {
+function renderAgentBasicInfo(name, memberType, agentInfo) {
   const typeLabel = memberType === 'ext' ? '外部 Agent' : memberType === 'owner' ? '群主' : '内部 Agent';
   const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
+  const shortName = agentInfo.short_name || agentInfo.name || '';
+  const globalId = agentInfo.global_id || '';
+  const tag = agentInfo.tag || '';
   let html = `<div class="agent-detail-section">
     <div class="agent-detail-label">基本信息</div>
     <div class="agent-detail-value">
-      <div><strong>${esc(name)}</strong></div>
+      <div><strong>${esc(shortName)}</strong></div>
       <div style="margin-top:4px;">
         <span class="agent-detail-tag ${typeColor}">${typeLabel}</span>
-        <span class="agent-detail-tag gray">${esc(agentKey)}</span>
+        ${tag ? `<span class="agent-detail-tag gray">${esc(tag)}</span>` : ''}
       </div>
     </div>
   </div>`;
-  if (member) {
-    html += `<div class="agent-detail-section">
-      <div class="agent-detail-label">成员 ID</div>
-      <div class="agent-detail-value">${esc(member.user_id || '')}#${esc(member.session_id || '')}</div>
-    </div>`;
-  }
+  html += `<div class="agent-detail-section">
+    <div class="agent-detail-label">Global ID</div>
+    <div class="agent-detail-value" style="font-family:monospace;font-size:13px;">${esc(globalId)}</div>
+  </div>`;
   if (memberType === 'ext') {
     html += `<div class="agent-detail-section">
       <div class="agent-detail-label">说明</div>
@@ -3510,8 +3529,9 @@ function renderAgentBasicInfo(name, agentKey, memberType, member) {
   }
 
   // Add private chat button
+  const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}', '${esc(memberType)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
   </div>`;
   return html;
 }
@@ -3586,9 +3606,9 @@ async function loadContactsForTeam() {
       html += internalAgents.map(a => {
         const name = a.name || a.global_name || '未命名';
         const initial = (name[0] || '?').toUpperCase();
-        const key = a.global_name || a.name || '';
+        const info = JSON.stringify({name: a.name, type: a.type, global_id: a.session || a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
-          <div class="contact-item" onclick="showAgentDetail('${esc(key)}')">
+          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
             <div class="contact-avatar oasis">${initial}</div>
             <div class="contact-name">${esc(name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
@@ -3601,9 +3621,9 @@ async function loadContactsForTeam() {
       html += externalAgents.map(a => {
         const name = a.name || a.global_name || '未命名';
         const initial = (name[0] || '?').toUpperCase();
-        const key = a.global_name || a.name || '';
+        const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
-          <div class="contact-item" onclick="showAgentDetail('${esc(key)}')">
+          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
             <div class="contact-avatar ext">${initial}</div>
             <div class="contact-name">${esc(name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}

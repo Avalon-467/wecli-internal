@@ -2,73 +2,73 @@ import aiosqlite
 
 
 async def init_group_db(group_db_path: str) -> None:
-    """初始化群聊数据库表结构。"""
+    """初始化群聊数据库表结构。
+
+    groups: group_id = owner::name_safe (确定性 URL 安全 ID)
+    group_members: global_id 是唯一标识（内部=session, 外部=global_name）
+    group_messages: sender_display = tag#type#short_name
+    """
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute("""
             CREATE TABLE IF NOT EXISTS groups (
                 group_id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 owner TEXT NOT NULL,
-                team_name TEXT,
-                custom_name TEXT,
                 created_at REAL NOT NULL
             )
         """)
-        # Migration: add team_name and custom_name columns if they don't exist
-        try:
-            await db.execute("ALTER TABLE groups ADD COLUMN team_name TEXT")
-        except Exception:
-            pass  # Column already exists
-        try:
-            await db.execute("ALTER TABLE groups ADD COLUMN custom_name TEXT")
-        except Exception:
-            pass  # Column already exists
         await db.execute("""
             CREATE TABLE IF NOT EXISTS group_members (
                 group_id TEXT NOT NULL,
                 user_id TEXT NOT NULL,
-                session_id TEXT NOT NULL DEFAULT 'default',
+                short_name TEXT NOT NULL DEFAULT '',
+                global_id TEXT NOT NULL DEFAULT '',
                 is_agent INTEGER NOT NULL DEFAULT 1,
                 member_type TEXT NOT NULL DEFAULT 'oasis',
+                tag TEXT NOT NULL DEFAULT '',
                 joined_at REAL NOT NULL,
-                PRIMARY KEY (group_id, user_id, session_id),
+                PRIMARY KEY (group_id, global_id),
                 FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE
             )
         """)
-        # Migration: add member_type column if it doesn't exist (old table lacked it)
-        try:
-            await db.execute(
-                "ALTER TABLE group_members ADD COLUMN member_type TEXT NOT NULL DEFAULT 'oasis'"
-            )
-        except Exception:
-            pass  # Column already exists
         await db.execute("""
             CREATE TABLE IF NOT EXISTS group_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id TEXT NOT NULL,
                 sender TEXT NOT NULL,
-                sender_session TEXT NOT NULL DEFAULT '',
+                sender_display TEXT NOT NULL DEFAULT '',
                 content TEXT NOT NULL,
                 attachments TEXT NOT NULL DEFAULT '[]',
                 timestamp REAL NOT NULL,
                 FOREIGN KEY (group_id) REFERENCES groups(group_id) ON DELETE CASCADE
             )
         """)
-        # Migration: add attachments column if it doesn't exist (old table lacked it)
+        # ── Migrations for old databases ──
+        # groups: remove team_name/custom_name (kept as no-op, SQLite can't DROP COLUMN easily)
+        # group_members: add new columns
+        for col, default in [("short_name", "''"), ("global_id", "''"), ("tag", "''")]:
+            try:
+                await db.execute(f"ALTER TABLE group_members ADD COLUMN {col} TEXT NOT NULL DEFAULT {default}")
+            except Exception:
+                pass
+        # group_messages: rename sender_session -> sender_display
         try:
-            await db.execute(
-                "ALTER TABLE group_messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'"
-            )
+            await db.execute("ALTER TABLE group_messages ADD COLUMN sender_display TEXT NOT NULL DEFAULT ''")
         except Exception:
-            pass  # Column already exists
+            pass
+        # attachments migration
+        try:
+            await db.execute("ALTER TABLE group_messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
+        except Exception:
+            pass
         await db.commit()
 
 
-async def list_group_member_targets(group_db_path: str, group_id: str) -> list[tuple[str, str, int, str]]:
-    """查询群成员（广播用途）。返回 (user_id, session_id, is_agent, member_type)"""
+async def list_group_member_targets(group_db_path: str, group_id: str) -> list[tuple]:
+    """查询群成员（广播用途）。返回 (user_id, global_id, is_agent, member_type, short_name, tag)"""
     async with aiosqlite.connect(group_db_path) as db:
         cursor = await db.execute(
-            "SELECT user_id, session_id, is_agent, member_type FROM group_members WHERE group_id = ?",
+            "SELECT user_id, global_id, is_agent, member_type, short_name, tag FROM group_members WHERE group_id = ?",
             (group_id,),
         )
         return await cursor.fetchall()
@@ -80,28 +80,29 @@ async def create_group_with_members(
     group_id: str,
     name: str,
     owner: str,
-    team_name: str = "",
-    custom_name: str = "",
     created_at: float,
     members: list[dict],
 ) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "INSERT INTO groups (group_id, name, owner, team_name, custom_name, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (group_id, name, owner, team_name, custom_name, created_at),
+            "INSERT INTO groups (group_id, name, owner, created_at) VALUES (?, ?, ?, ?)",
+            (group_id, name, owner, created_at),
         )
+        # owner 不是 agent
         await db.execute(
-            "INSERT INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 0, 'owner', ?)",
-            (group_id, owner, "default", created_at),
+            "INSERT INTO group_members (group_id, user_id, short_name, global_id, is_agent, member_type, tag, joined_at) VALUES (?, ?, ?, ?, 0, 'owner', '', ?)",
+            (group_id, owner, owner, owner, created_at),
         )
         for m in members:
             m_uid = m.get("user_id", "")
-            m_sid = m.get("session_id", "default")
+            m_global = m.get("global_id", "")
+            m_short = m.get("short_name", "")
             m_type = m.get("member_type", "oasis")
-            if m_uid:
+            m_tag = m.get("tag", "")
+            if m_global:
                 await db.execute(
-                    "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, 1, ?, ?)",
-                    (group_id, m_uid, m_sid, m_type, created_at),
+                    "INSERT OR IGNORE INTO group_members (group_id, user_id, short_name, global_id, is_agent, member_type, tag, joined_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+                    (group_id, m_uid, m_short, m_global, m_type, m_tag, created_at),
                 )
         await db.commit()
 
@@ -138,7 +139,7 @@ async def list_group_members(group_db_path: str, group_id: str) -> list[dict]:
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT user_id, session_id, is_agent, member_type, joined_at FROM group_members WHERE group_id = ?",
+            "SELECT user_id, short_name, global_id, is_agent, member_type, tag, joined_at FROM group_members WHERE group_id = ?",
             (group_id,),
         )
         rows = await cursor.fetchall()
@@ -149,7 +150,7 @@ async def list_recent_group_messages(group_db_path: str, group_id: str, limit: i
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT id, sender, sender_session, content, attachments, timestamp FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT ?",
+            "SELECT id, sender, sender_display, content, attachments, timestamp FROM group_messages WHERE group_id = ? ORDER BY id DESC LIMIT ?",
             (group_id, limit),
         )
         rows = await cursor.fetchall()
@@ -167,7 +168,7 @@ async def list_group_messages_after(
     async with aiosqlite.connect(group_db_path) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute(
-            "SELECT id, sender, sender_session, content, attachments, timestamp FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
+            "SELECT id, sender, sender_display, content, attachments, timestamp FROM group_messages WHERE group_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
             (group_id, after_id, limit),
         )
         rows = await cursor.fetchall()
@@ -180,20 +181,32 @@ async def group_exists(group_db_path: str, group_id: str) -> bool:
         return (await cursor.fetchone()) is not None
 
 
+async def find_group_by_owner_and_name(group_db_path: str, owner: str, name: str) -> dict | None:
+    """按 owner + name 查找已有群聊，用于创建群时的幂等判断。"""
+    async with aiosqlite.connect(group_db_path) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT group_id, name, owner FROM groups WHERE owner = ? AND name = ?",
+            (owner, name),
+        )
+        row = await cursor.fetchone()
+    return dict(row) if row else None
+
+
 async def insert_group_message(
     group_db_path: str,
     *,
     group_id: str,
     sender: str,
-    sender_session: str,
+    sender_display: str,
     content: str,
     attachments: str = "[]",
     timestamp: float,
 ) -> int:
     async with aiosqlite.connect(group_db_path) as db:
         cursor = await db.execute(
-            "INSERT INTO group_messages (group_id, sender, sender_session, content, attachments, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
-            (group_id, sender, sender_session, content, attachments, timestamp),
+            "INSERT INTO group_messages (group_id, sender, sender_display, content, attachments, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
+            (group_id, sender, sender_display, content, attachments, timestamp),
         )
         msg_id = cursor.lastrowid
         await db.commit()
@@ -207,19 +220,6 @@ async def get_group_owner(group_db_path: str, group_id: str) -> str | None:
     return row[0] if row else None
 
 
-async def get_group_team_name(group_db_path: str, group_id: str) -> str | None:
-    """获取群聊关联的 team 名称（从数据库 groups.team_name 字段查询）。"""
-    async with aiosqlite.connect(group_db_path) as db:
-        cursor = await db.execute(
-            "SELECT team_name FROM groups WHERE group_id = ?", (group_id,)
-        )
-        row = await cursor.fetchone()
-    if row and row[0]:
-        return row[0]
-    # fallback: group_id 本身可能就是 team_name（旧数据兼容）
-    return group_id
-
-
 async def update_group_name(group_db_path: str, group_id: str, name: str) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute("UPDATE groups SET name = ? WHERE group_id = ?", (name, group_id))
@@ -231,16 +231,18 @@ async def add_group_member(
     *,
     group_id: str,
     user_id: str,
-    session_id: str,
+    short_name: str,
+    global_id: str,
     member_type: str = "oasis",
+    tag: str = "",
     joined_at: float,
 ) -> None:
     # owner 不是 agent，不应被广播触发
     is_agent = 0 if member_type == "owner" else 1
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "INSERT OR IGNORE INTO group_members (group_id, user_id, session_id, is_agent, member_type, joined_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (group_id, user_id, session_id, is_agent, member_type, joined_at),
+            "INSERT OR IGNORE INTO group_members (group_id, user_id, short_name, global_id, is_agent, member_type, tag, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (group_id, user_id, short_name, global_id, is_agent, member_type, tag, joined_at),
         )
         await db.commit()
 
@@ -249,13 +251,12 @@ async def remove_group_member(
     group_db_path: str,
     *,
     group_id: str,
-    user_id: str,
-    session_id: str,
+    global_id: str,
 ) -> None:
     async with aiosqlite.connect(group_db_path) as db:
         await db.execute(
-            "DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND session_id = ?",
-            (group_id, user_id, session_id),
+            "DELETE FROM group_members WHERE group_id = ? AND global_id = ?",
+            (group_id, global_id),
         )
         await db.commit()
 

@@ -373,9 +373,8 @@ def cmd_groups(args):
         data = {"content": args.message or ""}
         if args.sender:
             data["sender"] = args.sender
-            # Parse sender_session from "type#session" format (e.g., "ext#agent_name")
-            if "#" in args.sender:
-                data["sender_session"] = args.sender.split("#", 1)[1]
+            # sender is now tag#type#short_name format, use as sender_display
+            data["sender_display"] = args.sender
         code, body = _req("POST", url, headers=hdrs, data=data)
         if code in (200, 201):
             print("✅ 消息已发送")

@@ -298,7 +298,7 @@ async def send_to_group(
 
     Args:
         username: (auto-injected) current user identity; do NOT set manually
-        group_id: The group chat ID (e.g. "g_1234567890_abcd1234")
+        group_id: The group chat ID (e.g. "admin::my_team")
         content: The message content to send to the group
         source_session: (auto-injected) current session ID; do NOT set manually
 
@@ -320,7 +320,7 @@ async def send_to_group(
                 json={
                     "content": content,
                     "sender": f"{username}#{source_session}" if source_session else username,
-                    "sender_session": source_session,
+                    "sender_display": f"#{source_session}" if source_session else "",
                 },
             )
             if response.status_code != 200:

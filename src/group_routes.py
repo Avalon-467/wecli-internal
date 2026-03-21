@@ -74,15 +74,15 @@ def create_group_router(
         return await service.list_available_sessions(group_id, authorization)
 
     @router.post("/groups/{group_id}/sync_members")
-    async def sync_group_members(group_id: str, authorization: str | None = Header(None)):
-        return await service.sync_group_members(group_id, authorization)
+    async def sync_group_members(group_id: str, team_name: str = "", authorization: str | None = Header(None)):
+        return await service.sync_group_members(group_id, authorization, team_name=team_name)
 
     @router.post("/groups/{group_id}/members")
     async def add_member(group_id: str, req: GroupAddMemberRequest, authorization: str | None = Header(None)):
         return await service.add_single_member(group_id, req, authorization)
 
-    @router.delete("/groups/{group_id}/members/{user_id}/{session_id}")
-    async def remove_member(group_id: str, user_id: str, session_id: str, authorization: str | None = Header(None)):
-        return await service.remove_single_member(group_id, user_id, session_id, authorization)
+    @router.delete("/groups/{group_id}/members/{global_id}")
+    async def remove_member(group_id: str, global_id: str, authorization: str | None = Header(None)):
+        return await service.remove_single_member(group_id, global_id, authorization)
 
     return router

@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
 import time
@@ -19,7 +20,6 @@ from group_repository import (
     delete_group as delete_group_records,
     get_group,
     get_group_owner,
-    get_group_team_name,
     group_exists,
     init_group_db as init_group_db_repo,
     insert_group_message,
@@ -88,7 +88,7 @@ def _decode_att_text(att_data: str, max_chars: int = 50000) -> str | None:
 def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
     """Load internal agents from team's internal_agents.json.
 
-    Returns list of {"user_id": user_id, "session_id": sid, "member_type": "oasis", "name": ...}
+    Returns list of {"user_id": user_id, "global_id": session, "short_name": name, "member_type": "oasis", "tag": ...}
     """
     if not user_id or not team:
         return []
@@ -106,9 +106,9 @@ def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
                 continue
             result.append({
                 "user_id": user_id,
-                "session_id": a.get("session", ""),
+                "global_id": a.get("session", ""),
+                "short_name": a.get("name", ""),
                 "member_type": "oasis",
-                "name": a.get("name", ""),
                 "tag": a.get("tag", ""),
             })
         return result
@@ -119,7 +119,7 @@ def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
 def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
     """Load external agents from team's external_agents.json.
 
-    Returns list of {"user_id": "ext", "session_id": name, "member_type": "ext", "global_name": ...}
+    Returns list of {"user_id": "ext", "global_id": global_name, "short_name": name, "member_type": "ext", ...}
     """
     if not user_id or not team:
         return []
@@ -139,9 +139,9 @@ def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
             ext_config = a.get("config") or a.get("meta") or {}
             result.append({
                 "user_id": "ext",
-                "session_id": a.get("name", ""),
+                "global_id": a.get("global_name", ""),
+                "short_name": a.get("name", ""),
                 "member_type": "ext",
-                "name": a.get("name", ""),
                 "tag": a.get("tag", ""),
                 "global_name": a.get("global_name", ""),
                 "api_url": ext_config.get("api_url", ""),
@@ -480,48 +480,69 @@ class GroupService:
         group_id: str,
         sender: str,
         content: str,
-        exclude_user: str = "",
-        exclude_session: str = "",
+        exclude_sender_display: str = "",
         mentions: list[str] | None = None,
-        team_name: str = "",
         user_id: str = "",
         attachments: list[Attachment] | None = None,
     ):
-        """向群内 agent 成员广播消息（异步 fire-and-forget）。"""
+        """向群内 agent 成员广播消息（异步 fire-and-forget）。
+
+        members 直接从数据库读取，包含 global_id / short_name / tag / member_type。
+        exclude_sender_display: 用 tag#type#short_name 格式排除发送者自己，
+        避免 global_id 在不同 agent 平台间可能冲突的问题。
+        """
         if group_id in self.group_muted:
             logger.info("群 %s 已静音，跳过广播", group_id)
             return
         members = await list_group_member_targets(self.group_db_path, group_id)
         member_count = len(members)
+        is_private_chat = member_count <= 2  # owner + 1 agent = 私聊
 
-        # Load external agent configs for ACP/HTTP communication
+        # Build external agent config map by global_id (need api_url etc. for ACP/HTTP)
+        # We need to load external agent configs from the owner's team files
+        # since api_url/api_key are not stored in DB
         external_agents_map: dict[str, dict] = {}
-        if team_name and user_id:
-            external_agents = _load_team_external_agents(user_id, team_name)
-            for ea in external_agents:
-                external_agents_map[ea["session_id"]] = ea
+        if user_id:
+            owner = user_id
+            # Scan all teams for this owner to find external agent configs
+            teams_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", owner, "teams")
+            if os.path.isdir(teams_dir):
+                for team_dir in os.listdir(teams_dir):
+                    for ea in _load_team_external_agents(owner, team_dir):
+                        gid = ea.get("global_id", "")
+                        if gid:
+                            external_agents_map[gid] = ea
 
-        for user_id_member, session_id, is_agent, member_type in members:
+        for user_id_member, global_id, is_agent, member_type, short_name, tag in members:
             if group_id in self.group_muted:
                 logger.info("群 %s 广播中途被静音，停止", group_id)
                 return
             if not is_agent:
                 continue
-            if user_id_member == exclude_user and session_id == exclude_session:
+            # 用 tag#type#short_name 排除发送者自己（避免 global_id 跨平台冲突）
+            member_display = f"{tag}#{member_type}#{short_name}" if tag else f"#{member_type}#{short_name}"
+            if exclude_sender_display and member_display == exclude_sender_display:
                 continue
 
-            member_key = f"{user_id_member}#{session_id}"
-            if mentions and member_key not in mentions:
+            if mentions and global_id not in mentions:
                 continue
 
             # Build message - use prompt instructions to guide agent behavior
-            agent_identity = f"你是「{session_id}」"
-            sender_key = f"ext#{session_id}" if member_type == "ext" else f"{user_id_member}#{session_id}"
+            agent_identity = f"你是「{short_name}」"
+            sender_display = f"{tag}#{member_type}#{short_name}" if tag else f"#{member_type}#{short_name}"
             cli_hint = (f"cd {_PROJECT_ROOT} && "
-                        f"uv run scripts/cli.py groups send --group-id {group_id} --sender '{sender_key}' --message '你的回复内容'")
+                        f"uv run scripts/cli.py groups send --group-id {group_id} --sender '{sender_display}' --message '你的回复内容'")
 
-            if mentions and member_key in mentions:
-                msg_prefix = f"[群聊 {group_id}] {sender} @你 说:\n"
+            if is_private_chat:
+                # 私聊：不需要群聊标记，直接告知是私信
+                msg_prefix = f"[私聊] {sender} 说:\n"
+                msg_suffix = (f"\n\n{agent_identity}，这是用户发给你的私信，请认真回复。\n"
+                              "请先 cd 到项目目录，然后使用 CLI 工具发送消息：\n"
+                              f"{cli_hint}\n"
+                              "注意：不要在 ACP 响应中直接输出内容，系统不会自动发布你的回复。\n"
+                              "[end padding]\n[end padding]\n[end padding]")
+            elif mentions and global_id in mentions:
+                msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} @你 说:\n"
                 msg_suffix = (f"\n\n⚠️ 这是专门 @你 的消息，你必须回复！{agent_identity}。\n"
                               "请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
@@ -546,30 +567,27 @@ class GroupService:
 
             # Handle different member types
             if member_type == "ext":
-                # External agent: use ACP or HTTP, then handle reply
-                agent_info = external_agents_map.get(session_id, {})
-                if agent_info:
-                    # Create task to send and handle reply (pass attachments for multimodal)
-                    asyncio.create_task(
-                        self._handle_external_agent_reply(
-                            group_id, agent_info, msg_text, session_id,
-                            attachments=attachments,
-                        )
+                # External agent: use ACP or HTTP
+                agent_info = external_agents_map.get(global_id, {})
+                if not agent_info:
+                    # Minimal info from DB
+                    agent_info = {"global_name": global_id, "name": short_name, "tag": tag}
+                asyncio.create_task(
+                    self._handle_external_agent_reply(
+                        group_id, agent_info, msg_text, short_name,
+                        attachments=attachments,
                     )
-                else:
-                    logger.warning("External agent %s not found in team config", session_id)
+                )
             else:
                 # Internal oasis agent: use HTTP trigger
-                my_title = await self.get_agent_title(user_id_member, session_id)
                 trigger_url = f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/system_trigger"
 
-                # Build trigger message with prompt instructions (similar to external agent)
-                trigger_suffix = ("\n\n如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
-                                  f"cd {_PROJECT_ROOT} && uv run scripts/cli.py groups send --group-id {group_id} --sender '{user_id_member}#{session_id}' --message '你的回复内容'\n"
-                                  "注意：系统不会自动发布你的回复到群里，必须使用 CLI 工具。\n"
+                trigger_suffix = ("\n\n如果需要回复，请使用 send_to_group 工具发送消息到群里：\n"
+                                  f"  send_to_group(group_id=\"{group_id}\", content=\"你的回复内容\")\n"
+                                  "注意：username 和 source_session 会自动注入，不要手动设置。\n"
+                                  "系统不会自动发布你的回复，必须调用 send_to_group 工具。\n"
                                   "[end padding]\n[end padding]\n[end padding]")
 
-                # Append attachment descriptions for internal agent trigger
                 attach_hint = ""
                 if attachments:
                     attach_desc = "\n".join(
@@ -577,14 +595,18 @@ class GroupService:
                     )
                     attach_hint = f"\n\n[随消息附件]\n{attach_desc}"
 
-                if mentions and member_key in mentions:
+                if is_private_chat:
+                    trigger_msg = (f"[私聊] {sender} 说:\n{content}{attach_hint}\n\n"
+                                   f"(这是用户发给你的私信，你是「{short_name}」，请认真回复。)"
+                                   f"{trigger_suffix}")
+                elif mentions and global_id in mentions:
                     trigger_msg = (f"[群聊 {group_id} 成员数:{member_count}] {sender} @你 说:\n{content}{attach_hint}\n\n"
                                    f"(⚠️ 这是专门 @你 的消息，你必须回复！"
-                                   f"你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。)"
+                                   f"你在群聊中的身份/角色是「{short_name}」，回复时请体现你的专业角色视角。)"
                                    f"{trigger_suffix}")
                 else:
                     trigger_msg = (f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n{content}{attach_hint}\n\n"
-                                   f"(你在群聊中的身份/角色是「{my_title}」，回复时请体现你的专业角色视角。"
+                                   f"(你在群聊中的身份/角色是「{short_name}」，回复时请体现你的专业角色视角。"
                                    f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
                                    f"才需要回复。其他情况请忽略，不要回应。)"
                                    f"{trigger_suffix}")
@@ -592,10 +614,9 @@ class GroupService:
                 try:
                     trigger_body: dict = {
                         "user_id": user_id_member,
-                        "session_id": session_id,
+                        "session_id": global_id,
                         "text": trigger_msg,
                     }
-                    # Pass real attachment data to internal agent (multimodal support)
                     if attachments:
                         trigger_body["attachments"] = [
                             a.model_dump() for a in attachments
@@ -607,39 +628,38 @@ class GroupService:
                             json=trigger_body,
                         )
                 except Exception as e:
-                    logger.warning("广播到 %s#%s 失败: %s", user_id_member, session_id, e)
+                    logger.warning("广播到 %s (global_id=%s) 失败: %s", short_name, global_id, e)
 
     async def create_group(self, req: GroupCreateRequest, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
 
         # Private chat (custom_name starts with "private_"): create empty group,
         # the caller will add the single target agent via POST /members afterwards.
-        # Regular group chat: load all team members from config.
+        # Regular group chat: load all team members from config using team_name.
         is_private = req.custom_name and req.custom_name.startswith("private_")
         if is_private:
             members = []
-        else:
+        elif req.team_name:
             members = _load_team_members(uid, req.team_name)
-
-        # group_id 格式: {team_name}_{custom_name} 或直接使用 team_name
-        if req.custom_name:
-            group_id = f"{req.team_name}_{req.custom_name}"
         else:
-            group_id = req.team_name
+            members = []
+
+        # group_id = owner::name_safe  (确定性、URL 安全)
+        name_safe = re.sub(r"[^a-zA-Z0-9_\-]", "_", req.name).strip("_") or "group"
+        group_id = f"{uid}::{name_safe}"
+
         if await group_exists(self.group_db_path, group_id):
-            raise HTTPException(status_code=409, detail=f"群聊 '{group_id}' 已存在")
+            return {"group_id": group_id, "name": req.name, "owner": uid, "exists": True}
         now = time.time()
         await create_group_with_members(
             self.group_db_path,
             group_id=group_id,
             name=req.name,
             owner=uid,
-            team_name=req.team_name,
-            custom_name=req.custom_name or "",
             created_at=now,
             members=members,
         )
-        return {"group_id": group_id, "name": req.name, "owner": uid, "team_name": req.team_name, "custom_name": req.custom_name, "member_count": len(members)}
+        return {"group_id": group_id, "name": req.name, "owner": uid, "member_count": len(members)}
 
     async def list_groups(self, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
@@ -651,36 +671,13 @@ class GroupService:
         if not group:
             raise HTTPException(status_code=404, detail="群聊不存在")
 
-        # 从 team 配置加载 agent name 映射，用于显示友好名字（而不是 session title）
-        team_name = group.get("team_name", "")
-        owner = group.get("owner", "")
-        # 构建 session_id -> config name 映射
-        agent_name_map: dict[str, str] = {}
-        if team_name and owner:
-            for ia in _load_team_internal_agents(owner, team_name):
-                sid = ia.get("session_id", "")
-                name = ia.get("name", "")
-                if sid and name:
-                    agent_name_map[sid] = name
-            for ea in _load_team_external_agents(owner, team_name):
-                sid = ea.get("session_id", "")
-                name = ea.get("name", "")
-                if sid and name:
-                    agent_name_map[sid] = name
-
         members = await list_group_members(self.group_db_path, group_id)
+        # title 直接用数据库里的 short_name，不需要再查 json
         for member in members:
-            if not member.get("is_agent"):
-                continue
-            sid = member.get("session_id", "")
-            # 优先使用 team 配置中的 name 作为显示名
-            config_name = agent_name_map.get(sid, "")
-            if config_name:
-                member["title"] = config_name
-            elif member.get("member_type") == "ext":
-                member["title"] = sid or "外部Agent"
+            if member.get("is_agent"):
+                member["title"] = member.get("short_name") or member.get("global_id") or "未命名"
             else:
-                member["title"] = await self.get_agent_title(member["user_id"], sid)
+                member["title"] = member.get("user_id") or "群主"
 
         messages = await list_recent_group_messages(self.group_db_path, group_id, limit=100)
         return {**group, "members": members, "messages": messages}
@@ -698,7 +695,7 @@ class GroupService:
         x_internal_token: str | None,
     ):
         sender = ""
-        sender_session = req.sender_session or ""
+        sender_display = req.sender_display or ""
 
         if x_internal_token and x_internal_token == self.internal_token:
             sender = req.sender or "agent"
@@ -706,16 +703,13 @@ class GroupService:
         else:
             uid, _, sid = self.parse_group_auth(authorization)
             sender = req.sender or uid
-            sender_session = sid
+            # 人类发消息 sender_display 为空（前端用这个判断是否 agent）
 
         now = time.time()
         if not await group_exists(self.group_db_path, group_id):
             raise HTTPException(status_code=404, detail="群聊不存在")
 
-        # Get team_name for external agent lookup
-        team_name = await get_group_team_name(self.group_db_path, group_id)
-
-        # Resolve real owner user_id for team config loading (fixes internal token path)
+        # Resolve real owner user_id for loading external agent configs
         broadcast_uid = uid
         if uid == "agent":
             owner = await get_group_owner(self.group_db_path, group_id)
@@ -730,28 +724,28 @@ class GroupService:
             self.group_db_path,
             group_id=group_id,
             sender=sender,
-            sender_session=sender_session,
+            sender_display=sender_display,
             content=req.content,
             attachments=attachments_json,
             timestamp=now,
         )
 
-        exclude_uid = sender.split("#")[0] if "#" in sender else sender
+        # 用 sender_display (tag#type#short_name) 排除发送者自己
+        # 不用 global_id 排除，因为不同 agent 平台的 global_id 可能冲突
+        exclude_display = sender_display or ""
         asyncio.create_task(
             self.broadcast_to_group(
                 group_id,
-                sender,
+                sender_display or sender,
                 req.content,
-                exclude_user=exclude_uid,
-                exclude_session=sender_session,
+                exclude_sender_display=exclude_display,
                 mentions=req.mentions,
-                team_name=team_name or "",
                 user_id=broadcast_uid,
                 attachments=req.attachments,
             )
         )
 
-        return {"status": "sent", "sender": sender, "timestamp": now, "id": msg_id}
+        return {"status": "sent", "sender": sender, "sender_display": sender_display, "timestamp": now, "id": msg_id}
 
     async def update_group(self, group_id: str, req: GroupUpdateRequest, authorization: str | None):
         uid, _, _ = self.parse_group_auth(authorization)
@@ -776,13 +770,15 @@ class GroupService:
         await delete_group_records(self.group_db_path, group_id)
         return {"status": "deleted"}
 
-    async def sync_group_members(self, group_id: str, authorization: str | None):
+    async def sync_group_members(self, group_id: str, authorization: str | None, team_name: str = ""):
         """Sync group members from team configuration.
 
         This will:
         1. Clear all existing non-owner members
         2. Reload members from team config (internal_agents.json + external_agents.json)
         3. Add the reloaded members to the group
+
+        team_name must be provided by the caller (no longer stored in DB).
         """
         uid, _, _ = self.parse_group_auth(authorization)
         owner = await get_group_owner(self.group_db_path, group_id)
@@ -791,8 +787,8 @@ class GroupService:
         if owner != uid:
             raise HTTPException(status_code=403, detail="只有群主可以同步群成员")
 
-        # Get team_name from database (group_id may be "{team_name}_{custom_name}")
-        team_name = await get_group_team_name(self.group_db_path, group_id)
+        if not team_name:
+            raise HTTPException(status_code=400, detail="需要提供 team_name")
 
         # Load current members from team config
         new_members = _load_team_members(uid, team_name)
@@ -804,16 +800,20 @@ class GroupService:
         now = time.time()
         added_count = 0
         for m in new_members:
+            m_global = m.get("global_id", "")
+            m_short = m.get("short_name", "")
             m_uid = m.get("user_id", "")
-            m_sid = m.get("session_id", "default")
             m_type = m.get("member_type", "oasis")
-            if m_uid:
+            m_tag = m.get("tag", "")
+            if m_global:
                 await add_group_member(
                     self.group_db_path,
                     group_id=group_id,
                     user_id=m_uid,
-                    session_id=m_sid,
+                    short_name=m_short,
+                    global_id=m_global,
                     member_type=m_type,
+                    tag=m_tag,
                     joined_at=now,
                 )
                 added_count += 1
@@ -876,24 +876,23 @@ class GroupService:
         if owner != uid:
             raise HTTPException(status_code=403, detail="只有群主可以添加成员")
 
-        # 判断 member_type：内部 agent 的 user_id 是群主 uid，外部 agent 的 user_id 是 "ext"
-        if req.member_type == "ext":
-            m_uid = "ext"
-        else:
-            m_uid = uid
+        # 判断 user_id：内部 agent 的 user_id 是群主 uid，外部 agent 的 user_id 是 "ext"
+        m_uid = "ext" if req.member_type == "ext" else uid
 
         await add_group_member(
             self.group_db_path,
             group_id=group_id,
             user_id=m_uid,
-            session_id=req.session_id,
+            short_name=req.short_name,
+            global_id=req.global_id,
             member_type=req.member_type,
+            tag=req.tag,
             joined_at=time.time(),
         )
-        return {"status": "added", "user_id": m_uid, "session_id": req.session_id}
+        return {"status": "added", "global_id": req.global_id, "short_name": req.short_name}
 
-    async def remove_single_member(self, group_id: str, user_id: str, session_id: str, authorization: str | None):
-        """从群聊中移除单个 agent 成员。"""
+    async def remove_single_member(self, group_id: str, global_id: str, authorization: str | None):
+        """从群聊中移除单个 agent 成员（通过 global_id）。"""
         uid, _, _ = self.parse_group_auth(authorization)
         owner = await get_group_owner(self.group_db_path, group_id)
         if not owner:
@@ -904,7 +903,6 @@ class GroupService:
         await remove_group_member(
             self.group_db_path,
             group_id=group_id,
-            user_id=user_id,
-            session_id=session_id,
+            global_id=global_id,
         )
-        return {"status": "removed", "user_id": user_id, "session_id": session_id}
+        return {"status": "removed", "global_id": global_id}

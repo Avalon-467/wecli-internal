@@ -5278,9 +5278,9 @@ function renderGroupMessages(messages) {
     }
     box.innerHTML = messages.map(m => {
         const isSelf = m.sender === currentUserId || m.sender === currentUserId;
-        const isAgent = !isSelf && m.sender_session;
+        const isAgent = !isSelf && m.sender_display;
         const msgClass = isSelf ? 'self' : (isAgent ? 'agent' : 'other');
-        const displayName = isAgent ? getGroupSenderTitle(m.sender) : m.sender;
+        const displayName = isAgent ? (m.sender_display || getGroupSenderTitle(m.sender)) : m.sender;
         const timeStr = new Date(m.timestamp * 1000).toLocaleTimeString(currentLang === 'zh-CN' ? 'zh-CN' : 'en-US', {hour:'2-digit',minute:'2-digit'});
         return `
             <div class="group-msg ${msgClass}" ${isAgent ? 'data-agent-sender="'+escapeHtml(m.sender)+'"' : ''}>
@@ -5313,9 +5313,9 @@ function appendGroupMessages(messages) {
         if (m.id) groupRenderedMsgIds.add(m.id);
 
         const isSelf = m.sender === currentUserId;
-        const isAgent = !isSelf && m.sender_session;
+        const isAgent = !isSelf && m.sender_display;
         const msgClass = isSelf ? 'self' : (isAgent ? 'agent' : 'other');
-        const displayName = isAgent ? getGroupSenderTitle(m.sender) : m.sender;
+        const displayName = isAgent ? (m.sender_display || getGroupSenderTitle(m.sender)) : m.sender;
         const timeStr = new Date(m.timestamp * 1000).toLocaleTimeString(currentLang === 'zh-CN' ? 'zh-CN' : 'en-US', {hour:'2-digit',minute:'2-digit'});
         const div = document.createElement('div');
         div.className = `group-msg ${msgClass}`;
