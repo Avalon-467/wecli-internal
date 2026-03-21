@@ -365,8 +365,13 @@ class OpsService:
             if proc.returncode != 0:
                 return None
 
-            all_sessions = json.loads(stdout.decode("utf-8", errors="replace"))
-            if not isinstance(all_sessions, list):
+            raw = json.loads(stdout.decode("utf-8", errors="replace"))
+            # CLI may return {"sessions": [...]} or a bare list
+            if isinstance(raw, dict):
+                all_sessions = raw.get("sessions", [])
+            elif isinstance(raw, list):
+                all_sessions = raw
+            else:
                 return None
 
             # Build global_name -> agent_info mapping
@@ -426,8 +431,13 @@ class OpsService:
             if proc.returncode != 0:
                 return {**base_result, "status": "unavailable", "reason": "CLI sessions failed"}
 
-            all_sessions = json.loads(stdout.decode("utf-8", errors="replace"))
-            if not isinstance(all_sessions, list):
+            raw = json.loads(stdout.decode("utf-8", errors="replace"))
+            # CLI returns {"sessions": [...], ...} or bare list
+            if isinstance(raw, dict):
+                all_sessions = raw.get("sessions", [])
+            elif isinstance(raw, list):
+                all_sessions = raw
+            else:
                 return {**base_result, "status": "unavailable", "reason": "unexpected CLI output"}
 
             # 过滤属于该 agent 的 session（key 以 agent:<global_name>: 开头）
@@ -442,9 +452,9 @@ class OpsService:
                 "session_count": len(agent_sessions),
                 "sessions": [
                     {
-                        "session_id": s.get("id", s.get("session_id", "")),
+                        "session_id": s.get("sessionId", s.get("session_id", s.get("id", ""))),
                         "key": s.get("key", s.get("session_key", "")),
-                        "age": s.get("age", ""),
+                        "age": s.get("ageMs", s.get("age", "")),
                     }
                     for s in agent_sessions
                 ],
