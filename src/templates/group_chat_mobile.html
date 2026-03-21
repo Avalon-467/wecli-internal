@@ -3073,7 +3073,7 @@ async function syncMembers() {
 let addAgentSelected = new Set(); // session_id set
 
 // ── Private Chat ──────────────────────────────────────────────────
-async function startPrivateChat(agentKey, agentName) {
+async function startPrivateChat(agentKey, agentName, memberType) {
   closeAgentDetail();
   const userId = window.__currentUser;
   if (!userId) { toast('未登录'); return; }
@@ -3131,9 +3131,10 @@ async function startPrivateChat(agentKey, agentName) {
     }
 
     // Add the agent as member (owner is auto-added by backend on group creation)
+    const mType = memberType || 'oasis';
     await api('POST', `/proxy_groups/${encodeURIComponent(actualGroupId)}/members`, {
       session_id: agentKey,
-      member_type: 'oasis'
+      member_type: mType
     });
 
     // Navigate to the new private chat
@@ -3477,7 +3478,7 @@ function renderAgentDetailBody(name, agentId, memberType, data) {
 
   // Add private chat button — use name as agentKey for lookup
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}', 'ext')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
   </div>`;
   return html;
 }
@@ -3510,7 +3511,7 @@ function renderAgentBasicInfo(name, agentKey, memberType, member) {
 
   // Add private chat button
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat('${esc(agentKey)}', '${esc(name)}', '${esc(memberType)}')" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
   </div>`;
   return html;
 }
