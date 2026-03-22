@@ -374,11 +374,23 @@ class DiscussionEngine:
                 expert_name = config["name"] if config else first
                 persona = config.get("persona", "") if config else ""
                 temp_num = sid.split("#", 1)[1]
+                # Per-expert model override: read optional model/api_key/base_url/provider
+                # from the persona config in oasis_experts.json
+                expert_temperature = float(config.get("temperature", 0.7)) if config else 0.7
+                expert_model = config.get("model") if config else None
+                expert_api_key = config.get("api_key") if config else None
+                expert_base_url = config.get("base_url") if config else None
+                expert_provider = config.get("provider") if config else None
                 expert = ExpertAgent(
                     name=expert_name,
                     persona=persona,
+                    temperature=expert_temperature,
                     temp_id=int(temp_num) if temp_num.isdigit() else None,
                     tag=first,
+                    model=expert_model,
+                    api_key=expert_api_key,
+                    base_url=expert_base_url,
+                    provider=expert_provider,
                 )
             elif "#oasis#" in sid or sid.startswith("oasis#"):
                 # Session agent by name:

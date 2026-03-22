@@ -181,19 +181,27 @@ def create_chat_model(
     max_tokens: int = 2048,
     timeout: int = 60,
     max_retries: int = 2,
+    model: str | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    provider: str | None = None,
 ) -> BaseChatModel:
     """
     Create a chat model from TeamClaw environment variables.
 
-    Required env vars:
+    When *model*, *api_key*, *base_url*, or *provider* are explicitly passed
+    they take precedence over the global ``LLM_*`` environment variables.
+    This allows per-expert / per-team-member model overrides.
+
+    Required env vars (used as fallback when arguments are ``None``):
       - LLM_API_KEY
       - LLM_MODEL
       - LLM_BASE_URL (optional for providers with hosted defaults)
     """
-    api_key = os.getenv("LLM_API_KEY")
-    base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com").strip()
-    model = (os.getenv("LLM_MODEL") or "").strip()
-    provider = os.getenv("LLM_PROVIDER", "").strip().lower()
+    api_key = (api_key or "").strip() or os.getenv("LLM_API_KEY")
+    base_url = (base_url or "").strip() or os.getenv("LLM_BASE_URL", "https://api.deepseek.com").strip()
+    model = (model or "").strip() or (os.getenv("LLM_MODEL") or "").strip()
+    provider = (provider or "").strip().lower() or os.getenv("LLM_PROVIDER", "").strip().lower()
 
     if not api_key:
         raise ValueError("LLM_API_KEY is not configured.")

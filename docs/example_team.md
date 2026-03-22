@@ -124,6 +124,8 @@ Defines internal agents (experts) and their session bindings. Each entry has a `
 
 A **persona prompt collection** — each entry is an **expert persona prompt** (not a separate agent) that defines an Agent's identity, personality, and capabilities via a system prompt. Internal agents reference these persona prompts via matching `tag`.
 
+Optional per-expert model override fields (`model`, `api_key`, `base_url`, `provider`) allow different experts in the same team to use different LLM providers. When omitted, the global `LLM_*` environment variables are used.
+
 ```json
 [
   {
@@ -131,6 +133,16 @@ A **persona prompt collection** — each entry is an **expert persona prompt** (
     "tag": "architect",
     "persona": "You are an experienced software architect with deep expertise in system design, microservices, cloud-native architecture, and scalability patterns. You provide high-level technical guidance, evaluate trade-offs between different architectural approaches, and help teams make informed decisions about technology stacks. You focus on maintainability, extensibility, and long-term sustainability of software systems.",
     "temperature": 0.4
+  },
+  {
+    "name": "GPT-5 创意顾问",
+    "tag": "creative",
+    "persona": "You are a creative brainstorming expert who generates innovative ideas...",
+    "temperature": 0.9,
+    "model": "gpt-5.4",
+    "api_key": "sk-openai-xxx",
+    "base_url": "https://api.openai.com",
+    "provider": "openai"
   }
 ]
 ```
@@ -255,7 +267,7 @@ graph LR
 ## Notes
 
 - **Runtime fields**: `session` (in internal_agents.json) and `global_name` (in external_agents.json) are runtime-only fields. They are automatically stripped during team snapshot export/download and regenerated on import/restore.
-- **Persona prompt matching**: Internal agents reference persona prompts via the `tag` field. An internal agent with `"tag": "architect"` will use the persona prompt defined in `oasis_experts.json` with the same tag. Remember: `oasis_experts.json` is a prompt collection, not an agent registry.
+- **Persona prompt matching**: Internal agents reference persona prompts via the `tag` field. An internal agent with `"tag": "architect"` will use the persona prompt defined in `oasis_experts.json` with the same tag. Remember: `oasis_experts.json` is a prompt collection, not an agent registry. Optional `model`/`api_key`/`base_url`/`provider` fields in persona entries allow per-expert LLM routing.
 - **Workflow node types**:
   - `expert: <tag>#oasis#<name>` — Uses a named OASIS expert persona
   - `expert: <tag>#temp#<temperature>` — Uses a temporary expert with specified temperature

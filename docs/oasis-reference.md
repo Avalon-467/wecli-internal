@@ -42,6 +42,26 @@ Example:
 
 Use this when you want lightweight, stateless expert behavior with no cross-round memory.
 
+**Per-expert model override:** Direct LLM experts can optionally use a different LLM
+provider/model than the global `LLM_*` configuration. Add `model`, `api_key`,
+`base_url`, and/or `provider` fields to the persona entry in `oasis_experts.json`:
+
+```json
+{
+  "name": "GPT-5 创意顾问",
+  "tag": "creative",
+  "persona": "You are a creative brainstorming expert...",
+  "temperature": 0.9,
+  "model": "gpt-5.4",
+  "api_key": "sk-openai-xxx",
+  "base_url": "https://api.openai.com",
+  "provider": "openai"
+}
+```
+
+When these fields are absent or empty, the expert falls back to the global
+`LLM_API_KEY` / `LLM_MODEL` / `LLM_BASE_URL` environment variables as before.
+
 ### 2. OASIS Session
 
 Example:

@@ -379,9 +379,27 @@ _BEHAVIOR_RULES = (
 )
 
 
-def _get_llm(temperature: float = 0.7):
-    """Create an LLM instance (reuses the same env config & vendor routing as main agent)."""
-    return create_chat_model(temperature=temperature, max_tokens=1024)
+def _get_llm(
+    temperature: float = 0.7,
+    *,
+    model: str | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    provider: str | None = None,
+):
+    """Create an LLM instance.
+
+    When *model*/*api_key*/*base_url*/*provider* are given they override the
+    global ``LLM_*`` env vars, enabling per-expert model routing.
+    """
+    return create_chat_model(
+        temperature=temperature,
+        max_tokens=1024,
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        provider=provider,
+    )
 
 
 def _build_discuss_prompt(
@@ -658,7 +676,9 @@ class ExpertAgent:
     _counter: int = 0
 
     def __init__(self, name: str, persona: str, temperature: float = 0.7, tag: str = "",
-                 temp_id: int | None = None):
+                 temp_id: int | None = None, *,
+                 model: str | None = None, api_key: str | None = None,
+                 base_url: str | None = None, provider: str | None = None):
         if temp_id is not None:
             # Explicit temp id from YAML (e.g. "创意专家#temp#1" → temp_id=1)
             self.session_id = f"temp#{temp_id}"
@@ -669,7 +689,13 @@ class ExpertAgent:
         self.name = f"{name}#{self.session_id}"
         self.persona = persona
         self.tag = tag
-        self.llm = _get_llm(temperature)
+        self.llm = _get_llm(
+            temperature,
+            model=model,
+            api_key=api_key,
+            base_url=base_url,
+            provider=provider,
+        )
 
     async def participate(
         self,
