@@ -804,6 +804,11 @@ class SessionExpert:
         timeout: float | None = None,
         tag: str = "",
         extra_headers: dict[str, str] | None = None,
+        *,
+        model: str | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        provider: str | None = None,
     ):
         self.title = name
         self.session_id = session_id
@@ -823,6 +828,20 @@ class SessionExpert:
         self.enabled_tools = enabled_tools
         self._initialized = False
         self._seen_post_ids: set[int] = set()
+
+        # Per-expert LLM model override (threaded through Agent service)
+        self._llm_override: dict | None = None
+        _ov = {}
+        if model:
+            _ov["model"] = model
+        if api_key:
+            _ov["api_key"] = api_key
+        if base_url:
+            _ov["base_url"] = base_url
+        if provider:
+            _ov["provider"] = provider
+        if _ov:
+            self._llm_override = _ov
 
     def _auth_header(self) -> dict:
         h = {"Authorization": f"Bearer {self._internal_token}:{self._user_id}"}
@@ -902,6 +921,8 @@ class SessionExpert:
             }
             if self.enabled_tools is not None:
                 body["enabled_tools"] = self.enabled_tools
+            if self._llm_override:
+                body["llm_override"] = self._llm_override
 
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(timeout=None)) as client:
@@ -1000,6 +1021,8 @@ class SessionExpert:
         }
         if self.enabled_tools is not None:
             body["enabled_tools"] = self.enabled_tools
+        if self._llm_override:
+            body["llm_override"] = self._llm_override
 
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(timeout=self.timeout)) as client:

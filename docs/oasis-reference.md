@@ -72,6 +72,29 @@ Example:
 
 Use this when the expert should preserve memory and tool context across multiple rounds.
 
+**Per-expert model override:** Like Direct LLM experts, OASIS Session experts also
+support per-expert LLM model override. The override parameters are threaded through
+the Agent service's `/v1/chat/completions` API via `llm_override` field, so each
+session expert can use a different LLM without affecting others. Add the same
+`model`, `api_key`, `base_url`, and/or `provider` fields to the persona entry:
+
+```json
+{
+  "name": "GPT-5 综合顾问",
+  "tag": "synthesis",
+  "persona": "You are a comprehensive analysis expert...",
+  "model": "gpt-5.4",
+  "api_key": "sk-openai-xxx",
+  "base_url": "https://api.openai.com",
+  "provider": "openai"
+}
+```
+
+The override is per-request: each call from the SessionExpert carries its own
+LLM config, and the Agent service dynamically creates a temporary LLM instance
+for that request. When these fields are absent, the global `LLM_*` environment
+variables are used as fallback.
+
 ### 3. Regular Agent Session
 
 Example:

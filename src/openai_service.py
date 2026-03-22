@@ -444,6 +444,9 @@ class OpenAIChatService:
             "session_id": session_id,
             "external_tools": req.tools,
         }
+        # Per-request LLM model override (from OASIS SessionExpert)
+        if req.llm_override:
+            user_input["llm_override"] = req.llm_override
 
         model_name = req.model or "teambot"
         thread_lock = await self.agent.get_thread_lock(thread_id)

@@ -67,6 +67,9 @@ class AgentState(TypedDict):
     # 外部调用方传入的 tools 定义（OpenAI function calling 格式）
     # 当 LLM 选择调用这些工具时，中断图执行并以 tool_calls 格式返回给调用方
     external_tools: Optional[list[dict]]
+    # Per-request LLM model override (from OASIS SessionExpert per-expert config)
+    # Dict with optional keys: model, api_key, base_url, provider
+    llm_override: Optional[dict]
 
 
 class UserAwareToolNode:
@@ -468,6 +471,19 @@ class MiniTimeAgent:
                 })
 
         base_model = self._get_model()
+
+        # Per-request LLM model override: if state carries llm_override from
+        # OASIS SessionExpert, create a temporary LLM instance with those params
+        llm_ov = state.get("llm_override")
+        if llm_ov:
+            from llm_factory import create_chat_model as _create
+            base_model = _create(
+                model=llm_ov.get("model"),
+                api_key=llm_ov.get("api_key"),
+                base_url=llm_ov.get("base_url"),
+                provider=llm_ov.get("provider"),
+            )
+
         llm = base_model.bind_tools(bind_tools_list) if bind_tools_list else base_model
 
         # --- KV-Cache-friendly tool state management ---

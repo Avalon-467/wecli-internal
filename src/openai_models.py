@@ -35,6 +35,8 @@ class ChatCompletionRequest(BaseModel):
     session_id: Optional[str] = "default"
     password: Optional[str] = None
     enabled_tools: Optional[list[str]] = None
+    # Per-request LLM model override (used by OASIS SessionExpert)
+    llm_override: Optional[dict] = None
 
 
 @dataclass

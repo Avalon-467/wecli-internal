@@ -437,6 +437,13 @@ class DiscussionEngine:
                             print(f"  [OASIS] 🏷️ Auto-detected tag '{ia_tag}' → persona for '{expert_name}'")
 
                 cfg = ext_configs.get(full_name, {})
+                # Per-expert model override: read optional model/api_key/base_url/provider
+                # from the persona config (same fields as ExpertAgent)
+                _oasis_config = config if config else {}
+                expert_model = _oasis_config.get("model")
+                expert_api_key = _oasis_config.get("api_key")
+                expert_base_url = _oasis_config.get("base_url")
+                expert_provider = _oasis_config.get("provider")
                 expert = SessionExpert(
                     name=expert_name,
                     session_id=actual_sid,
@@ -447,8 +454,15 @@ class DiscussionEngine:
                     timeout=bot_timeout,
                     tag=tag_for_lookup or ia_tag,
                     extra_headers=cfg.get("headers"),
+                    model=expert_model,
+                    api_key=expert_api_key,
+                    base_url=expert_base_url,
+                    provider=expert_provider,
                 )
-                print(f"  [OASIS] 💬 Session agent (name): '{agent_name}' → session '{actual_sid}'")
+                if expert_model:
+                    print(f"  [OASIS] 💬 Session agent (name): '{agent_name}' → session '{actual_sid}' [model={expert_model}]")
+                else:
+                    print(f"  [OASIS] 💬 Session agent (name): '{agent_name}' → session '{actual_sid}'")
             else:
                 # Unknown format — skip with warning
                 print(f"  [OASIS] ⚠️ Unrecognized expert name format '{full_name}', skipping. "
