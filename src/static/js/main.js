@@ -6062,6 +6062,114 @@ async function uploadTeam(input) {
     input.value = '';
 }
 
+// ── Import team dropdown & Hub import ──
+
+function toggleImportDropdown() {
+    const dd = document.getElementById('import-dropdown');
+    if (dd.style.display === 'none' || !dd.style.display) {
+        dd.style.display = 'block';
+        // Close when clicking outside
+        setTimeout(() => {
+            document.addEventListener('click', _closeImportDropdownOutside, { once: true, capture: true });
+        }, 0);
+    } else {
+        dd.style.display = 'none';
+    }
+}
+
+function closeImportDropdown() {
+    const dd = document.getElementById('import-dropdown');
+    if (dd) dd.style.display = 'none';
+}
+
+function _closeImportDropdownOutside(e) {
+    const dd = document.getElementById('import-dropdown');
+    const btn = document.getElementById('team-upload-btn');
+    if (dd && !dd.contains(e.target) && btn && !btn.contains(e.target)) {
+        dd.style.display = 'none';
+    }
+}
+
+function showHubImportModal() {
+    const modal = document.getElementById('hub-import-modal');
+    if (modal) modal.style.display = 'flex';
+}
+
+function closeHubImportModal() {
+    const modal = document.getElementById('hub-import-modal');
+    if (modal) modal.style.display = 'none';
+    const input = document.getElementById('hub-curl-input');
+    if (input) input.value = '';
+}
+
+// Parse curl command or URL to extract download link and team name
+function _parseHubInput(raw) {
+    raw = raw.trim();
+    let url = '';
+    let teamName = '';
+
+    // Match URL in curl command: curl ... 'URL' or curl ... "URL" or curl ... URL
+    const curlMatch = raw.match(/curl\s+.*?(?:-[A-Za-z]\s+)*['"]?(https?:\/\/[^\s'"]+)['"]?/);
+    if (curlMatch) {
+        url = curlMatch[1];
+    } else if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        url = raw.split(/\s/)[0];
+    }
+
+    if (!url) return { url: '', teamName: '' };
+
+    // Infer team name from URL: /api/workflows/<name>/download → <name>
+    const wfMatch = url.match(/\/api\/workflows\/([^/]+)\/download/);
+    if (wfMatch) teamName = wfMatch[1];
+
+    // Also try from -o parameter: -o team_xxx.zip → xxx
+    const outMatch = raw.match(/-o\s+['"]?team_([^.\s'"]+)/);
+    if (outMatch && !teamName) teamName = outMatch[1];
+
+    return { url, teamName };
+}
+
+async function importFromHub() {
+    const raw = document.getElementById('hub-curl-input').value;
+    if (!raw.trim()) {
+        alert('请粘贴下载命令或 URL');
+        return;
+    }
+
+    const { url, teamName } = _parseHubInput(raw);
+    if (!url) {
+        alert('无法解析出有效的下载链接，请检查格式');
+        return;
+    }
+
+    let finalTeam = teamName;
+    if (!finalTeam) {
+        finalTeam = prompt('无法从命令中推断团队名，请输入团队名称：');
+        if (!finalTeam || !finalTeam.trim()) return;
+        finalTeam = finalTeam.trim();
+    }
+
+    if (!confirm(`将从 Hub 下载并导入团队 "${finalTeam}"，确定继续吗？`)) return;
+
+    try {
+        const resp = await fetch('/teams/snapshot/import_from_url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url, team: finalTeam })
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            alert('导入失败: ' + (err.error || resp.statusText));
+            return;
+        }
+        alert('✅ 导入成功！');
+        closeHubImportModal();
+        loadGroupList();
+    } catch (e) {
+        alert('导入失败: ' + e.message);
+    }
+}
+
 // Track ongoing deletion to prevent double-clicks
 let _deletingTeamMember = false;
 

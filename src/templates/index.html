@@ -312,8 +312,43 @@
                             </div>
                             <div class="flex items-center gap-2">
 <button id="team-download-btn" onclick="downloadTeam()" class="text-xs bg-green-50 text-green-600 hover:bg-green-100 px-2 py-1 rounded border border-green-200" title="导出团队">📥 导出团队</button>
-<button id="team-upload-btn" onclick="document.getElementById('team-upload-input').click()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-2 py-1 rounded border border-purple-200" title="导入团队">📤 导入团队</button>
-                                <input type="file" id="team-upload-input" accept=".zip" style="display:none;" onchange="uploadTeam(this)">
+<div style="position:relative;display:inline-block;">
+  <button id="team-upload-btn" onclick="toggleImportDropdown()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-2 py-1 rounded border border-purple-200" title="导入团队">📤 导入团队 ▾</button>
+  <input type="file" id="team-upload-input" accept=".zip" style="display:none;" onchange="uploadTeam(this)">
+  <div id="import-dropdown" style="display:none;position:absolute;top:100%;right:0;margin-top:4px;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.12);z-index:999;min-width:260px;overflow:hidden;">
+    <div onclick="showHubImportModal();closeImportDropdown();" style="display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f3f4f6;transition:background .15s;" onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
+      <span style="font-size:18px;">🌐</span>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:#374151;">从 TeamClaw Hub 导入</div>
+        <div style="font-size:11px;color:#9ca3af;margin-top:1px;">浏览并下载社区团队配置</div>
+      </div>
+    </div>
+    <div onclick="document.getElementById('team-upload-input').click();closeImportDropdown();" style="display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;transition:background .15s;" onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
+      <span style="font-size:18px;">📁</span>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:#374151;">上传 .zip 文件导入</div>
+        <div style="font-size:11px;color:#9ca3af;margin-top:1px;">从本地选择团队快照文件</div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Hub Import Modal -->
+<div id="hub-import-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.45);align-items:center;justify-content:center;" onclick="if(event.target===this)closeHubImportModal()">
+  <div style="background:#fff;border-radius:12px;width:480px;max-width:92vw;box-shadow:0 20px 60px rgba(0,0,0,.2);overflow:hidden;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e5e7eb;">
+      <h3 style="font-size:15px;font-weight:700;margin:0;">🌐 从 TeamClaw Hub 导入</h3>
+      <button onclick="closeHubImportModal()" style="background:none;border:none;font-size:20px;color:#9ca3af;cursor:pointer;padding:2px 8px;border-radius:6px;line-height:1;">✕</button>
+    </div>
+    <div style="padding:16px;">
+      <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">粘贴从 Hub 复制的下载命令或 URL：</div>
+      <textarea id="hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:72px;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;font-family:'SF Mono',Menlo,Consolas,monospace;background:#f9fafb;color:#374151;resize:none;box-sizing:border-box;"></textarea>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:10px;background:#fff;color:#7c3aed;border:1px solid #c4b5fd;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">🌐 前往 Hub</button>
+        <button onclick="importFromHub()" style="flex:1;padding:10px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">📥 下载并导入</button>
+      </div>
+    </div>
+  </div>
+</div>
                                 <button onclick="toggleTeamMembersView()" class="text-xs bg-blue-50 text-blue-600 hover:bg-blue-100 px-2 py-1 rounded border border-blue-200" title="团队成员">👥 成员</button>
                                 <button onclick="orchOpenClawQuickConfig()" class="text-xs bg-purple-50 text-purple-600 hover:bg-purple-100 px-2 py-1 rounded border border-purple-200" title="OpenClaw Agent 配置">🦞</button>
 <button id="group-mute-btn" onclick="toggleGroupMute()" class="text-xs px-2 py-1 rounded border font-bold" style="display:none;background:#fef2f2;color:#dc2626;border-color:#fecaca;" data-i18n="group_mute">🔇 急停</button>
