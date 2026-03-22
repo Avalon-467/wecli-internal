@@ -323,6 +323,10 @@ uv run scripts/cli.py openclaw channels
 uv run scripts/cli.py openclaw bindings --agent mybot
 uv run scripts/cli.py openclaw bind --data '{"agent":"mybot","channel":"ch1"}'
 
+# 微信账号绑定示例
+uv run scripts/cli.py openclaw channels
+uv run scripts/cli.py openclaw bind --data '{"agent":"main","channel":"openclaw-weixin:cdb0be1f7414-im-bot"}'
+
 # 更新配置
 uv run scripts/cli.py openclaw update-config --data '{"name":"mybot","config":{...}}'
 

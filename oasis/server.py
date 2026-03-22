@@ -38,6 +38,18 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 env_path = os.path.join(_project_root, "config", ".env")
+
+
+def _resolve_openclaw_bin():
+    candidates = ["openclaw"]
+    if os.name == "nt":
+        candidates = ["openclaw.cmd", "openclaw"]
+
+    for name in candidates:
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
 load_dotenv(dotenv_path=env_path)
 
 
@@ -122,7 +134,7 @@ def _preload_openclaw_skills():
     """Preload OpenClaw skills information at startup to reduce latency."""
     global _openclaw_skills_cache, _openclaw_managed_skills_dir, _openclaw_bundled_skills
     
-    openclaw_bin = shutil.which("openclaw")
+    openclaw_bin = _resolve_openclaw_bin()
     if not openclaw_bin:
         print("[OASIS] ⚠️ openclaw CLI not available, skipping skills preload")
         return
@@ -845,7 +857,7 @@ async def delete_user_expert_route(tag: str, user_id: str = Query(...), team: st
 # OpenClaw 路由（从 openclaw_routes.py 引入）
 # ------------------------------------------------------------------
 
-_OPENCLAW_BIN = shutil.which("openclaw")
+_OPENCLAW_BIN = _resolve_openclaw_bin()
 
 from oasis.openclaw_routes import init_openclaw_routes
 app.include_router(init_openclaw_routes(

@@ -47,6 +47,170 @@ function Get-EnvValue {
     return $DefaultValue
 }
 
+function Get-OpenClawCommand {
+    foreach ($name in @("openclaw.cmd", "openclaw")) {
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) {
+            return $cmd.Source
+        }
+    }
+
+    $whereResult = & where.exe openclaw 2>$null | Select-Object -First 1
+    if ($whereResult) {
+        return $whereResult
+    }
+
+    return $null
+}
+
+function Invoke-OpenClawCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments
+    )
+
+    $openclaw = Get-OpenClawCommand
+    if (-not $openclaw) {
+        throw "OpenClaw CLI was not found. Run check-openclaw first."
+    }
+
+    $result = Invoke-OpenClawAndCapture -OpenClawPath $openclaw -Arguments $Arguments
+    if ($result.StdOut) {
+        $result.StdOut -split "`r?`n" | Where-Object { $_ -ne "" } | ForEach-Object { Write-Host $_ }
+    }
+    if ($result.ExitCode -ne 0 -and $result.StdErr) {
+        $result.StdErr -split "`r?`n" | Where-Object { $_ -ne "" } | ForEach-Object { Write-Host $_ }
+    }
+
+    return $result.ExitCode
+}
+
+function Invoke-OpenClawAndCapture {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$OpenClawPath,
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments
+    )
+
+    $stdoutPath = [System.IO.Path]::GetTempFileName()
+    $stderrPath = [System.IO.Path]::GetTempFileName()
+
+    try {
+        $process = Start-Process `
+            -FilePath $OpenClawPath `
+            -ArgumentList $Arguments `
+            -Wait `
+            -PassThru `
+            -NoNewWindow `
+            -RedirectStandardOutput $stdoutPath `
+            -RedirectStandardError $stderrPath
+
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            StdOut = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw -ErrorAction SilentlyContinue } else { "" }
+            StdErr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw -ErrorAction SilentlyContinue } else { "" }
+        }
+    } finally {
+        Remove-Item $stdoutPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $stderrPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-OpenClawChannels {
+    $openclaw = Get-OpenClawCommand
+    if (-not $openclaw) {
+        return @()
+    }
+
+    $result = Invoke-OpenClawAndCapture -OpenClawPath $openclaw -Arguments @("channels", "list", "--json")
+    $raw = $result.StdOut.Trim()
+    if ($result.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
+        return @()
+    }
+
+    $jsonStart = $raw.IndexOf("{")
+    if ($jsonStart -lt 0) {
+        return @()
+    }
+
+    try {
+        $data = $raw.Substring($jsonStart) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        return @()
+    }
+
+    $channels = @()
+    if (-not $data.chat) {
+        return $channels
+    }
+
+    foreach ($prop in $data.chat.PSObject.Properties) {
+        $channelName = $prop.Name
+        $accounts = $prop.Value
+        if ($accounts -is [System.Array]) {
+            foreach ($account in $accounts) {
+                $bindKey = if ($account -eq "default") { $channelName } else { "$channelName`:$account" }
+                $channels += [pscustomobject]@{
+                    Channel = $channelName
+                    Account = [string]$account
+                    BindKey = $bindKey
+                }
+            }
+        } elseif ($accounts) {
+            $bindKey = if ($accounts -eq "default") { $channelName } else { "$channelName`:$accounts" }
+            $channels += [pscustomobject]@{
+                Channel = $channelName
+                Account = [string]$accounts
+                BindKey = $bindKey
+            }
+        }
+    }
+
+    return $channels
+}
+
+function Get-OpenClawAgentBindings {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AgentName
+    )
+
+    $openclaw = Get-OpenClawCommand
+    if (-not $openclaw) {
+        return @()
+    }
+
+    $result = Invoke-OpenClawAndCapture -OpenClawPath $openclaw -Arguments @("agents", "list", "--bindings", "--json")
+    $raw = $result.StdOut.Trim()
+    if ($result.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($raw)) {
+        return @()
+    }
+
+    $jsonStart = $raw.IndexOf("[")
+    if ($jsonStart -lt 0) {
+        $jsonStart = $raw.IndexOf("{")
+    }
+    if ($jsonStart -lt 0) {
+        return @()
+    }
+
+    try {
+        $data = $raw.Substring($jsonStart) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        return @()
+    }
+
+    $agents = @($data)
+    foreach ($agent in $agents) {
+        if ($agent.id -eq $AgentName -or $agent.name -eq $AgentName) {
+            return @($agent.bindingDetails)
+        }
+    }
+
+    return @()
+}
+
 function Show-Help {
     Write-Host "TeamClaw Windows PowerShell entry point"
     Write-Host ""
@@ -63,6 +227,8 @@ function Show-Help {
     Write-Host "  auto-model                     Query available models from the configured API"
     Write-Host "  cli ...                        Run scripts/cli.py"
     Write-Host "  check-openclaw                 Detect or install OpenClaw"
+    Write-Host "  check-openclaw-weixin          Install or inspect the OpenClaw Weixin plugin"
+    Write-Host "  bind-openclaw-channel <agent> <bind_key>  Bind an OpenClaw channel account to an agent"
     Write-Host "  start-tunnel                   Start Cloudflare Tunnel in the background"
     Write-Host "  stop-tunnel                    Stop Cloudflare Tunnel"
     Write-Host "  tunnel-status                  Show Cloudflare Tunnel status"
@@ -394,9 +560,9 @@ switch ($Command) {
 
     "check-openclaw" {
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $openclaw = Get-Command openclaw -ErrorAction SilentlyContinue
+        $openclaw = Get-OpenClawCommand
         if ($openclaw) {
-            Write-Host "OpenClaw detected at: $($openclaw.Source)"
+            Write-Host "OpenClaw detected at: $openclaw"
             Push-Location $projectRoot
             try {
                 & $python "selfskill\scripts\configure_openclaw.py" "--auto-detect"
@@ -465,6 +631,108 @@ switch ($Command) {
         Write-Host "  openclaw config set gateway.auth.mode none"
         Write-Host "  openclaw config unset gateway.auth.token"
         Write-Host "  openclaw gateway restart"
+        exit 0
+    }
+
+    "check-openclaw-weixin" {
+        $openclaw = Get-OpenClawCommand
+        if (-not $openclaw) {
+            Write-Host "OpenClaw is missing. Install or configure it first:"
+            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 check-openclaw"
+            exit 1
+        }
+
+        Write-Host "Using OpenClaw CLI: $openclaw"
+        if ($openclaw -like "*.cmd") {
+            Write-Host "Windows note: using openclaw.cmd avoids PowerShell execution-policy issues from openclaw.ps1."
+        }
+        Write-Host "If the official npx installer says it cannot find openclaw on Windows,"
+        Write-Host "this helper uses the manual plugin flow instead."
+
+        $pluginEntry = Join-Path $env:USERPROFILE ".openclaw\extensions\openclaw-weixin\index.ts"
+        $pluginInstalledNow = $false
+        if (-not (Test-Path $pluginEntry)) {
+            Write-Host ""
+            Write-Host "Installing @tencent-weixin/openclaw-weixin ..."
+            $code = Invoke-OpenClawCommand -Arguments @("plugins", "install", "@tencent-weixin/openclaw-weixin")
+            if ($code -ne 0) {
+                throw "OpenClaw Weixin plugin installation failed."
+            }
+            $pluginInstalledNow = $true
+        } else {
+            Write-Host ""
+            Write-Host "Weixin plugin is already installed."
+        }
+
+        $code = Invoke-OpenClawCommand -Arguments @("config", "set", "plugins.entries.openclaw-weixin.enabled", "true")
+        if ($code -ne 0) {
+            throw "Failed to enable the OpenClaw Weixin plugin."
+        }
+
+        if ($pluginInstalledNow) {
+            $code = Invoke-OpenClawCommand -Arguments @("gateway", "restart")
+            if ($code -ne 0) {
+                Write-Host "OpenClaw gateway restart reported an issue. Continue by checking 'openclaw status'."
+            }
+        }
+
+        $channels = @(Get-OpenClawChannels | Where-Object { $_.Channel -eq "openclaw-weixin" })
+        Write-Host ""
+        if ($channels.Count -eq 0) {
+            Write-Host "The plugin is installed but no Weixin account is logged in yet."
+            Write-Host "Next step:"
+            Write-Host "  $openclaw channels login --channel openclaw-weixin"
+            Write-Host ""
+            Write-Host "After you scan the QR code, verify with:"
+            Write-Host "  $openclaw channels list --json"
+            Write-Host "Then bind the account to an agent:"
+            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 bind-openclaw-channel main openclaw-weixin:<account_id>"
+            exit 0
+        }
+
+        Write-Host "Detected Weixin channel accounts:"
+        foreach ($channel in $channels) {
+            Write-Host "  $($channel.BindKey)"
+        }
+
+        Write-Host ""
+        Write-Host "Bind an account to an OpenClaw agent with:"
+        foreach ($channel in $channels) {
+            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 bind-openclaw-channel main $($channel.BindKey)"
+        }
+        exit 0
+    }
+
+    "bind-openclaw-channel" {
+        if ($Rest.Count -lt 2) {
+            Write-Host "Usage: run.ps1 bind-openclaw-channel <agent> <bind_key>"
+            Write-Host "Example:"
+            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 bind-openclaw-channel main openclaw-weixin:account-id"
+            exit 1
+        }
+
+        $agentName = $Rest[0]
+        $bindKey = $Rest[1]
+
+        $code = Invoke-OpenClawCommand -Arguments @("agents", "bind", "--agent", $agentName, "--bind", $bindKey)
+        if ($code -ne 0) {
+            throw "OpenClaw channel binding failed."
+        }
+
+        Write-Host ""
+        Write-Host "Current bindings for '$agentName':"
+        $bindings = @(Get-OpenClawAgentBindings -AgentName $agentName)
+        if ($bindings.Count -eq 0) {
+            Write-Host "  (No bindings detected yet. Refresh OpenClaw / TeamClaw and try again.)"
+        } else {
+            foreach ($binding in $bindings) {
+                Write-Host "  $binding"
+            }
+        }
+
+        Write-Host ""
+        Write-Host "Refresh TeamClaw's OpenClaw Channels tab or run:"
+        Write-Host "  uv run scripts/cli.py openclaw bindings --agent $agentName"
         exit 0
     }
 

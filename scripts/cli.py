@@ -7,7 +7,7 @@ TeamClaw CLI — 命令行控制工具
 
 用法:  python scripts/cli.py <command> [options]
 """
-import argparse, json, os, signal, subprocess, sys, time
+import argparse, json, os, signal, socket, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
 
@@ -83,6 +83,8 @@ def _req(method, url, headers=None, data=None, params=None, timeout=30):
         except Exception:
             err = {"error": e.reason}
         return e.code, err
+    except (socket.timeout, TimeoutError):
+        return 0, {"error": "请求超时"}
     except urllib.error.URLError as e:
         return 0, {"error": f"连接失败: {e.reason}"}
 
@@ -1172,7 +1174,7 @@ def cmd_openclaw(args):
 
     elif act == "channels":
         code, body = _req("GET", f"{OASIS_BASE}/sessions/openclaw/channels",
-                           timeout=15)
+                           timeout=45)
         if code == 200:
             _pp(body)
         else:
@@ -1180,7 +1182,7 @@ def cmd_openclaw(args):
 
     elif act == "bindings":
         code, body = _req("GET", f"{OASIS_BASE}/sessions/openclaw/agent-bindings",
-                           params={"agent": args.agent or ""}, timeout=15)
+                           params={"agent": args.agent or ""}, timeout=45)
         if code == 200:
             _pp(body)
         else:
@@ -1189,7 +1191,7 @@ def cmd_openclaw(args):
     elif act == "bind":
         data = json.loads(args.data) if args.data else {}
         code, body = _req("POST", f"{OASIS_BASE}/sessions/openclaw/agent-bind",
-                           data=data, timeout=15)
+                           data=data, timeout=45)
         if code == 200:
             print("✅ 绑定成功")
             _pp(body)

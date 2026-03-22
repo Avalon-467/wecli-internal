@@ -58,6 +58,65 @@ print_wsl_access_hint() {
     echo "   If Windows localhost forwarding does not work, open these WSL IP URLs from Windows."
 }
 
+resolve_openclaw_cli() {
+    if command -v openclaw.cmd >/dev/null 2>&1; then
+        command -v openclaw.cmd
+        return 0
+    fi
+    if command -v openclaw >/dev/null 2>&1; then
+        command -v openclaw
+        return 0
+    fi
+    return 1
+}
+
+list_openclaw_weixin_bind_keys() {
+    local openclaw_cli="$1"
+    "$openclaw_cli" channels list --json 2>/dev/null | python -c '
+import json
+import sys
+
+text = sys.stdin.read().strip()
+if not text:
+    raise SystemExit(0)
+start = text.find("{")
+if start < 0:
+    raise SystemExit(0)
+data = json.loads(text[start:])
+for account in data.get("chat", {}).get("openclaw-weixin", []):
+    if account == "default":
+        print("openclaw-weixin")
+    else:
+        print(f"openclaw-weixin:{account}")
+'
+}
+
+list_openclaw_agent_bindings() {
+    local openclaw_cli="$1"
+    local agent_name="$2"
+    "$openclaw_cli" agents list --bindings --json 2>/dev/null | python -c '
+import json
+import sys
+
+agent_name = sys.argv[1]
+text = sys.stdin.read().strip()
+if not text:
+    raise SystemExit(0)
+start = text.find("[")
+if start < 0:
+    start = text.find("{")
+if start < 0:
+    raise SystemExit(0)
+data = json.loads(text[start:])
+agents = data if isinstance(data, list) else [data]
+for agent in agents:
+    if agent.get("id") == agent_name or agent.get("name") == agent_name:
+        for binding in agent.get("bindingDetails", []):
+            print(binding)
+        break
+' "$agent_name"
+}
+
 case "${1:-help}" in
 
     start)
@@ -360,6 +419,85 @@ case "${1:-help}" in
         exit 0
         ;;
 
+    check-openclaw-weixin)
+        echo "=== OpenClaw Weixin 插件检测 ==="
+        if ! OPENCLAW_CLI=$(resolve_openclaw_cli); then
+            echo "❌ 未找到 OpenClaw CLI，请先执行: bash selfskill/scripts/run.sh check-openclaw"
+            exit 1
+        fi
+
+        echo "使用 OpenClaw CLI: $OPENCLAW_CLI"
+        if [[ "$OPENCLAW_CLI" == *.cmd ]]; then
+            echo "ℹ️  当前使用 openclaw.cmd，可避开 PowerShell execution policy 对 openclaw.ps1 的限制"
+        fi
+        echo "ℹ️  如果官方 npx 安装器在 Windows 上提示找不到 openclaw，这里会使用手动插件流程"
+
+        if [ ! -f "$HOME/.openclaw/extensions/openclaw-weixin/index.ts" ]; then
+            echo ""
+            echo "📥 安装微信插件..."
+            "$OPENCLAW_CLI" plugins install "@tencent-weixin/openclaw-weixin"
+        else
+            echo ""
+            echo "✅ 微信插件已安装"
+        fi
+
+        "$OPENCLAW_CLI" config set plugins.entries.openclaw-weixin.enabled true
+        "$OPENCLAW_CLI" gateway restart || true
+
+        mapfile -t WEIXIN_KEYS < <(list_openclaw_weixin_bind_keys "$OPENCLAW_CLI")
+        echo ""
+        if [ "${#WEIXIN_KEYS[@]}" -eq 0 ]; then
+            echo "⚠️  还没有登录任何微信账号"
+            echo "下一步请执行："
+            echo "  $OPENCLAW_CLI channels login --channel openclaw-weixin"
+            echo ""
+            echo "扫码后验证："
+            echo "  $OPENCLAW_CLI channels list --json"
+            echo "然后绑定到 OpenClaw agent："
+            echo "  bash selfskill/scripts/run.sh bind-openclaw-channel main openclaw-weixin:<account_id>"
+            exit 0
+        fi
+
+        echo "✅ 已检测到微信账号："
+        for key in "${WEIXIN_KEYS[@]}"; do
+            echo "  $key"
+        done
+        echo ""
+        echo "绑定示例："
+        for key in "${WEIXIN_KEYS[@]}"; do
+            echo "  bash selfskill/scripts/run.sh bind-openclaw-channel main $key"
+        done
+        exit 0
+        ;;
+
+    bind-openclaw-channel)
+        if [ -z "$2" ] || [ -z "$3" ]; then
+            echo "用法: $0 bind-openclaw-channel <agent> <bind_key>" >&2
+            echo "示例: $0 bind-openclaw-channel main openclaw-weixin:account-id" >&2
+            exit 1
+        fi
+        if ! OPENCLAW_CLI=$(resolve_openclaw_cli); then
+            echo "❌ 未找到 OpenClaw CLI，请先执行: bash selfskill/scripts/run.sh check-openclaw" >&2
+            exit 1
+        fi
+
+        "$OPENCLAW_CLI" agents bind --agent "$2" --bind "$3"
+        echo ""
+        echo "当前 '$2' 的 channel 绑定："
+        mapfile -t CURRENT_BINDINGS < <(list_openclaw_agent_bindings "$OPENCLAW_CLI" "$2")
+        if [ "${#CURRENT_BINDINGS[@]}" -eq 0 ]; then
+            echo "  (暂未读到绑定结果，请刷新 OpenClaw / TeamClaw 后重试)"
+        else
+            for binding in "${CURRENT_BINDINGS[@]}"; do
+                echo "  $binding"
+            done
+        fi
+        echo ""
+        echo "可在 TeamClaw 中刷新 OpenClaw Channels 标签，或执行："
+        echo "  uv run scripts/cli.py openclaw bindings --agent $2"
+        exit 0
+        ;;
+
     start-tunnel)
         # 启动 Cloudflare Tunnel（自动下载 cloudflared + 暴露前端到公网）
         TUNNEL_PIDFILE="$PROJECT_ROOT/.tunnel.pid"
@@ -467,6 +605,8 @@ case "${1:-help}" in
         echo "  configure --init               从模板初始化 .env"
         echo "  auto-model                     查询 API 可用模型列表（供 agent 选择）"
         echo "  check-openclaw                 检测/安装 OpenClaw 并自动配置集成"
+        echo "  check-openclaw-weixin          检测/安装 OpenClaw 微信插件并提示扫码/绑定"
+        echo "  bind-openclaw-channel <agent> <bind_key>  绑定 OpenClaw channel 到指定 agent"
         echo "  cli <command> [args]           命令行控制工具（chat/sessions/settings 等）"
         echo "  help                           显示此帮助"
         echo ""

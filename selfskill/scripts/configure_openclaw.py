@@ -32,6 +32,19 @@ DEFAULT_SESSIONS_FILE = os.path.join(
     OPENCLAW_HOME, "agents", "main", "sessions", "sessions.json"
 )
 
+
+def resolve_openclaw_command():
+    """Resolve the most reliable OpenClaw CLI entrypoint for this OS."""
+    candidates = ["openclaw"]
+    if os.name == "nt":
+        candidates = ["openclaw.cmd", "openclaw"]
+
+    for name in candidates:
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
 # 添加到 sys.path 以便复用 configure.py
 sys.path.insert(0, SCRIPT_DIR)
 try:
@@ -75,6 +88,10 @@ except ImportError:
 
 def run_cmd(cmd, timeout=15):
     """运行命令并返回 (returncode, stdout, stderr)"""
+    if cmd and cmd[0] == "openclaw":
+        resolved = resolve_openclaw_command()
+        if resolved:
+            cmd = [resolved, *cmd[1:]]
     try:
         result = subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout
@@ -190,6 +207,19 @@ def print_install_guide():
         print("     openclaw config set gateway.auth.mode none")
         print("     openclaw config unset gateway.auth.token")
         print("     openclaw gateway restart")
+        print("")
+        print("Windows + 微信插件注意事项：")
+        print("  - PowerShell 里 bare 'openclaw' 可能命中 openclaw.ps1，并被执行策略拦截；优先用 openclaw.cmd")
+        print("  - 官方微信安装器")
+        print("    npx -y @tencent-weixin/openclaw-weixin-cli@latest install")
+        print("    在 Windows 上可能失败，因为它内部调用了 'which openclaw'")
+        print("  - 失败时请改用手动安装：")
+        print('    openclaw.cmd plugins install "@tencent-weixin/openclaw-weixin"')
+        print("    openclaw.cmd config set plugins.entries.openclaw-weixin.enabled true")
+        print("    openclaw.cmd channels login --channel openclaw-weixin")
+        print("    openclaw.cmd channels list --json")
+        print("    openclaw.cmd gateway restart")
+        print("  - 如果 openclaw status 显示 openclaw-weixin = ON / SETUP / no token，说明插件已装好但还没扫码完成")
     print("")
     print("自动化安装时，可使用最小本地模式：")
     print("  TOKEN=$(python - <<'PY'")
@@ -289,7 +319,7 @@ def enable_chat_completions_endpoint():
 
 def detect_openclaw_bin():
     """检测 openclaw 可执行文件路径"""
-    oc_bin = shutil.which("openclaw")
+    oc_bin = resolve_openclaw_command()
     if oc_bin:
         return oc_bin
 
@@ -320,12 +350,19 @@ def detect_openclaw_bin():
         pass
 
     # 常见位置
-    for path in [
+    common_paths = [
         os.path.expanduser("~/.local/bin/openclaw"),
         os.path.expanduser("~/.npm/node_modules/bin/openclaw"),
         os.path.expanduser("~/.npm-global/bin/openclaw"),
         "/usr/local/bin/openclaw",
-    ]:
+    ]
+    if os.name == "nt":
+        common_paths = [
+            os.path.expanduser(r"~\AppData\Local\Microsoft\WinGet\Packages\OpenJS.NodeJS.LTS_Microsoft.Winget.Source_8wekyb3d8bbwe\node-v24.14.0-win-x64\openclaw.cmd"),
+            os.path.expanduser(r"~\AppData\Roaming\npm\openclaw.cmd"),
+            *common_paths,
+        ]
+    for path in common_paths:
         if os.path.isfile(path):
             return path
     return None

@@ -602,16 +602,18 @@ async def get_openclaw_agent_bindings(agent: str = Query(...)):
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
     try:
         result = subprocess.run(
-            [_openclaw_bin, "agents", "list", "--json"],
-            capture_output=True, text=True, timeout=15,
+            [_openclaw_bin, "agents", "list", "--bindings", "--json"],
+            capture_output=True, text=True, timeout=45,
         )
         if result.returncode == 0:
             raw = result.stdout
             idx = raw.find('{')
-            if idx < 0:
-                idx = raw.find('[')
+            arr_idx = raw.find('[')
+            if idx < 0 or (arr_idx >= 0 and arr_idx < idx):
+                idx = arr_idx
             if idx >= 0:
-                data = json.loads(raw[idx:])
+                decoder = json.JSONDecoder()
+                data, _ = decoder.raw_decode(raw[idx:])
                 agents_list = data if isinstance(data, list) else data.get("agents", data.get("list", []))
                 for a in agents_list:
                     aid = a.get("id", a.get("name", ""))
@@ -627,6 +629,21 @@ async def get_openclaw_agent_bindings(agent: str = Query(...)):
                                         flat.append(f"{ch}:{acc}" if acc != "default" else ch)
                                 else:
                                     flat.append(f"{ch}:{accs}" if accs != "default" else ch)
+                            return {"ok": True, "bindings": flat}
+                        detail_bindings = a.get("bindingDetails", a.get("routes", []))
+                        if isinstance(detail_bindings, list):
+                            flat = []
+                            for item in detail_bindings:
+                                if not isinstance(item, str):
+                                    continue
+                                if " accountId=" in item:
+                                    ch, acc = item.split(" accountId=", 1)
+                                    flat.append(f"{ch}:{acc}" if acc != "default" else ch)
+                                elif " " in item:
+                                    ch, acc = item.split(" ", 1)
+                                    flat.append(f"{ch}:{acc}" if acc != "default" else ch)
+                                elif item:
+                                    flat.append(item)
                             return {"ok": True, "bindings": flat}
     except Exception as e:
         print(f"  [OASIS] ⚠️ agent bindings parse error: {e}")
@@ -651,7 +668,7 @@ async def openclaw_agent_bind(req: Request):
     try:
         result = subprocess.run(
             [_openclaw_bin, "agents", cmd_action, "--agent", agent_name, "--bind", channel],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=45,
         )
         if result.returncode != 0:
             err = result.stderr.strip() or result.stdout.strip()

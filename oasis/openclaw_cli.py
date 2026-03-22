@@ -8,6 +8,23 @@ from src.logging_utils import get_logger
 logger = get_logger("oasis.openclaw_cli")
 
 
+def _parse_first_json_document(raw: str):
+    if not raw:
+        return None
+    idx = raw.find("{")
+    arr_idx = raw.find("[")
+    if idx < 0 or (arr_idx >= 0 and arr_idx < idx):
+        idx = arr_idx
+    if idx < 0:
+        return None
+    try:
+        decoder = json.JSONDecoder()
+        data, _ = decoder.raw_decode(raw[idx:])
+        return data
+    except json.JSONDecodeError:
+        return None
+
+
 def fetch_openclaw_full_config(openclaw_bin: Optional[str]) -> Optional[dict]:
     if not openclaw_bin:
         return None
@@ -21,11 +38,7 @@ def fetch_openclaw_full_config(openclaw_bin: Optional[str]) -> Optional[dict]:
         if result.returncode != 0:
             logger.warning("openclaw config get agents failed: %s", result.stderr.strip()[:200])
             return None
-        raw = result.stdout
-        idx = raw.find("{")
-        if idx < 0:
-            return None
-        return json.loads(raw[idx:])
+        return _parse_first_json_document(result.stdout)
     except (json.JSONDecodeError, subprocess.TimeoutExpired, Exception) as e:
         logger.warning("openclaw config get agents parse error: %s", e)
         return None
@@ -119,16 +132,12 @@ def fetch_openclaw_channels(openclaw_bin: Optional[str]) -> Optional[dict]:
             [openclaw_bin, "channels", "list", "--json"],
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=45,
         )
         if result.returncode != 0:
             logger.warning("openclaw channels list failed: %s", result.stderr.strip()[:200])
             return None
-        raw = result.stdout
-        idx = raw.find("{")
-        if idx < 0:
-            return None
-        return json.loads(raw[idx:])
+        return _parse_first_json_document(result.stdout)
     except (json.JSONDecodeError, subprocess.TimeoutExpired, Exception) as e:
         logger.warning("openclaw channels parse error: %s", e)
         return None

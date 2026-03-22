@@ -78,6 +78,8 @@
 - **来源**：外部 OpenClaw Gateway 服务
 - **职责**：连接外部 Agent Session，在 OASIS 工作流 YAML 中作为 `api_url` 引用
 - **条件**：仅在配置了 OpenClaw 集成时使用
+- **浏览器入口**：`http://127.0.0.1:18789/`
+- **HTTP API**：`http://127.0.0.1:18789/v1/chat/completions`
 
 ## 启动顺序
 

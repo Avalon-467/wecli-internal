@@ -88,6 +88,8 @@ If the task is narrow, inspect only the indexed files for that area instead of s
 11. Never auto-retry a workflow because it looks stuck. Check `topics show` first, report the current status or error, and retry only after user confirmation.
 12. Never let a sub-agent start a child workflow unless explicitly instructed.
 13. Before adding an OpenClaw agent into a Team, always run `openclaw sessions` and confirm the target agent already exists.
+14. On Windows PowerShell, prefer `openclaw.cmd` for channel and plugin commands. `openclaw` may resolve to `openclaw.ps1`, which can fail under restrictive execution policies.
+15. For the Weixin plugin on Windows, do not trust the official `npx -y @tencent-weixin/openclaw-weixin-cli@latest install` path as the only route. It may fail because the installer shells out to `which openclaw`. Fall back to manual plugin install with `openclaw.cmd`.
 
 ## Standard Install Flow
 
@@ -108,16 +110,74 @@ If the user explicitly wants OpenClaw integration and it is missing, use this fl
    - Linux / macOS local interactive flow: `openclaw onboard --install-daemon`
 4. Enable HTTP compatibility: `openclaw config set gateway.http.endpoints.chatCompletions.enabled true`
 5. Restart gateway: `openclaw gateway restart`
-6. Sync TeamClaw integration:
+6. Web entry points after the gateway is up:
+   - OpenClaw dashboard / Control UI: `http://127.0.0.1:18789/`
+   - OpenClaw OpenAI-compatible HTTP API: `http://127.0.0.1:18789/v1/chat/completions`
+7. Sync TeamClaw integration:
    - Linux / macOS: `bash selfskill/scripts/run.sh check-openclaw`
    - Windows: `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw`
-7. If the OpenClaw dashboard shows `gateway token missing`, either:
+8. If the OpenClaw dashboard shows `gateway token missing`, either:
    - paste `OPENCLAW_GATEWAY_TOKEN` into Control UI settings, or
    - for loopback-only local development, switch to no-auth:
      - `openclaw config set gateway.auth.mode none`
      - `openclaw config unset gateway.auth.token`
      - `openclaw gateway restart`
-8. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
+9. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
+
+OpenClaw troubleshooting notes:
+
+- On Windows PowerShell, prefer `openclaw.cmd` if `openclaw.ps1` is blocked by execution policy.
+- Re-running `openclaw onboard` usually keeps channel bindings, but it may rewrite gateway auth mode or the default model/provider. Re-check:
+  - `openclaw.cmd gateway status`
+  - `openclaw.cmd models status --json`
+  - `uv run scripts/cli.py openclaw bindings --agent main`
+- Switching from OpenAI to DeepSeek is not "replace the key only". Update TeamClaw `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_PROVIDER` together. For OpenClaw, define a DeepSeek custom provider and set the default model explicitly. A tested stable pair is:
+  - TeamClaw: `LLM_BASE_URL=https://api.deepseek.com`, `LLM_MODEL=deepseek-chat`, `LLM_PROVIDER=deepseek`
+  - OpenClaw: provider `deepseek`, model `deepseek/deepseek-chat`
+- `openclaw gateway status` can still print an RPC probe warning even when the dashboard and HTTP API are healthy. Confirm with:
+  - `http://127.0.0.1:18789/`
+  - `http://127.0.0.1:18789/v1/chat/completions`
+  - `openclaw.cmd channels list --json`
+- TeamClaw's `http://127.0.0.1:<PORT_AGENT>/v1/chat/completions` is authenticated. If a direct HTTP call returns `认证失败`, verify the stack with `run.ps1 status` or test the configured LLM via `uv run python -` and `src/llm_factory.py`.
+
+### OpenClaw Weixin Channel
+
+Use this only when the user explicitly wants Weixin / 微信 integration.
+
+Windows-specific notes:
+
+1. In PowerShell, use `openclaw.cmd`, not bare `openclaw`, if script execution policy blocks `openclaw.ps1`.
+2. The official installer may fail on Windows PowerShell:
+   - `npx -y @tencent-weixin/openclaw-weixin-cli@latest install`
+   - Reason: it shells out to `which openclaw`
+3. If that happens, use the manual Windows flow:
+
+```powershell
+openclaw.cmd plugins install "@tencent-weixin/openclaw-weixin"
+openclaw.cmd config set plugins.entries.openclaw-weixin.enabled true
+openclaw.cmd channels login --channel openclaw-weixin
+openclaw.cmd channels list --json
+openclaw.cmd gateway restart
+```
+
+4. `openclaw status` showing `openclaw-weixin | ON | SETUP | no token` means:
+   - the plugin is installed
+   - login has not completed yet
+5. After QR login succeeds, bind the Weixin account to an OpenClaw agent:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 bind-openclaw-channel main openclaw-weixin:<account_id>
+```
+
+Or via TeamClaw CLI:
+
+```powershell
+uv run scripts/cli.py openclaw channels
+uv run scripts/cli.py openclaw bind --data '{"agent":"main","channel":"openclaw-weixin:<account_id>"}'
+```
+
+6. After binding, refresh the TeamClaw OpenClaw Channels tab or re-run:
+   - `uv run scripts/cli.py openclaw bindings --agent main`
 
 ### Linux / macOS
 

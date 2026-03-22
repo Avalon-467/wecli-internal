@@ -1,5 +1,130 @@
 # OpenClaw 常用配置命令速查
 
+## Web 入口
+
+- OpenClaw Dashboard / Control UI：`http://127.0.0.1:18789/`
+- OpenClaw OpenAI 兼容 API：`http://127.0.0.1:18789/v1/chat/completions`
+- 如果本机实际 gateway 端口不是 `18789`，请以 `openclaw gateway status` 输出为准
+- 如果 Dashboard 提示 `gateway token missing`：
+  - 粘贴 `OPENCLAW_GATEWAY_TOKEN` 到 Control UI settings，或
+  - 在仅本机 `127.0.0.1` 使用时改成无鉴权：
+    `openclaw config set gateway.auth.mode none`
+    `openclaw config unset gateway.auth.token`
+    `openclaw gateway restart`
+
+## 疑难杂症总结
+
+### 1. Windows PowerShell 执行策略拦住 `openclaw`
+
+现象：
+
+- 直接执行 `openclaw channels login ...` 报 `PSSecurityException`
+
+原因：
+
+- PowerShell 优先命中 `openclaw.ps1`
+
+解决：
+
+```powershell
+openclaw.cmd channels login --channel openclaw-weixin
+cmd /c openclaw channels login --channel openclaw-weixin
+```
+
+### 2. 官方微信一键安装器在 Windows 可能失败
+
+现象：
+
+- `npx -y @tencent-weixin/openclaw-weixin-cli@latest install` 失败
+
+原因：
+
+- 安装器内部会调用 `which openclaw`，PowerShell/Windows 下可能不存在这条命令
+
+解决：
+
+```powershell
+openclaw.cmd plugins install "@tencent-weixin/openclaw-weixin"
+openclaw.cmd config set plugins.entries.openclaw-weixin.enabled true
+openclaw.cmd channels login --channel openclaw-weixin
+openclaw.cmd channels list --json
+openclaw.cmd gateway restart
+```
+
+### 3. 重新跑 `openclaw onboard` 后先检查 3 件事
+
+`openclaw onboard` 通常不会清掉已有微信绑定，但可能顺手改掉：
+
+- gateway 鉴权模式
+- 默认模型
+- provider 配置
+
+建议每次重跑后立刻检查：
+
+```powershell
+openclaw.cmd gateway status
+openclaw.cmd models status --json
+uv run scripts/cli.py openclaw bindings --agent main
+```
+
+### 4. 从 OpenAI 切到 DeepSeek 不能只换 key
+
+如果只替换 API key，而不改模型和 base URL，TeamClaw / OpenClaw 仍会继续按 OpenAI 配置运行。
+
+这次验证通过的切换方式是：
+
+- TeamClaw：
+  - `LLM_API_KEY=<deepseek key>`
+  - `LLM_BASE_URL=https://api.deepseek.com`
+  - `LLM_MODEL=deepseek-chat`
+  - `LLM_PROVIDER=deepseek`
+- OpenClaw：
+  - 使用 custom provider `deepseek`
+  - 默认模型设为 `deepseek/deepseek-chat`
+
+DeepSeek 这把 key 当前实测可用模型：
+
+- `deepseek-chat`
+- `deepseek-reasoner`
+
+### 5. `openclaw gateway status` 可能有误导性告警
+
+即使 Dashboard 和 HTTP API 都可用，`openclaw gateway status` 仍可能打印 RPC probe failure。
+
+排查时优先看真实入口是否可用：
+
+- 浏览器打开 `http://127.0.0.1:18789/`
+- 直接请求 `http://127.0.0.1:18789/v1/chat/completions`
+- `openclaw.cmd channels list --json`
+
+### 6. TeamClaw 的 `53000` 接口不是裸开放调试口
+
+现象：
+
+- 直接 POST `http://127.0.0.1:53000/v1/chat/completions` 返回 `认证失败`
+
+说明：
+
+- 这是 TeamClaw 自己的鉴权，不等于 LLM provider 配置错了
+
+更稳的验证方式：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 status
+```
+
+或者在仓库环境里直接验证 `llm_factory`：
+
+```powershell
+@'
+from dotenv import load_dotenv
+load_dotenv('config/.env')
+from src.llm_factory import create_chat_model, extract_text
+resp = create_chat_model(max_tokens=8).invoke('Reply with OK only.')
+print(extract_text(resp.content))
+'@ | uv run python -
+```
+
 ## 一、Agent-to-Agent 通信配置
 
 ### 1. 查看当前配置
@@ -39,6 +164,36 @@ openclaw sessions --all-agents
 
 ## 二、Channel 绑定配置
 
+### Windows + 微信插件安装坑
+
+在 Windows PowerShell 上有两个常见坑：
+
+1. `openclaw` 可能先命中 `openclaw.ps1`，如果本机执行策略较严，会直接报 `PSSecurityException`
+2. 官方一键安装器
+   `npx -y @tencent-weixin/openclaw-weixin-cli@latest install`
+   在 Windows 上可能失败，因为它内部调用了 `which openclaw`
+
+推荐的 Windows 手动流程是：
+
+```powershell
+openclaw.cmd plugins install "@tencent-weixin/openclaw-weixin"
+openclaw.cmd config set plugins.entries.openclaw-weixin.enabled true
+openclaw.cmd channels login --channel openclaw-weixin
+openclaw.cmd channels list --json
+openclaw.cmd gateway restart
+```
+
+状态判断：
+
+- `openclaw status` 显示 `openclaw-weixin | ON | SETUP | no token`
+  说明插件已经安装成功，但扫码登录还没完成
+
+扫码完成后，通常会得到一个 `bind_key`，例如：
+
+```text
+openclaw-weixin:cdb0be1f7414-im-bot
+```
+
 ### 1. 查看当前绑定
 ```bash
 openclaw config get bindings
@@ -64,6 +219,27 @@ openclaw gateway restart
 ### 4. 查看路由
 ```bash
 openclaw agents list --bindings
+```
+
+### 5. 绑定微信账号到 OpenClaw agent
+
+```bash
+# 先查看微信 channel account / bind_key
+uv run scripts/cli.py openclaw channels
+
+# 再把微信账号绑定到 main agent
+uv run scripts/cli.py openclaw bind --data '{"agent":"main","channel":"openclaw-weixin:cdb0be1f7414-im-bot"}'
+
+# 验证绑定
+uv run scripts/cli.py openclaw bindings --agent main
+```
+
+Windows PowerShell 若直接敲 `openclaw` 被执行策略拦住，请改用：
+
+```powershell
+openclaw.cmd channels login --channel openclaw-weixin
+openclaw.cmd agents bind --agent main --bind openclaw-weixin:cdb0be1f7414-im-bot
+openclaw.cmd agents list --bindings --json
 ```
 
 ---
@@ -223,4 +399,4 @@ uv run scripts/cli.py -u Avalon_01 openclaw detail --name my_new_agent
 4. **匹配优先级**：按 `bindings` 数组顺序匹配，第一个匹配生效
 
 ---
-*文档版本：v2.1 | 更新时间：2026-03-17*
+*文档版本：v2.2 | 更新时间：2026-03-22*
