@@ -30,9 +30,9 @@ plan:
   - id: n2
     expert: "critical#temp#1"
   - id: n3
-    expert: "#oasis#agent_name"   # Stateful internal session agent (by name)
+    expert: "#oasis#agent_name"   # Stateful internal session agent (by name, no tag)
   - id: n4
-    expert: "tag#oasis#agent_name" # Session agent with tag (tag→persona lookup)
+    expert: "creative#oasis#🎨 创意顾问" # Session agent with tag (tag→persona lookup, identifier uses display name)
   - id: m1
     manual:
       author: "主持人"
@@ -120,13 +120,20 @@ plan:
 
 > **Note:** The YAML field is named `expert`, but it represents a **persona (人设)** — an **expert persona prompt** that defines an Agent's role and capabilities. It is NOT a separate agent. The `oasis_experts.json` file in each team folder is the persona prompt collection where these prompts are stored.
 
-Persona names follow a `tag#mode#identifier` convention:
+Persona names follow a `tag#mode#identifier` convention.
+
+> **⚠️ Important: Tag vs Name**
+>
+> - **Tag** is a short identifier corresponding to the `tag` field in `oasis_experts.json`. For example: `creative`, `critical`, `architect`. It is used as the **first part** of the `expert` field in YAML to look up the persona prompt.
+> - **Name** is the full display name of the persona (e.g., `"🎨 创意顾问"`, `"🔍 批判分析师"`), stored in the `name` field of `oasis_experts.json`. It is used as the **third part** (identifier) in `#oasis#` mode to reference a specific session agent.
+> - **In YAML `expert` field**: The format is `tag#mode#identifier`. For `#oasis#` mode, the identifier part uses the **name** (display name), NOT the tag. For example: `creative#oasis#🎨 创意顾问`, NOT `creative#oasis#creative`.
+> - For `#temp#` mode, the identifier is just an instance number (e.g., `creative#temp#1`).
 
 | Format | Mode | Description | Example |
 |--------|------|-------------|---------|
 | `tag#temp#N` | Stateless | Preset persona instance N (no memory) | `creative#temp#1` |
 | `tag#oasis#new` | Stateful | Auto-create new session for this persona | `critical#oasis#new` |
-| `tag#oasis#name` | Stateful | Internal session agent by name (tag enables persona lookup) | `architect#oasis#my_architect` |
+| `tag#oasis#name` | Stateful | Internal session agent by name (tag enables persona lookup) | `creative#oasis#🎨 创意顾问` |
 | `#oasis#name` | Stateful | Internal session agent by name (no tag) | `#oasis#test1` |
 | `tag#ext#id` | External | External ACP agent | `openclaw#ext#Alice` |
 
