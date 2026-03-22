@@ -114,7 +114,8 @@ async def list_groups_for_user(group_db_path: str, user_id: str) -> list[dict]:
             """
             SELECT g.group_id, g.name, g.owner, g.created_at,
                    (SELECT COUNT(*) FROM group_members WHERE group_id = g.group_id) as member_count,
-                   (SELECT COUNT(*) FROM group_messages WHERE group_id = g.group_id) as message_count
+                   (SELECT COUNT(*) FROM group_messages WHERE group_id = g.group_id) as message_count,
+                   (SELECT MAX(timestamp) FROM group_messages WHERE group_id = g.group_id) as last_message_time
             FROM groups g
             WHERE g.owner = ? OR g.group_id IN (
                 SELECT group_id FROM group_members WHERE user_id = ?
@@ -124,7 +125,20 @@ async def list_groups_for_user(group_db_path: str, user_id: str) -> list[dict]:
             (user_id, user_id),
         )
         rows = await cursor.fetchall()
-    return [dict(r) for r in rows]
+        results = [dict(r) for r in rows]
+
+        # Fetch up to 4 member short_names per group for avatar grid display
+        for d in results:
+            db.row_factory = None
+            cursor2 = await db.execute(
+                "SELECT short_name FROM group_members WHERE group_id = ? ORDER BY joined_at ASC LIMIT 4",
+                (d["group_id"],),
+            )
+            rows2 = await cursor2.fetchall()
+            d["member_names"] = [row[0] or "?" for row in rows2]
+            db.row_factory = aiosqlite.Row
+
+    return results
 
 
 async def get_group(group_db_path: str, group_id: str) -> dict | None:

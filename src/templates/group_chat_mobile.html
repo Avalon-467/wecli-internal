@@ -149,6 +149,7 @@
     cursor: pointer;
   }
   .group-item:active { background: #ececec; }
+  /* ── Single avatar (private chat / fallback) ── */
   .group-avatar {
     width: 46px; height: 46px; border-radius: 6px;
     background: var(--primary);
@@ -156,10 +157,35 @@
     font-size: 18px; color: #fff; font-weight: 700;
     flex-shrink: 0;
   }
+  /* ── Grid avatar (group chat, 4-cell) ── */
+  .group-avatar-grid {
+    width: 46px; height: 46px; border-radius: 6px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 1.5px;
+    background: #d0d0d0;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .group-avatar-grid .grid-cell {
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700; font-size: 11px;
+    overflow: hidden;
+  }
   .group-info { flex: 1; margin-left: 12px; overflow: hidden; }
+  .group-name-row {
+    display: flex; align-items: center; justify-content: space-between;
+  }
   .group-name {
     font-size: 16px; font-weight: 500;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex: 1; min-width: 0;
+  }
+  .group-time {
+    font-size: 11px; color: var(--text-hint);
+    flex-shrink: 0; margin-left: 8px;
+    white-space: nowrap;
   }
   .group-meta {
     font-size: 13px; color: var(--text-secondary);
@@ -1346,6 +1372,47 @@
 <div class="drawer" id="create-modal">
   <div class="drawer-header">创建群聊</div>
   <div class="drawer-body" style="padding:16px;">
+
+    <!-- ── 导入团队区域 ── -->
+    <div style="margin-bottom:16px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-card);">
+      <div onclick="toggleImportPanel()" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;cursor:pointer;user-select:none;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:18px;">📦</span>
+          <span style="font-size:14px;font-weight:600;color:var(--text);">导入团队</span>
+        </div>
+        <span id="import-panel-arrow" style="font-size:12px;color:var(--text-secondary);transition:transform .2s;">▼</span>
+      </div>
+      <div id="import-panel" style="display:none;border-top:1px solid var(--border);padding:12px 14px;">
+        <!-- 选项1: TeamClaw Hub -->
+        <div onclick="showHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+          <span style="font-size:20px;">🌐</span>
+          <div>
+            <div style="font-size:14px;font-weight:600;color:var(--text);">从 TeamClaw Hub 导入</div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;">浏览并下载社区团队配置</div>
+          </div>
+        </div>
+        <!-- Hub 导入展开区 -->
+        <div id="hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">粘贴从 Hub 复制的下载命令：</div>
+          <textarea id="hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;">🌐 前往 Hub</button>
+            <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;">📥 下载并导入</button>
+          </div>
+        </div>
+        <!-- 选项2: 上传导入 -->
+        <div onclick="document.getElementById('import-team-upload-input').click()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+          <span style="font-size:20px;">📁</span>
+          <div>
+            <div style="font-size:14px;font-weight:600;color:var(--text);">上传 .zip 文件导入</div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;">从本地选择团队快照文件</div>
+          </div>
+        </div>
+        <input type="file" id="import-team-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
+      </div>
+    </div>
+
+    <!-- ── 原有的创建群聊表单 ── -->
     <div style="margin-bottom:16px;">
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">选择团队</label>
       <select id="create-team-select" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onchange="onTeamSelectChange()">
@@ -1569,16 +1636,207 @@ function renderGroupList(list) {
     const name = g.name || gid;
     const members = g.member_count || 0;
     const msgs = g.message_count || 0;
-    const initial = (name[0] || '?').toUpperCase();
+    const memberNames = g.member_names || [];
+    const lastTime = g.last_message_time;
+
+    // Time display
+    const timeStr = lastTime ? formatTime(lastTime) : '';
+
+    // Avatar: group (>2) = 4-grid, private (<=2) = single
+    let avatarHtml;
+    if (members > 2 && memberNames.length > 0) {
+      // Build 4-cell grid from member names
+      const cells = [];
+      for (let i = 0; i < 4; i++) {
+        const n = memberNames[i] || '';
+        const initial = n ? (n[0] || '?').toUpperCase() : '';
+        const bg = n ? stringToColor(n) : '#ccc';
+        if (initial) {
+          cells.push(`<div class="grid-cell" style="background:${bg}">${esc(initial)}</div>`);
+        } else {
+          cells.push(`<div class="grid-cell" style="background:#ddd"></div>`);
+        }
+      }
+      avatarHtml = `<div class="group-avatar-grid">${cells.join('')}</div>`;
+    } else {
+      // Private chat or small: single avatar with the other member's color
+      const otherName = memberNames.length > 0 ? memberNames[0] : name;
+      const initial = (otherName[0] || '?').toUpperCase();
+      const bg = stringToColor(otherName);
+      avatarHtml = `<div class="group-avatar" style="background:${bg}">${esc(initial)}</div>`;
+    }
+
     return `
       <div class="group-item" onclick="openChat('${gid}', '${name.replace(/'/g, "\\'")}')">
-        <div class="group-avatar">${initial}</div>
+        ${avatarHtml}
         <div class="group-info">
-          <div class="group-name">${esc(name)}</div>
+          <div class="group-name-row">
+            <div class="group-name">${esc(name)}</div>
+            ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
+          </div>
           <div class="group-meta">${members} 成员 · ${msgs} 条消息</div>
         </div>
       </div>`;
   }).join('');
+}
+
+// ── Import team (导入团队) ──
+
+function toggleImportPanel() {
+  const panel = document.getElementById('import-panel');
+  const arrow = document.getElementById('import-panel-arrow');
+  if (panel.style.display === 'none') {
+    panel.style.display = 'block';
+    arrow.style.transform = 'rotate(180deg)';
+  } else {
+    panel.style.display = 'none';
+    arrow.style.transform = '';
+    // 收起时也关闭 hub 子面板
+    document.getElementById('hub-import-area').style.display = 'none';
+  }
+}
+
+function showHubImport() {
+  const area = document.getElementById('hub-import-area');
+  area.style.display = area.style.display === 'none' ? 'block' : 'none';
+}
+
+// 从 curl 命令或 URL 解析出下载链接和团队名
+function _parseHubInput(raw) {
+  raw = raw.trim();
+  // 尝试匹配 curl 命令中的 URL
+  let url = '';
+  let teamName = '';
+
+  // 匹配 curl ... 'URL' 或 curl ... "URL" 或 curl ... URL
+  const curlMatch = raw.match(/curl\s+.*?(?:-[A-Za-z]\s+)*['"]?(https?:\/\/[^\s'"]+)['"]?/);
+  if (curlMatch) {
+    url = curlMatch[1];
+  } else if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    // 直接粘贴了 URL
+    url = raw.split(/\s/)[0];
+  }
+
+  if (!url) return { url: '', teamName: '' };
+
+  // 从 URL 中推断 team name: /api/workflows/<name>/download → <name>
+  const wfMatch = url.match(/\/api\/workflows\/([^/]+)\/download/);
+  if (wfMatch) teamName = wfMatch[1];
+
+  // 也尝试从 -o 参数中推断: -o team_xxx.zip → xxx
+  const outMatch = raw.match(/-o\s+['"]?team_([^.\s'"]+)/);
+  if (outMatch && !teamName) teamName = outMatch[1];
+
+  return { url, teamName };
+}
+
+async function importFromHub() {
+  const raw = document.getElementById('hub-curl-input').value;
+  if (!raw.trim()) {
+    toast('请粘贴下载命令或 URL');
+    return;
+  }
+
+  const { url, teamName } = _parseHubInput(raw);
+  if (!url) {
+    toast('无法解析出有效的下载链接，请检查格式');
+    return;
+  }
+
+  let finalTeam = teamName;
+  if (!finalTeam) {
+    finalTeam = prompt('无法从命令中推断团队名，请输入团队名称：');
+    if (!finalTeam || !finalTeam.trim()) return;
+    finalTeam = finalTeam.trim();
+  }
+
+  if (!confirm(`将从 Hub 下载并导入团队 "${finalTeam}"，确定继续吗？`)) return;
+
+  toast('⏳ 正在从 Hub 下载...');
+
+  try {
+    // 通过后端代理下载 zip（避免 CORS）
+    const resp = await fetch('/teams/snapshot/import_from_url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, team: finalTeam })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      toast('导入失败: ' + (err.error || resp.statusText));
+      return;
+    }
+    toast('✅ 导入成功！');
+    document.getElementById('hub-curl-input').value = '';
+    document.getElementById('hub-import-area').style.display = 'none';
+    // 刷新团队列表并选中导入的团队
+    await _afterImportSelectTeam(finalTeam);
+  } catch (e) {
+    toast('导入失败: ' + e.message);
+  }
+}
+
+async function importTeamFromZip(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  // 从文件名推断 team name: team_<name>_snapshot_xxx.zip 或 team_<name>.zip → <name>
+  let guessedTeam = '';
+  const fnMatch = file.name.match(/^team_(.+?)(?:_snapshot|\.zip)/);
+  if (fnMatch) guessedTeam = fnMatch[1];
+
+  if (!guessedTeam) {
+    guessedTeam = prompt('请输入要导入到的团队名称：');
+    if (!guessedTeam) { input.value = ''; return; }
+    guessedTeam = guessedTeam.trim();
+    if (!guessedTeam) { input.value = ''; return; }
+  }
+
+  if (!confirm(`确定要导入团队快照吗？这将恢复团队 "${guessedTeam}" 的Agent配置。`)) {
+    input.value = '';
+    return;
+  }
+
+  toast('⏳ 正在导入团队快照...');
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('team', guessedTeam);
+
+  try {
+    const resp = await fetch('/teams/snapshot/upload', {
+      method: 'POST',
+      body: formData
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      toast('导入失败: ' + (err.error || '未知错误'));
+      input.value = '';
+      return;
+    }
+    toast('✅ 导入成功！');
+    input.value = '';
+    await _afterImportSelectTeam(guessedTeam);
+  } catch (e) {
+    toast('导入失败: ' + e.message);
+    input.value = '';
+  }
+}
+
+// 导入成功后: 刷新团队列表 & 自动选中导入的团队
+async function _afterImportSelectTeam(teamName) {
+  try {
+    await loadTeamsForCreate();
+  } catch (e) {
+    console.error('加载团队列表失败:', e);
+  }
+  const select = document.getElementById('create-team-select');
+  if (select) {
+    select.value = teamName;
+    onTeamSelectChange();
+  }
+  // 收起导入面板
+  document.getElementById('import-panel').style.display = 'none';
+  document.getElementById('import-panel-arrow').style.transform = '';
 }
 
 // ── Create group modal ──

@@ -3187,5 +3187,40 @@ def upload_team_snapshot():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route("/teams/snapshot/import_from_url", methods=["POST"])
+def import_team_from_url():
+    """Download a zip from a remote URL, then delegate to /teams/snapshot/upload."""
+    import io
+    data = request.get_json(force=True, silent=True) or {}
+    url = (data.get("url") or "").strip()
+    team = (data.get("team") or "").strip()
+
+    if not url:
+        return jsonify({"error": "url is required"}), 400
+    if not team:
+        return jsonify({"error": "team is required"}), 400
+
+    # Download the zip
+    try:
+        dl = requests.get(url, timeout=120, stream=True, allow_redirects=True)
+        dl.raise_for_status()
+    except Exception as e:
+        return jsonify({"error": f"下载失败: {e}"}), 502
+
+    zip_bytes = dl.content
+
+    # Internally call the existing upload endpoint
+    with app.test_client() as c:
+        # Copy session cookie so upload_team_snapshot sees the same user
+        with c.session_transaction() as sess:
+            sess.update(dict(session))
+        resp = c.post("/teams/snapshot/upload", data={
+            "team": team,
+            "file": (io.BytesIO(zip_bytes), "team_import.zip"),
+        }, content_type="multipart/form-data")
+
+    return resp.data, resp.status_code, dict(resp.headers)
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT_FRONTEND", "51209")), debug=False, threaded=True)
