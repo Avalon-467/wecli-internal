@@ -172,6 +172,7 @@ class SystemService:
                     logger.exception("Error for %s: %s", thread_id, e)
                 finally:
                     self.agent.clear_thread_busy_source(thread_id)
+                    await self.agent.purge_checkpoints(thread_id)
                     self.agent.unregister_task(task_key)
 
         task_key = f"{req.user_id}#{req.session_id}"

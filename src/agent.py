@@ -387,6 +387,19 @@ class MiniTimeAgent:
             except Exception:
                 pass
 
+    async def purge_checkpoints(self, thread_id: str, keep: int = 1) -> int:
+        """
+        清理指定 thread 的旧 checkpoint，只保留最近 `keep` 个。
+        应在每次 graph 执行完成后调用。
+        """
+        from checkpoint_repository import purge_old_checkpoints
+        try:
+            return await purge_old_checkpoints(self._db_path, thread_id, keep=keep)
+        except Exception as e:
+            import logging
+            logging.getLogger("agent").warning("purge_checkpoints failed for %s: %s", thread_id, e)
+            return 0
+
     # ------------------------------------------------------------------
     # Model factory
     # ------------------------------------------------------------------

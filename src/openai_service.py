@@ -241,7 +241,9 @@ class OpenAIChatService:
             async with ctx.thread_lock:
                 self.agent.set_thread_busy_source(ctx.thread_id, "user")
                 try:
-                    return await self.agent.agent_app.ainvoke(ctx.user_input, ctx.config)
+                    result = await self.agent.agent_app.ainvoke(ctx.user_input, ctx.config)
+                    await self.agent.purge_checkpoints(ctx.thread_id)
+                    return result
                 finally:
                     self.agent.clear_thread_busy_source(ctx.thread_id)
 
@@ -383,6 +385,7 @@ class OpenAIChatService:
                     await queue.put("data: [DONE]\n\n")
                 finally:
                     self.agent.clear_thread_busy_source(ctx.thread_id)
+                    await self.agent.purge_checkpoints(ctx.thread_id)
                     await queue.put(None)
                     self.agent.unregister_task(task_key)
 
