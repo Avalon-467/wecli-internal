@@ -1,5 +1,5 @@
 #!/bin/bash
-# Mini TimeBot skill 入口脚本（供外部 agent 非交互式调用）
+# TeamBot skill 入口脚本（供外部 agent 非交互式调用）
 #
 # 用法:
 #   bash selfskill/scripts/run.sh start                          # 后台启动服务
@@ -147,13 +147,13 @@ case "${1:-help}" in
             rm -f "$PIDFILE"
         fi
 
-        echo "🚀 启动 Mini TimeBot (headless)..."
-        export MINI_TIMEBOT_HEADLESS=1
+        echo "🚀 启动 TeamBot (headless)..."
+        export TEAMBOT_HEADLESS=1
         mkdir -p "$PROJECT_ROOT/logs"
         nohup python scripts/launcher.py > "$PROJECT_ROOT/logs/launcher.log" 2>&1 &
         LAUNCHER_PID=$!
         echo "$LAUNCHER_PID" > "$PIDFILE"
-        echo "✅ Mini TimeBot 已在后台启动 (PID: $LAUNCHER_PID)"
+        echo "✅ TeamBot 已在后台启动 (PID: $LAUNCHER_PID)"
         echo "   日志: $PROJECT_ROOT/logs/launcher.log"
 
         # 等待服务就绪
@@ -201,7 +201,7 @@ case "${1:-help}" in
         if [ -f "$PIDFILE" ]; then
             PID=$(cat "$PIDFILE")
             if kill -0 "$PID" 2>/dev/null; then
-                echo "正在停止 Mini TimeBot (PID: $PID)..."
+                echo "正在停止 TeamBot (PID: $PID)..."
                 kill "$PID"
                 for i in $(seq 1 30); do
                     if ! kill -0 "$PID" 2>/dev/null; then
@@ -227,7 +227,7 @@ case "${1:-help}" in
     status)
         if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
             PID=$(cat "$PIDFILE")
-            echo "✅ Mini TimeBot 正在运行 (PID: $PID)"
+            echo "✅ TeamBot 正在运行 (PID: $PID)"
             source config/.env 2>/dev/null || true
             for port in ${PORT_AGENT:-51200} ${PORT_SCHEDULER:-51201} ${PORT_OASIS:-51202} ${PORT_FRONTEND:-51209}; do
                 if ss -tlnp 2>/dev/null | grep -q ":${port} " || netstat -tlnp 2>/dev/null | grep -q ":${port} "; then
@@ -248,7 +248,7 @@ case "${1:-help}" in
             echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
             exit 0
         else
-            echo "❌ Mini TimeBot 未运行"
+            echo "❌ TeamBot 未运行"
             exit 1
         fi
         ;;
@@ -586,7 +586,7 @@ case "${1:-help}" in
         ;;
 
     help|--help|-h)
-        echo "Mini TimeBot Skill 入口"
+        echo "TeamBot Skill 入口"
         echo ""
         echo "用法: bash selfskill/scripts/run.sh <command> [args]"
         echo ""

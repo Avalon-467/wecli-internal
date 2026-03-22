@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Mini TimeBot 跨平台启动器
+TeamBot 跨平台启动器
 - 支持 Linux/macOS/Windows
 - 精确管理子进程 PID
 - 安全关闭：Ctrl+C、关窗口、kill 都能正常清理
@@ -157,7 +157,7 @@ if sys.platform == "win32":
         except Exception:
             pass
 
-print("🚀 启动 Mini TimeBot...")
+print("🚀 启动 TeamBot...")
 print()
 
 # 确保 INTERNAL_TOKEN 在所有服务启动前已存在
@@ -185,7 +185,7 @@ services = [
 
 # Chatbot 启动
 chatbot_setup = os.path.join(PROJECT_ROOT, "chatbot", "setup.py")
-is_headless = os.getenv("MINI_TIMEBOT_HEADLESS", "0") == "1"
+is_headless = os.getenv("TEAMBOT_HEADLESS", "0") == "1"
 if os.path.exists(chatbot_setup):
     if is_headless:
         print(f"💬 [4/5] 跳过聊天机器人交互式配置（headless 模式）")
@@ -212,7 +212,7 @@ for msg, script, wait_time in services:
 
 print()
 print("============================================")
-print("  ✅ Mini TimeBot 已全部启动！")
+print("  ✅ TeamBot 已全部启动！")
 print(f"  🌐 访问: http://127.0.0.1:{PORT_FRONTEND}")
 print("  按 Ctrl+C 停止所有服务")
 print("============================================")

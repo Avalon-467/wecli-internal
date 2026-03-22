@@ -46,7 +46,7 @@ async def init_group_db(group_db_path: str) -> None:
         # ── Migrations for old databases ──
         # groups: remove team_name/custom_name (kept as no-op, SQLite can't DROP COLUMN easily)
         # group_members: add new columns
-        for col, default in [("short_name", "''"), ("global_id", "''"), ("tag", "''")]:
+        for col, default in [("short_name", "''"), ("global_id", "''"), ("tag", "''"), ("member_type", "'oasis'")]:
             try:
                 await db.execute(f"ALTER TABLE group_members ADD COLUMN {col} TEXT NOT NULL DEFAULT {default}")
             except Exception:

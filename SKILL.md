@@ -131,7 +131,7 @@ OpenClaw troubleshooting notes:
   - `openclaw.cmd gateway status`
   - `openclaw.cmd models status --json`
   - `uv run scripts/cli.py openclaw bindings --agent main`
-- Switching from OpenAI to DeepSeek is not "replace the key only". Update TeamClaw `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_PROVIDER` together. For OpenClaw, define a DeepSeek custom provider and set the default model explicitly. A tested stable pair is:
+- Switching from OpenAI to DeepSeek is not "replace the key only". Update TeamClaw `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_PROVIDER` together. For OpenClaw, define a DeepSeek custom provider in `~/.openclaw/openclaw.json` under `models.providers.deepseek` (using `"api": "openai-completions"` and `"baseUrl": "https://api.deepseek.com/v1"`) and set the default model explicitly. See [docs/openclaw-commands.md § 4](./docs/openclaw-commands.md) for the full JSON snippet and gotchas. A tested stable pair is:
   - TeamClaw: `LLM_BASE_URL=https://api.deepseek.com`, `LLM_MODEL=deepseek-chat`, `LLM_PROVIDER=deepseek`
   - OpenClaw: provider `deepseek`, model `deepseek/deepseek-chat`
 - `openclaw gateway status` can still print an RPC probe warning even when the dashboard and HTTP API are healthy. Confirm with:

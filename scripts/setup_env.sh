@@ -1,11 +1,11 @@
 #!/bin/bash
-# Mini TimeBot 自动环境配置脚本 (Linux / macOS)
+# TeamBot 自动环境配置脚本 (Linux / macOS)
 
 set -e
 cd "$(dirname "$0")/.."
 
 echo "=========================================="
-echo "  Mini TimeBot 环境自动配置"
+echo "  TeamBot 环境自动配置"
 echo "=========================================="
 echo ""
 

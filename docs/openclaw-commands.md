@@ -71,21 +71,69 @@ uv run scripts/cli.py openclaw bindings --agent main
 
 如果只替换 API key，而不改模型和 base URL，TeamClaw / OpenClaw 仍会继续按 OpenAI 配置运行。
 
-这次验证通过的切换方式是：
+#### TeamClaw 侧
 
-- TeamClaw：
-  - `LLM_API_KEY=<deepseek key>`
-  - `LLM_BASE_URL=https://api.deepseek.com`
-  - `LLM_MODEL=deepseek-chat`
-  - `LLM_PROVIDER=deepseek`
-- OpenClaw：
-  - 使用 custom provider `deepseek`
-  - 默认模型设为 `deepseek/deepseek-chat`
+```bash
+bash selfskill/scripts/run.sh configure --batch \
+  LLM_API_KEY=<deepseek_key> \
+  LLM_BASE_URL=https://api.deepseek.com \
+  LLM_MODEL=deepseek-chat \
+  LLM_PROVIDER=deepseek
+bash selfskill/scripts/run.sh stop && bash selfskill/scripts/run.sh start
+```
+
+#### OpenClaw 侧
+
+OpenClaw **没有内置的 `deepseek` provider**，也不能通过 `openclaw config set providers.custom.deepseek...` 添加（会报 schema 错误）。正确方式是在 `~/.openclaw/openclaw.json` 中添加 `models.providers.deepseek` 自定义 provider 配置，参考 vLLM provider 的方式：
+
+```json5
+{
+  "models": {
+    "providers": {
+      "deepseek": {
+        "baseUrl": "https://api.deepseek.com/v1",   // 注意末尾 /v1
+        "apiKey": "<deepseek_key>",
+        "api": "openai-completions",                 // DeepSeek API 兼容 OpenAI
+        "models": [
+          {
+            "id": "deepseek-chat",
+            "name": "DeepSeek Chat (V3)",
+            "reasoning": false,
+            "input": ["text"],
+            "contextWindow": 65536,
+            "maxTokens": 8192
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": { "primary": "deepseek/deepseek-chat" }
+    }
+    // ... 其他已有配置保持不变
+  }
+}
+```
+
+配置后验证：
+
+```bash
+openclaw config validate                  # 应输出 Config valid
+openclaw models list                      # 应看到 deepseek/deepseek-chat (Auth: yes)
+openclaw models status                    # 确认 Default: deepseek/deepseek-chat
+openclaw gateway restart                  # 重启 gateway 加载新配置
+```
+
+> **踩坑记录**：
+> - `openclaw config set models.providers.deepseek.baseUrl ...` 会报 `models: Invalid input: expected array, received undefined`，因为 schema 要求 `models` 数组同时存在。只能直接编辑 JSON 一次性写入整个 provider 块。
+> - `openrouter/deepseek/deepseek-chat` 在模型列表中存在，但它走的是 OpenRouter 转发，需要 OpenRouter API key，不是 DeepSeek 原生 key。
+> - DeepSeek `baseUrl` 必须带 `/v1` 后缀（`https://api.deepseek.com/v1`），OpenClaw 的 `openai-completions` API 会在此基础上拼接 `/chat/completions`。
 
 DeepSeek 这把 key 当前实测可用模型：
 
-- `deepseek-chat`
-- `deepseek-reasoner`
+- `deepseek-chat` (V3)
+- `deepseek-reasoner` (R1)
 
 ### 5. `openclaw gateway status` 可能有误导性告警
 
@@ -399,4 +447,4 @@ uv run scripts/cli.py -u Avalon_01 openclaw detail --name my_new_agent
 4. **匹配优先级**：按 `bindings` 数组顺序匹配，第一个匹配生效
 
 ---
-*文档版本：v2.2 | 更新时间：2026-03-22*
+*文档版本：v2.3 | 更新时间：2026-03-23*

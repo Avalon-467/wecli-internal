@@ -1,4 +1,4 @@
-# Mini TimeBot 端口大全
+# TeamBot 端口大全
 
 > 最后更新：2026-03-13
 
