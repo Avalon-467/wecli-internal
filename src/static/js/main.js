@@ -92,6 +92,8 @@ const i18n = {
         hmenu_logout: '退出',
         hmenu_lang: '语言',
         hmenu_public: '公开',
+        public_starting: '启动中...',
+        public_stopping: '停止中...',
 
         // 聊天区域
         welcome_message: '你好！我是 TeamBot 智能助手。我已经准备好为你服务，请输入你的指令。',
@@ -189,7 +191,8 @@ const i18n = {
         tab_chat: '💬 对话',
         tab_group: '👥 团队',
         tab_orchestrate: '🤝 工作流',
-        tab_groupchat: '💬👥 群聊',
+        tab_groupchat: '📨 消息中心',
+        tip_open_msgcenter: '打开消息中心',
 
         // 群聊
         group_title: '👥 团队列表',
@@ -615,6 +618,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         hmenu_logout: 'Logout',
         hmenu_lang: 'Language',
         hmenu_public: 'Public',
+        public_starting: 'Starting...',
+        public_stopping: 'Stopping...',
 
         // Chat area
         welcome_message: 'Hello! I am TeamBot AI Assistant. Ready to serve you. Please enter your instructions.',
@@ -712,7 +717,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tab_chat: '💬 Chat',
         tab_group: '👥 Team',
         tab_orchestrate: '🤝 Workflow',
-        tab_groupchat: '💬👥 群聊',
+        tab_groupchat: '📨 Messages',
+        tip_open_msgcenter: 'Open Message Center',
 
         // Group chat
         group_title: '👥 Team List',
@@ -2550,7 +2556,7 @@ async function _syncPublicToggle() {
             label.textContent = '🌐 ' + data.public_domain.replace(/^https?:\/\//, '').slice(0, 28);
             label.title = data.public_domain;
         } else {
-            label.textContent = '🌐 Public';
+            label.textContent = '🌐';
             label.title = '';
         }
     } catch (e) {
@@ -2562,7 +2568,7 @@ async function handlePublicToggle(checked) {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
     toggle.disabled = true;
-    label.textContent = checked ? '🌐 Starting...' : '🌐 Stopping...';
+    label.textContent = checked ? '🌐 ' + t('public_starting') : '🌐 ' + t('public_stopping');
     try {
         const endpoint = checked ? '/proxy_tunnel/start' : '/proxy_tunnel/stop';
         await fetch(endpoint, { method: 'POST' });

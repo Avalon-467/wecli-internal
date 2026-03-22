@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Agent 消息中心</title>
+<script>
+  // Early language detection to avoid flash of wrong lang
+  (function(){
+    var lang = localStorage.getItem('teamclaw_lang') || 'zh';
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    if (lang === 'en') document.title = 'Agent Message Center';
+  })();
+</script>
 <link rel="icon" href="https://img.icons8.com/fluency/32/robot-2.png" type="image/png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
@@ -1214,9 +1222,9 @@
 <div id="tab-chats" class="tab-page active">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">Agent消息</div>
+    <div class="header-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:4px;">
-      <button class="header-btn" onclick="showCreateGroupModal()" title="新建群聊">
+      <button class="header-btn" onclick="showCreateGroupModal()" data-i18n-title="tip_new_group" title="新建群聊">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
       <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
@@ -1230,19 +1238,19 @@
   <div class="header">
     <button class="header-back-btn" onclick="goBack()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
+      <span data-i18n="back">返回</span>
     </button>
-    <div class="header-title" id="chat-title">Agent消息</div>
+    <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;">
       <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
-      <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
+      <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
   <!-- Workflow selector popup (inside chat-page for correct positioning) -->
   <div class="workflow-popup" id="workflow-popup">
     <div class="workflow-popup-header">
-      <span>选择工作流</span>
+      <span data-i18n="select_workflow">选择工作流</span>
       <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
     </div>
     <div class="workflow-popup-body" id="workflow-list">
@@ -1252,13 +1260,13 @@
   <div class="input-bar-wrap">
     <div class="attach-preview" id="attach-preview"></div>
     <div class="input-bar">
-      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" title="选择工作流">Workflow</button>
-      <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" title="添加附件">📎</button>
+      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" data-i18n-title="tip_workflow" title="选择工作流">Workflow</button>
+      <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" data-i18n-title="tip_attach" title="添加附件">📎</button>
       <input type="file" id="attach-file-input" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.json,.zip" style="display:none" onchange="handleAttachFiles(this.files)">
-      <textarea id="msg-input" placeholder="输入消息…" rows="1"
+      <textarea id="msg-input" data-i18n="input_placeholder" placeholder="输入消息…" rows="1"
                 onkeydown="handleInputKey(event)"
                 oninput="handleInputForMention()"></textarea>
-      <button class="send-btn" id="send-btn" onclick="sendMessage()">发送</button>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()" data-i18n="send">发送</button>
     </div>
   </div>
 </div>
@@ -1268,23 +1276,23 @@
 <div class="chat-actions-sheet" id="chat-actions-sheet">
   <div class="chat-action-item" onclick="closeChatActions(); toggleDrawer();">
     <span class="chat-action-icon">👥</span>
-    <span>查看群成员</span>
+    <span data-i18n="view_members">查看群成员</span>
   </div>
   <div class="chat-action-item" onclick="closeChatActions(); showAddAgentModal();">
     <span class="chat-action-icon">➕</span>
-    <span>添加成员</span>
+    <span data-i18n="add_member">添加成员</span>
   </div>
   <div class="chat-action-item" onclick="closeChatActions(); toggleMute();">
     <span class="chat-action-icon" id="mute-action-icon">🔇</span>
-    <span id="mute-action-label">切换静音</span>
+    <span id="mute-action-label" data-i18n="toggle_mute">切换静音</span>
   </div>
   <div class="chat-action-item" onclick="closeChatActions(); syncMembers();">
     <span class="chat-action-icon">🔄</span>
-    <span>同步成员</span>
+    <span data-i18n="sync_members">同步成员</span>
   </div>
   <div class="chat-action-item danger" onclick="closeChatActions(); deleteGroup();">
     <span class="chat-action-icon">🗑️</span>
-    <span>解散群聊</span>
+    <span data-i18n="dissolve_group">解散群聊</span>
   </div>
 </div>
 
@@ -1292,13 +1300,13 @@
 <div id="tab-contacts" class="tab-page">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">通讯录</div>
-    <button class="header-btn" onclick="refreshContacts()" title="刷新" style="font-size:16px;">↻</button>
+    <div class="header-title" data-i18n="header_contacts">通讯录</div>
+    <button class="header-btn" onclick="refreshContacts()" data-i18n-title="tip_refresh" title="刷新" style="font-size:16px;">↻</button>
   </div>
   <div class="contacts-area" id="contacts-area">
     <div class="contacts-team-switcher">
       <select id="contacts-team-select" onchange="loadContactsForTeam()">
-        <option value="">公共 Agent</option>
+        <option value="" data-i18n="public_agent">公共 Agent</option>
       </select>
     </div>
     <div id="contacts-list"></div>
@@ -1309,7 +1317,7 @@
 <div id="tab-profile" class="tab-page">
   <div class="header">
     <div style="width:32px"></div>
-    <div class="header-title">个人</div>
+    <div class="header-title" data-i18n="header_profile">个人</div>
     <div style="width:32px"></div>
   </div>
   <div class="profile-area" id="profile-area">
@@ -1324,25 +1332,25 @@
       <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.2L4 17.2V4h16v12z"/><path d="M7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg>
       <span class="tab-badge" id="chat-badge"></span>
     </div>
-    <span class="tab-label">对话</span>
+    <span class="tab-label" data-i18n="tab_chats">对话</span>
   </div>
   <div class="tab-item" data-tab="contacts" onclick="switchTab('contacts')">
     <div class="tab-icon">
       <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
     </div>
-    <span class="tab-label">通讯录</span>
+    <span class="tab-label" data-i18n="tab_contacts">通讯录</span>
   </div>
   <div class="tab-item" data-tab="studio" onclick="openTeamStudio()">
     <div class="tab-icon">
       <svg viewBox="0 0 24 24"><path d="M22 5.72l-4.6-3.86-1.29 1.53 4.6 3.86L22 5.72zM7.88 3.39L6.6 1.86 2 5.71l1.29 1.53 4.59-3.85zM12.5 8H11v6l4.75 2.85.75-1.23-4-2.37V8zM12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
     </div>
-    <span class="tab-label">Team</span>
+    <span class="tab-label" data-i18n="tab_team">Team</span>
   </div>
   <div class="tab-item" data-tab="profile" onclick="switchTab('profile')">
     <div class="tab-icon">
       <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
     </div>
-    <span class="tab-label">个人</span>
+    <span class="tab-label" data-i18n="tab_profile">个人</span>
   </div>
 </div>
 
@@ -1352,17 +1360,17 @@
 <div id="settings-modal" class="settings-modal-overlay" style="display:none;" onclick="if(event.target===this)closeSettings()">
   <div class="settings-modal">
     <div class="settings-header">
-      <h2>⚙️ 系统设置</h2>
+      <h2 data-i18n="settings_title">⚙️ 系统设置</h2>
       <button onclick="closeSettings()" class="settings-close-btn">&times;</button>
     </div>
     <div class="settings-body" id="settings-body">
-      <div class="settings-loading">加载中...</div>
+      <div class="settings-loading" data-i18n="loading">加载中...</div>
     </div>
     <div class="settings-footer">
-      <button onclick="restartServices()" id="restart-btn" class="settings-btn settings-btn-restart">🔄 重启服务</button>
+      <button onclick="restartServices()" id="restart-btn" class="settings-btn settings-btn-restart" data-i18n="settings_restart">🔄 重启服务</button>
       <div style="flex:1"></div>
-      <button onclick="closeSettings()" class="settings-btn settings-btn-cancel">取消</button>
-      <button onclick="saveSettings()" class="settings-btn settings-btn-save">保存</button>
+      <button onclick="closeSettings()" class="settings-btn settings-btn-cancel" data-i18n="cancel">取消</button>
+      <button onclick="saveSettings()" class="settings-btn settings-btn-save" data-i18n="save">保存</button>
     </div>
   </div>
 </div>
@@ -1370,7 +1378,7 @@
 <!-- ═══════════════ Create Group Modal ═══════════════ -->
 <div class="drawer-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
 <div class="drawer" id="create-modal">
-  <div class="drawer-header">创建群聊</div>
+  <div class="drawer-header" data-i18n="create_group">创建群聊</div>
   <div class="drawer-body" style="padding:16px;">
 
     <!-- ── 导入团队区域 ── -->
@@ -1378,7 +1386,7 @@
       <div onclick="toggleImportPanel()" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;cursor:pointer;user-select:none;">
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="font-size:18px;">📦</span>
-          <span style="font-size:14px;font-weight:600;color:var(--text);">导入团队</span>
+          <span style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_team">导入团队</span>
         </div>
         <span id="import-panel-arrow" style="font-size:12px;color:var(--text-secondary);transition:transform .2s;">▼</span>
       </div>
@@ -1387,25 +1395,25 @@
         <div onclick="showHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
           <span style="font-size:20px;">🌐</span>
           <div>
-            <div style="font-size:14px;font-weight:600;color:var(--text);">从 TeamClaw Hub 导入</div>
-            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;">浏览并下载社区团队配置</div>
+            <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_from_hub">从 TeamClaw Hub 导入</div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="hub_desc">浏览并下载社区团队配置</div>
           </div>
         </div>
         <!-- Hub 导入展开区 -->
         <div id="hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
-          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">粘贴从 Hub 复制的下载命令：</div>
+          <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
           <textarea id="hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;">🌐 前往 Hub</button>
-            <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;">📥 下载并导入</button>
+            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+            <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
           </div>
         </div>
         <!-- 选项2: 上传导入 -->
         <div onclick="document.getElementById('import-team-upload-input').click()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
           <span style="font-size:20px;">📁</span>
           <div>
-            <div style="font-size:14px;font-weight:600;color:var(--text);">上传 .zip 文件导入</div>
-            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;">从本地选择团队快照文件</div>
+            <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="upload_zip">上传 .zip 文件导入</div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="upload_zip_desc">从本地选择团队快照文件</div>
           </div>
         </div>
         <input type="file" id="import-team-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
@@ -1414,33 +1422,33 @@
 
     <!-- ── 原有的创建群聊表单 ── -->
     <div style="margin-bottom:16px;">
-      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">选择团队</label>
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="select_team">选择团队</label>
       <select id="create-team-select" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onchange="onTeamSelectChange()">
-        <option value="">请选择团队...</option>
+        <option value="" data-i18n="select_team_placeholder">请选择团队...</option>
       </select>
     </div>
     <div style="margin-bottom:16px;">
-      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;">自定义标识 <span style="color:var(--text-hint);">(可选)</span></label>
-      <input type="text" id="create-custom-name" placeholder="用于区分同一团队的不同群聊，例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" oninput="updateGroupNamePreview()" onkeydown="if(event.key==='Enter')submitCreateGroup()">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;"><span data-i18n="custom_name">自定义标识</span> <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
+      <input type="text" id="create-custom-name" data-i18n="custom_name_placeholder" placeholder="用于区分同一团队的不同群聊，例如：每日站会" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" oninput="updateGroupNamePreview()" onkeydown="if(event.key==='Enter')submitCreateGroup()">
     </div>
     <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:8px;border:1px solid var(--border);">
-      <label style="display:block;font-size:12px;color:var(--text-hint);margin-bottom:4px;">群聊名称预览</label>
-      <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);">请选择团队</div>
+      <label style="display:block;font-size:12px;color:var(--text-hint);margin-bottom:4px;" data-i18n="group_name_preview">群聊名称预览</label>
+      <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);" data-i18n="please_select_team">请选择团队</div>
     </div>
-    <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">创建群聊</button>
+    <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_group">创建群聊</button>
   </div>
 </div>
 
 <!-- ═══════════════ Members Drawer ═══════════════ -->
 <div class="drawer-overlay" id="drawer-overlay" onclick="toggleDrawer()"></div>
 <div class="drawer" id="drawer">
-  <div class="drawer-header">群成员 <span id="member-count" style="font-weight:400;font-size:13px;color:var(--text-secondary);margin-left:6px"></span></div>
+  <div class="drawer-header"><span data-i18n="group_members">群成员</span> <span id="member-count" style="font-weight:400;font-size:13px;color:var(--text-secondary);margin-left:6px"></span></div>
   <div class="drawer-body" id="member-list"></div>
   <div class="drawer-actions">
-    <button onclick="showAddAgentModal()">➕ 添加</button>
-    <button id="mute-btn" onclick="toggleMute()">🔇 静音</button>
-    <button onclick="syncMembers()">🔄 同步</button>
-    <button class="danger" onclick="deleteGroup()">🗑 解散</button>
+    <button onclick="showAddAgentModal()" data-i18n="add">➕ 添加</button>
+    <button id="mute-btn" onclick="toggleMute()" data-i18n="mute_btn">🔇 静音</button>
+    <button onclick="syncMembers()" data-i18n="sync">🔄 同步</button>
+    <button class="danger" onclick="deleteGroup()" data-i18n="dissolve">🗑 解散</button>
   </div>
 </div>
 
@@ -1448,20 +1456,20 @@
 <div id="add-agent-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeAddAgentModal()">
   <div class="agent-detail-dialog" style="max-width:400px;max-height:85vh;">
     <div class="agent-detail-header">
-      <h3>➕ 添加成员</h3>
+      <h3 data-i18n="add_members_title">➕ 添加成员</h3>
       <button class="agent-detail-close" onclick="closeAddAgentModal()">&times;</button>
     </div>
     <div id="add-agent-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
       <select id="add-agent-team-select" onchange="loadAddAgentMembers()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-size:14px;">
-        <option value="">加载中...</option>
+        <option value="" data-i18n="loading">加载中...</option>
       </select>
     </div>
     <div class="agent-detail-body" id="add-agent-body" style="max-height:50vh;overflow-y:auto;">
-      <div class="agent-detail-loading">加载中...</div>
+      <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
     <div id="add-agent-footer" style="padding:12px;border-top:1px solid var(--border);display:none;">
       <div id="add-agent-selected-info" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;"></div>
-      <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">确认添加</button>
+      <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;" data-i18n="confirm_add">确认添加</button>
     </div>
   </div>
 </div>
@@ -1470,18 +1478,18 @@
 <div id="agent-detail-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeAgentDetail()">
   <div class="agent-detail-dialog">
     <div class="agent-detail-header">
-      <h3 id="agent-detail-title">🤖 Agent 详情</h3>
+      <h3 id="agent-detail-title" data-i18n="agent_detail_title">🤖 Agent 详情</h3>
       <button class="agent-detail-close" onclick="closeAgentDetail()">&times;</button>
     </div>
     <div class="agent-detail-body" id="agent-detail-body">
-      <div class="agent-detail-loading">加载中...</div>
+      <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
   </div>
 </div>
 
 <!-- Mention popup -->
 <div class="mention-popup" id="mention-popup">
-  <div class="mention-popup-header">选择要@的成员</div>
+  <div class="mention-popup-header" data-i18n="mention_header">选择要@的成员</div>
   <div class="mention-popup-body" id="mention-popup-body"></div>
 </div>
 
@@ -1493,18 +1501,18 @@
       <span id="oasis-header-label">TeamsWork</span>
     </div>
     <div class="oasis-header-actions">
-      <button class="oasis-header-btn" id="oasis-back-btn" onclick="showOasisTopicList()" title="返回列表" style="display:none;">←</button>
-      <button class="oasis-header-btn" onclick="refreshOasisTopics()" title="刷新">🔄</button>
-      <button class="oasis-header-btn" onclick="toggleOasisSidebar()" title="关闭">✕</button>
+      <button class="oasis-header-btn" id="oasis-back-btn" onclick="showOasisTopicList()" data-i18n-title="tip_back_list" title="返回列表" style="display:none;">←</button>
+      <button class="oasis-header-btn" onclick="refreshOasisTopics()" data-i18n-title="tip_refresh" title="刷新">🔄</button>
+      <button class="oasis-header-btn" onclick="toggleOasisSidebar()" data-i18n-title="tip_close" title="关闭">✕</button>
     </div>
   </div>
   <div class="oasis-body" id="oasis-body">
     <!-- Topic list header (count + clear) -->
     <div id="oasis-topic-list-header" style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);flex-shrink:0;">
-      <span style="font-size:11px;font-weight:600;color:var(--text-secondary);">📋 讨论话题</span>
+      <span style="font-size:11px;font-weight:600;color:var(--text-secondary);" data-i18n="oasis_topics">📋 讨论话题</span>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button class="oasis-clear-all-btn" onclick="deleteAllOasisTopics()">🗑️ 清空</button>
-        <span class="oasis-topic-count" id="oasis-topic-count">0 个话题</span>
+        <button class="oasis-clear-all-btn" onclick="deleteAllOasisTopics()" data-i18n="oasis_clear_all">🗑️ 清空</button>
+        <span class="oasis-topic-count" id="oasis-topic-count">0</span>
       </div>
     </div>
     <!-- Topic list view -->
@@ -1522,16 +1530,16 @@
       <div class="oasis-posts-box" id="oasis-posts-box">
         <div class="oasis-detail-loading" id="oasis-detail-loading">
           <span style="font-size:24px;">⏳</span>
-          <span>加载中...</span>
+          <span data-i18n="loading">加载中...</span>
         </div>
       </div>
       <div class="oasis-conclusion-box" id="oasis-conclusion-area" style="display:none;">
         <div class="oasis-conclusion-header" onclick="toggleConclusionCollapse()">
           <div style="display:flex;align-items:center;gap:4px;">
-            <span class="oasis-conclusion-title" style="margin-bottom:0;">🏆 讨论结论</span>
+            <span class="oasis-conclusion-title" style="margin-bottom:0;" data-i18n="oasis_conclusion">🏆 讨论结论</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button class="oasis-detail-action-btn overview" onclick="event.stopPropagation();showDiscussionOverview()" style="font-size:10px;">📊 讨论概览</button>
+            <button class="oasis-detail-action-btn overview" onclick="event.stopPropagation();showDiscussionOverview()" style="font-size:10px;" data-i18n="oasis_overview">📊 讨论概览</button>
             <span class="oasis-conclusion-toggle" id="oasis-conclusion-toggle">▼</span>
           </div>
         </div>
@@ -1545,6 +1553,685 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// ══════════════════════════════════════════════════════════
+// i18n — Internationalization (中 / English)
+// ══════════════════════════════════════════════════════════
+const I18N = {
+  zh: {
+    // ── Page title & headers ──
+    page_title: 'Agent 消息中心',
+    header_agent_msg: 'Agent消息',
+    header_contacts: '通讯录',
+    header_profile: '个人',
+    tab_chats: '对话',
+    tab_contacts: '通讯录',
+    tab_team: 'Team',
+    tab_profile: '个人',
+
+    // ── Common ──
+    back: '返回',
+    send: '发送',
+    cancel: '取消',
+    save: '保存',
+    confirm: '确认',
+    delete: '删除',
+    close: '关闭',
+    loading: '加载中...',
+    load_failed: '加载失败',
+    unknown: '未知',
+    unnamed: '未命名',
+    success: '成功',
+    failed: '失败',
+    operation_failed: '操作失败',
+
+    // ── Chat page ──
+    input_placeholder: '输入消息…',
+    no_messages: '暂无消息，发起第一条吧 👋',
+    send_failed: '发送失败',
+    view_detail: '查看详情',
+    member_not_found: '未找到该成员信息',
+    agent_info_incomplete: 'agent 信息不完整',
+
+    // ── Workflow ──
+    select_workflow: '选择工作流',
+    no_workflows: '暂无工作流',
+    no_workflows_hint: '请在可视化编排中创建',
+    wf_public: '公共',
+    wf_selected: '✓ 已选择',
+    wf_click_select: '点击选择作为上下文',
+    wf_input_hint: '输入问题启动工作流「{name}」…',
+    wf_started: '✅ 工作流已启动',
+    wf_start_failed: '启动工作流失败',
+
+    // ── Group list ──
+    no_groups: '暂无群聊，点击右上角 ➕ 创建',
+    members: '成员',
+    messages_count: '条消息',
+
+    // ── Chat actions ──
+    view_members: '查看群成员',
+    add_member: '添加成员',
+    toggle_mute: '切换静音',
+    sync_members: '同步成员',
+    dissolve_group: '解散群聊',
+    unmute: '开启提醒',
+    mute: '静音',
+    muted: '已静音',
+    unmuted: '已取消静音',
+    mute_btn: '🔇 静音',
+    unmute_btn: '🔔 取消静音',
+    confirm_dissolve: '确定要解散群聊吗？所有消息将被删除。',
+    group_dissolved: '群聊已解散',
+    delete_failed: '删除失败',
+    sync_prompt: '请输入要同步的 team 名称：',
+    sync_confirm: '确定要从 team "{name}" 重新同步群成员吗？这将清除现有的agent成员并重新加载。',
+    sync_success: '✅ 已同步 {n} 个成员',
+    sync_failed: '同步失败',
+
+    // ── Create group ──
+    create_group: '创建群聊',
+    import_team: '导入团队',
+    import_from_hub: '从 TeamClaw Hub 导入',
+    hub_desc: '浏览并下载社区团队配置',
+    paste_hub_cmd: '粘贴从 Hub 复制的下载命令：',
+    go_to_hub: '🌐 前往 Hub',
+    download_import: '📥 下载并导入',
+    upload_zip: '上传 .zip 文件导入',
+    upload_zip_desc: '从本地选择团队快照文件',
+    select_team: '选择团队',
+    select_team_placeholder: '请选择团队...',
+    custom_name: '自定义标识',
+    custom_name_optional: '(可选)',
+    custom_name_placeholder: '用于区分同一团队的不同群聊，例如：每日站会',
+    group_name_preview: '群聊名称预览',
+    please_select_team: '请选择团队',
+    import_failed: '导入失败',
+    create_failed: '创建失败',
+    please_paste_cmd: '请粘贴下载命令或 URL',
+    importing: '导入中...',
+    import_success_select: '✅ 导入成功，请选择团队',
+    load_teams_for_group: '加载团队...',
+
+    // ── Members drawer ──
+    group_members: '群成员',
+    add: '➕ 添加',
+    sync: '🔄 同步',
+    dissolve: '🗑 解散',
+    internal: '内部',
+    external: '外部',
+    owner: '群主',
+    remove_member_confirm: '确定要移除成员 "{name}" 吗？',
+    member_removed: '✅ 已移除成员',
+    remove_failed: '移除失败',
+    internal_agent: '内部 Agent',
+    external_agent: '外部 Agent',
+    external_agent_desc: '此为外部 Agent（通过 ACP/HTTP 连接），详细配置请查看外部 Agent 配置文件。',
+
+    // ── Add agent ──
+    add_members_title: '➕ 添加成员',
+    public_agent: '公共 Agent',
+    no_addable_members: '暂无可添加的成员',
+    selected_n: '已选择 {n} 个成员',
+    confirm_add: '确认添加',
+    adding: '添加中...',
+    add_success: '✅ 已添加 {n} 个成员',
+    add_partial: '✅ 成功 {s}，失败 {f}',
+    agent_added: '✅ 已添加 Agent',
+    add_failed: '添加失败',
+    no_members: '暂无成员',
+
+    // ── Private chat ──
+    not_logged_in: '未登录',
+    private_chat_opened: '已打开私聊',
+    private_chat_created: '已创建私聊',
+    private_chat_failed: '创建私聊失败',
+    start_private_chat: '💬 发起私聊',
+
+    // ── Agent detail ──
+    basic_info: '基本信息',
+    model: '模型',
+    tool_permissions: '工具权限',
+    skills: '技能',
+    all_skills: '全部技能',
+    no_detail_info: '未获取到详细信息',
+    agent_detail_title: '🤖 Agent 详情',
+
+    // ── Contacts ──
+    no_agents: '暂无 Agent',
+
+    // ── Profile ──
+    team_studio: 'Team Studio',
+    user_profile_title: '用户画像',
+    view_profile: '查看用户画像',
+    profile_set: '已设置',
+    profile_not_set: '未设置',
+    no_profile_data: '暂无用户画像数据。',
+    edit_profile: '✏️ 编辑用户画像',
+    save_profile: '💾 保存',
+    profile_saved: '✅ 用户画像已保存',
+    profile_save_failed: '保存失败',
+    system_settings: '系统设置',
+    restart_teamclaw: '重启 Teamclaw',
+    about: '关于',
+    logout: '退出登录',
+    confirm_logout: '确定要退出登录吗？',
+    logout_failed: '退出失败',
+    language_label: '语言 / Language',
+    language_zh: '中文',
+    language_en: 'English',
+
+    // ── Settings ──
+    settings_title: '⚙️ 系统设置',
+    settings_hint: '⚠️ 修改设置后需要重启服务才能生效',
+    settings_save: '保存',
+    settings_cancel: '取消',
+    settings_restart: '🔄 重启服务',
+    settings_saved: '✅ 设置已保存',
+    settings_save_failed: '❌ 保存设置失败',
+    settings_load_failed: '加载设置失败',
+    confirm_restart: '确定要重启所有服务吗？这将中断当前所有连接。',
+    restart_success: '✅ 服务正在重启，页面将在 15 秒后刷新',
+    restart_failed: '❌ 重启失败',
+    restarting: '⏳ 重启中...',
+    confirm_restart_teamclaw: '确定要重启 Teamclaw 吗？这将中断当前所有连接，服务将在约 15 秒后恢复。',
+    restart_signal_sent: '✅ 重启信号已发送，页面将在 15 秒后刷新',
+    about_text: 'Agent 消息中心 v1.0',
+
+    // ── Tunnel ──
+    tunnel_control: '🌐 隧道控制',
+    tunnel_loading: '⏳ 加载中...',
+    tunnel_running: '✅ 隧道运行中',
+    tunnel_stopped: '⏹ 隧道未运行',
+    tunnel_start: '启动隧道',
+    tunnel_stop: '停止隧道',
+    tunnel_starting: '⏳ 启动中...',
+    tunnel_stopping: '⏳ 停止中...',
+
+    // ── Settings groups ──
+    sg_llm: 'LLM 模型',
+    sg_tts: '音频配置',
+    sg_oasis: 'Oasis 协作',
+    sg_ports: '端口配置',
+    sg_network: '网络/域名',
+    sg_bots: '机器人',
+    sg_comm: '通信',
+    sg_exec: '执行限制',
+    sg_security: '安全',
+    sg_other: '其他',
+    sg_tts_help: '留空时会自动跟随当前 LLM provider。检测到 OpenAI 时默认使用 gpt-4o-mini-tts / alloy / whisper-1；检测到 Gemini 时默认使用 gemini-2.5-flash-preview-tts / charon。',
+    sf_tts_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
+    sf_tts_voice: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
+    sf_stt_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
+
+    // ── OASIS sidebar ──
+    oasis_topics: '📋 讨论话题',
+    oasis_clear_all: '🗑️ 清空',
+    oasis_n_topics: '{n} 个话题',
+    oasis_no_topics: '暂无讨论话题',
+    oasis_topic_detail: '话题详情',
+    oasis_posts: '条',
+    oasis_rounds: '轮',
+    oasis_overview: '📊 讨论概览',
+    oasis_cancel: '⏹ 终止',
+    oasis_delete: '🗑 删除',
+    oasis_waiting: '等待专家发言...',
+    oasis_no_content: '暂无讨论内容',
+    oasis_conclusion: '🏆 讨论结论',
+    oasis_no_data: '暂无讨论数据',
+    confirm_cancel_topic: '确定要终止此讨论吗？',
+    confirm_delete_topic: '确定要删除此讨论记录吗？',
+    confirm_clear_all_topics: '确定要清空所有 {n} 个讨论话题吗？此操作不可恢复！',
+    deleted_n_topics: '已删除 {n} 个话题',
+    oasis_status_pending: '等待中',
+    oasis_status_discussing: '运行中',
+    oasis_status_concluded: '已完成',
+    oasis_status_error: '错误',
+    oasis_status_cancelled: '已取消',
+    oasis_overview_title: '📊 团队讨论时间轴',
+    oasis_overview_summary: '共 {agents} 位专家 · {posts} 条发言 · {rounds} 轮讨论 · 总时长 {duration}',
+    oasis_legend_start: '开始',
+    oasis_legend_call: '调用',
+    oasis_legend_post: '发言',
+    oasis_legend_done: '完成',
+    oasis_legend_round: '轮次',
+    oasis_legend_conclude: '总结',
+    oasis_legend_branch: '分支',
+    oasis_legend_duration: '执行时长',
+    oasis_system: '系统',
+
+    // ── Attachments ──
+    max_attachments: '最多添加 {n} 个附件',
+    file_too_large: '{name} 超过 10MB 限制',
+
+    // ── ACP control ──
+    acp_new: '新建会话',
+    acp_reset: '重置会话 (新 session ID)',
+    acp_stop: '停止当前操作',
+    acp_confirm: '确定要对外部 agent「{name}」执行 {action} 吗？',
+    acp_executing: '⏳ 正在执行 {action}...',
+    acp_query: '⏳ 查询状态中...',
+    acp_status: '状态',
+    acp_sessions: 'Sessions',
+    acp_reason: '原因',
+    acp_no_status: '无状态信息',
+    acp_query_failed: '❌ 查询失败',
+    acp_request_failed: '❌ 请求失败',
+
+    // ── Internal agent ──
+    cancel_internal_confirm: '确定要终止内部 agent「{name}」的当前任务吗？',
+    cancelling: '⏳ 正在终止...',
+    cancel_no_task: 'ℹ️ 当前没有运行中的任务',
+    cancelled: '✅ 已终止',
+    cancel_failed: '终止失败',
+    delete_session_confirm: '确定要清除内部 agent「{name}」的会话历史吗？此操作不可恢复。',
+    clearing: '⏳ 正在清除...',
+    session_cleared: '✅ 历史已清除',
+    clear_failed: '清除失败',
+
+    // ── Mention ──
+    mention_header: '选择要@的成员',
+    mention_empty: '暂无成员',
+
+    // ── Misc ──
+    refreshed: '已刷新通讯录',
+    copied: '已复制到剪贴板',
+
+    // ── Hub / Import ──
+    invalid_url: '无法解析出有效的下载链接，请检查格式',
+    enter_team_name: '无法从命令中推断团队名，请输入团队名称：',
+    confirm_hub_import: '将从 Hub 下载并导入团队 "{name}"，确定继续吗？',
+    downloading_hub: '⏳ 正在从 Hub 下载...',
+    import_success: '✅ 导入成功！',
+    enter_import_team: '请输入要导入到的团队名称：',
+    confirm_zip_import: '确定要导入团队快照吗？这将恢复团队 "{name}" 的Agent配置。',
+    importing_snapshot: '⏳ 正在导入团队快照...',
+    unknown_error: '未知错误',
+    load_teams_failed: '加载团队列表失败',
+    group_created: '群聊创建成功',
+
+    // ── Tooltip / title ──
+    tip_new_group: '新建群聊',
+    tip_more: '更多',
+    tip_workflow: '选择工作流',
+    tip_attach: '添加附件',
+    tip_refresh: '刷新',
+    tip_back_list: '返回列表',
+    tip_close: '关闭',
+    tip_view_detail: '查看详情',
+    tip_remove: '移除',
+    tip_acp_new: '新建会话',
+    tip_acp_reset: '重置会话 (生成新 session ID)',
+    tip_acp_stop: '停止当前操作',
+    tip_acp_status: '查看状态',
+    tip_cancel_task: '终止当前任务',
+    tip_clear_history: '清除历史',
+    tip_copy_url: '点击复制公网地址',
+    btn_cancel_task: '⏹ 终止',
+    btn_clear_history: '🗑 清除历史',
+
+    // ── OASIS rounds ──
+    round_progress: '第 {current}/{max} 轮',
+
+    // ── ACP status display ──
+    acp_status_label: '状态',
+    acp_reason_label: '原因',
+
+    // ── Restart / Teamclaw ──
+    restarting_teamclaw: '🔄 正在重启 Teamclaw...',
+  },
+
+  en: {
+    page_title: 'Agent Message Center',
+    header_agent_msg: 'Messages',
+    header_contacts: 'Contacts',
+    header_profile: 'Profile',
+    tab_chats: 'Chats',
+    tab_contacts: 'Contacts',
+    tab_team: 'Team',
+    tab_profile: 'Me',
+
+    back: 'Back',
+    send: 'Send',
+    cancel: 'Cancel',
+    save: 'Save',
+    confirm: 'Confirm',
+    delete: 'Delete',
+    close: 'Close',
+    loading: 'Loading...',
+    load_failed: 'Load failed',
+    unknown: 'Unknown',
+    unnamed: 'Unnamed',
+    success: 'Success',
+    failed: 'Failed',
+    operation_failed: 'Operation failed',
+
+    input_placeholder: 'Type a message…',
+    no_messages: 'No messages yet. Say hello! 👋',
+    send_failed: 'Send failed',
+    view_detail: 'View details',
+    member_not_found: 'Member not found',
+    agent_info_incomplete: 'Agent info incomplete',
+
+    select_workflow: 'Select Workflow',
+    no_workflows: 'No workflows',
+    no_workflows_hint: 'Create one in Visual Orchestrator',
+    wf_public: 'Public',
+    wf_selected: '✓ Selected',
+    wf_click_select: 'Click to select as context',
+    wf_input_hint: 'Ask a question to start workflow "{name}"…',
+    wf_started: '✅ Workflow started',
+    wf_start_failed: 'Failed to start workflow',
+
+    no_groups: 'No chats yet. Tap ➕ to create one',
+    members: 'members',
+    messages_count: 'msgs',
+
+    view_members: 'View Members',
+    add_member: 'Add Member',
+    toggle_mute: 'Toggle Mute',
+    sync_members: 'Sync Members',
+    dissolve_group: 'Dissolve Group',
+    unmute: 'Unmute',
+    mute: 'Mute',
+    muted: 'Muted',
+    unmuted: 'Unmuted',
+    mute_btn: '🔇 Mute',
+    unmute_btn: '🔔 Unmute',
+    confirm_dissolve: 'Dissolve this group? All messages will be deleted.',
+    group_dissolved: 'Group dissolved',
+    delete_failed: 'Delete failed',
+    sync_prompt: 'Enter the team name to sync:',
+    sync_confirm: 'Sync members from team "{name}"? This will remove existing agent members and reload.',
+    sync_success: '✅ Synced {n} members',
+    sync_failed: 'Sync failed',
+
+    create_group: 'Create Group',
+    import_team: 'Import Team',
+    import_from_hub: 'Import from TeamClaw Hub',
+    hub_desc: 'Browse & download community team configs',
+    paste_hub_cmd: 'Paste the download command from Hub:',
+    go_to_hub: '🌐 Go to Hub',
+    download_import: '📥 Download & Import',
+    upload_zip: 'Upload .zip file',
+    upload_zip_desc: 'Select a local team snapshot file',
+    select_team: 'Select Team',
+    select_team_placeholder: 'Select a team...',
+    custom_name: 'Custom Label',
+    custom_name_optional: '(optional)',
+    custom_name_placeholder: 'Distinguish different chats of the same team, e.g. Daily Standup',
+    group_name_preview: 'Group Name Preview',
+    please_select_team: 'Please select a team',
+    import_failed: 'Import failed',
+    create_failed: 'Create failed',
+    please_paste_cmd: 'Please paste a download command or URL',
+    importing: 'Importing...',
+    import_success_select: '✅ Imported! Please select a team',
+    load_teams_for_group: 'Loading teams...',
+
+    group_members: 'Members',
+    add: '➕ Add',
+    sync: '🔄 Sync',
+    dissolve: '🗑 Dissolve',
+    internal: 'Internal',
+    external: 'External',
+    owner: 'Owner',
+    remove_member_confirm: 'Remove member "{name}"?',
+    member_removed: '✅ Member removed',
+    remove_failed: 'Remove failed',
+    internal_agent: 'Internal Agent',
+    external_agent: 'External Agent',
+    external_agent_desc: 'This is an external Agent (connected via ACP/HTTP). Check the external Agent config for details.',
+
+    add_members_title: '➕ Add Members',
+    public_agent: 'Public Agents',
+    no_addable_members: 'No available members to add',
+    selected_n: '{n} selected',
+    confirm_add: 'Confirm',
+    adding: 'Adding...',
+    add_success: '✅ Added {n} members',
+    add_partial: '✅ {s} added, {f} failed',
+    agent_added: '✅ Agent added',
+    add_failed: 'Add failed',
+    no_members: 'No members',
+
+    not_logged_in: 'Not logged in',
+    private_chat_opened: 'Private chat opened',
+    private_chat_created: 'Private chat created',
+    private_chat_failed: 'Failed to create private chat',
+    start_private_chat: '💬 Start Private Chat',
+
+    basic_info: 'Basic Info',
+    model: 'Model',
+    tool_permissions: 'Tool Permissions',
+    skills: 'Skills',
+    all_skills: 'All Skills',
+    no_detail_info: 'No details available',
+    agent_detail_title: '🤖 Agent Details',
+
+    no_agents: 'No Agents',
+
+    team_studio: 'Team Studio',
+    user_profile_title: 'User Profile',
+    view_profile: 'View User Profile',
+    profile_set: 'Set',
+    profile_not_set: 'Not set',
+    no_profile_data: 'No user profile data.',
+    edit_profile: '✏️ Edit Profile',
+    save_profile: '💾 Save',
+    profile_saved: '✅ Profile saved',
+    profile_save_failed: 'Save failed',
+    system_settings: 'System Settings',
+    restart_teamclaw: 'Restart Teamclaw',
+    about: 'About',
+    logout: 'Log Out',
+    confirm_logout: 'Are you sure you want to log out?',
+    logout_failed: 'Logout failed',
+    language_label: 'Language / 语言',
+    language_zh: '中文',
+    language_en: 'English',
+
+    settings_title: '⚙️ System Settings',
+    settings_hint: '⚠️ Changes require a service restart to take effect',
+    settings_save: 'Save',
+    settings_cancel: 'Cancel',
+    settings_restart: '🔄 Restart Services',
+    settings_saved: '✅ Settings saved',
+    settings_save_failed: '❌ Failed to save settings',
+    settings_load_failed: 'Failed to load settings',
+    confirm_restart: 'Restart all services? This will interrupt all active connections.',
+    restart_success: '✅ Services restarting. Page will refresh in 15 seconds.',
+    restart_failed: '❌ Restart failed',
+    restarting: '⏳ Restarting...',
+    confirm_restart_teamclaw: 'Restart Teamclaw? All connections will be interrupted. Service will recover in ~15 seconds.',
+    restart_signal_sent: '✅ Restart signal sent. Page will refresh in 15 seconds.',
+    about_text: 'Agent Message Center v1.0',
+
+    tunnel_control: '🌐 Tunnel Control',
+    tunnel_loading: '⏳ Loading...',
+    tunnel_running: '✅ Tunnel running',
+    tunnel_stopped: '⏹ Tunnel not running',
+    tunnel_start: 'Start Tunnel',
+    tunnel_stop: 'Stop Tunnel',
+    tunnel_starting: '⏳ Starting...',
+    tunnel_stopping: '⏳ Stopping...',
+
+    sg_llm: 'LLM Model',
+    sg_tts: 'Audio Config',
+    sg_oasis: 'Oasis Collaboration',
+    sg_ports: 'Port Config',
+    sg_network: 'Network/Domain',
+    sg_bots: 'Bots',
+    sg_comm: 'Communication',
+    sg_exec: 'Execution Limits',
+    sg_security: 'Security',
+    sg_other: 'Other',
+    sg_tts_help: 'When empty, automatically follows the current LLM provider. OpenAI uses gpt-4o-mini-tts / alloy / whisper-1; Gemini uses gemini-2.5-flash-preview-tts / charon.',
+    sf_tts_model: 'When empty, follows the current LLM provider. OpenAI defaults to gpt-4o-mini-tts, Gemini to gemini-2.5-flash-preview-tts.',
+    sf_tts_voice: 'When empty, follows the current LLM provider. OpenAI defaults to alloy, Gemini to charon.',
+    sf_stt_model: 'When empty, follows the current LLM provider. OpenAI defaults to whisper-1; Gemini has no built-in STT default.',
+
+    oasis_topics: '📋 Discussion Topics',
+    oasis_clear_all: '🗑️ Clear All',
+    oasis_n_topics: '{n} topics',
+    oasis_no_topics: 'No discussion topics',
+    oasis_topic_detail: 'Topic Detail',
+    oasis_posts: 'posts',
+    oasis_rounds: 'rounds',
+    oasis_overview: '📊 Overview',
+    oasis_cancel: '⏹ Cancel',
+    oasis_delete: '🗑 Delete',
+    oasis_waiting: 'Waiting for expert responses...',
+    oasis_no_content: 'No discussion content',
+    oasis_conclusion: '🏆 Conclusion',
+    oasis_no_data: 'No discussion data',
+    confirm_cancel_topic: 'Cancel this discussion?',
+    confirm_delete_topic: 'Delete this discussion record?',
+    confirm_clear_all_topics: 'Clear all {n} topics? This cannot be undone!',
+    deleted_n_topics: 'Deleted {n} topics',
+    oasis_status_pending: 'Pending',
+    oasis_status_discussing: 'Running',
+    oasis_status_concluded: 'Completed',
+    oasis_status_error: 'Error',
+    oasis_status_cancelled: 'Cancelled',
+    oasis_overview_title: '📊 Team Discussion Timeline',
+    oasis_overview_summary: '{agents} experts · {posts} posts · {rounds} rounds · Duration: {duration}',
+    oasis_legend_start: 'Start',
+    oasis_legend_call: 'Call',
+    oasis_legend_post: 'Post',
+    oasis_legend_done: 'Done',
+    oasis_legend_round: 'Round',
+    oasis_legend_conclude: 'Conclude',
+    oasis_legend_branch: 'Branch',
+    oasis_legend_duration: 'Duration',
+    oasis_system: 'System',
+
+    max_attachments: 'Max {n} attachments',
+    file_too_large: '{name} exceeds 10MB limit',
+
+    acp_new: 'New Session',
+    acp_reset: 'Reset Session (new session ID)',
+    acp_stop: 'Stop Current',
+    acp_confirm: 'Execute {action} on external agent "{name}"?',
+    acp_executing: '⏳ Executing {action}...',
+    acp_query: '⏳ Querying status...',
+    acp_status: 'Status',
+    acp_sessions: 'Sessions',
+    acp_reason: 'Reason',
+    acp_no_status: 'No status info',
+    acp_query_failed: '❌ Query failed',
+    acp_request_failed: '❌ Request failed',
+
+    cancel_internal_confirm: 'Cancel current task for internal agent "{name}"?',
+    cancelling: '⏳ Cancelling...',
+    cancel_no_task: 'ℹ️ No running task',
+    cancelled: '✅ Cancelled',
+    cancel_failed: 'Cancel failed',
+    delete_session_confirm: 'Clear session history for internal agent "{name}"? This cannot be undone.',
+    clearing: '⏳ Clearing...',
+    session_cleared: '✅ History cleared',
+    clear_failed: 'Clear failed',
+
+    mention_header: 'Select a member to @',
+    mention_empty: 'No members',
+
+    refreshed: 'Contacts refreshed',
+    copied: 'Copied to clipboard',
+
+    // ── Hub / Import ──
+    invalid_url: 'Cannot parse a valid download link. Please check the format.',
+    enter_team_name: 'Cannot infer team name from command. Enter team name:',
+    confirm_hub_import: 'Download and import team "{name}" from Hub?',
+    downloading_hub: '⏳ Downloading from Hub...',
+    import_success: '✅ Imported successfully!',
+    enter_import_team: 'Enter the team name to import into:',
+    confirm_zip_import: 'Import team snapshot? This will restore Agent config for team "{name}".',
+    importing_snapshot: '⏳ Importing team snapshot...',
+    unknown_error: 'Unknown error',
+    load_teams_failed: 'Failed to load teams',
+    group_created: 'Group created',
+
+    // ── Tooltip / title ──
+    tip_new_group: 'New Group',
+    tip_more: 'More',
+    tip_workflow: 'Select Workflow',
+    tip_attach: 'Add Attachment',
+    tip_refresh: 'Refresh',
+    tip_back_list: 'Back to list',
+    tip_close: 'Close',
+    tip_view_detail: 'View Details',
+    tip_remove: 'Remove',
+    tip_acp_new: 'New Session',
+    tip_acp_reset: 'Reset Session (new session ID)',
+    tip_acp_stop: 'Stop Current',
+    tip_acp_status: 'View Status',
+    tip_cancel_task: 'Cancel Current Task',
+    tip_clear_history: 'Clear History',
+    tip_copy_url: 'Click to copy public URL',
+    btn_cancel_task: '⏹ Cancel',
+    btn_clear_history: '🗑 Clear History',
+
+    // ── OASIS rounds ──
+    round_progress: 'Round {current}/{max}',
+
+    // ── ACP status display ──
+    acp_status_label: 'Status',
+    acp_reason_label: 'Reason',
+
+    // ── Restart / Teamclaw ──
+    restarting_teamclaw: '🔄 Restarting Teamclaw...',
+  },
+};
+
+let _currentLang = localStorage.getItem('teamclaw_lang') || 'zh';
+
+/** Translate a key, optionally interpolating {placeholders}. */
+function t(key, vars) {
+  const dict = I18N[_currentLang] || I18N.zh;
+  let s = dict[key] ?? I18N.zh[key] ?? key;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      s = s.replaceAll(`{${k}}`, v);
+    }
+  }
+  return s;
+}
+
+/** Get current language code. */
+function getLang() { return _currentLang; }
+
+/** Switch language and persist. */
+function setLang(lang) {
+  if (!I18N[lang]) return;
+  _currentLang = lang;
+  localStorage.setItem('teamclaw_lang', lang);
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('page_title');
+  applyLangToDOM();
+  // Re-render dynamic areas that are currently visible
+  if (groups && groups.length) renderGroupList(groups);
+  if (document.getElementById('tab-profile').classList.contains('active')) loadProfile();
+  if (contactsLoaded) loadContacts();
+  // Update tab labels
+  document.querySelectorAll('.tab-label[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+}
+
+/** Scan all elements with data-i18n and apply translated text. */
+function applyLangToDOM() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      el.placeholder = t(key);
+    } else {
+      el.textContent = t(key);
+    }
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+}
+
 // ── State ──
 let currentGroupId = null;
 let currentGroupName = '';
@@ -1628,7 +2315,7 @@ async function refreshGroups() {
 function renderGroupList(list) {
   const container = document.getElementById('group-list-container');
   if (!list.length) {
-    container.innerHTML = '<div class="empty-state"><div class="icon">💬</div><div class="text">暂无群聊，点击右上角 ➕ 创建</div></div>';
+    container.innerHTML = `<div class="empty-state"><div class="icon">💬</div><div class="text">${t('no_groups')}</div></div>`;
     return;
   }
   container.innerHTML = list.map(g => {
@@ -1674,7 +2361,7 @@ function renderGroupList(list) {
             <div class="group-name">${esc(name)}</div>
             ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
           </div>
-          <div class="group-meta">${members} 成员 · ${msgs} 条消息</div>
+          <div class="group-meta">${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
         </div>
       </div>`;
   }).join('');
@@ -1733,26 +2420,26 @@ function _parseHubInput(raw) {
 async function importFromHub() {
   const raw = document.getElementById('hub-curl-input').value;
   if (!raw.trim()) {
-    toast('请粘贴下载命令或 URL');
+    toast(t('please_paste_cmd'));
     return;
   }
 
   const { url, teamName } = _parseHubInput(raw);
   if (!url) {
-    toast('无法解析出有效的下载链接，请检查格式');
+    toast(t('invalid_url'));
     return;
   }
 
   let finalTeam = teamName;
   if (!finalTeam) {
-    finalTeam = prompt('无法从命令中推断团队名，请输入团队名称：');
+    finalTeam = prompt(t('enter_team_name'));
     if (!finalTeam || !finalTeam.trim()) return;
     finalTeam = finalTeam.trim();
   }
 
-  if (!confirm(`将从 Hub 下载并导入团队 "${finalTeam}"，确定继续吗？`)) return;
+  if (!confirm(t('confirm_hub_import', {name: finalTeam}))) return;
 
-  toast('⏳ 正在从 Hub 下载...');
+  toast(t('downloading_hub'));
 
   try {
     // 通过后端代理下载 zip（避免 CORS）
@@ -1763,16 +2450,16 @@ async function importFromHub() {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      toast('导入失败: ' + (err.error || resp.statusText));
+      toast(t('import_failed') + ': ' + (err.error || resp.statusText));
       return;
     }
-    toast('✅ 导入成功！');
+    toast(t('import_success'));
     document.getElementById('hub-curl-input').value = '';
     document.getElementById('hub-import-area').style.display = 'none';
     // 刷新团队列表并选中导入的团队
     await _afterImportSelectTeam(finalTeam);
   } catch (e) {
-    toast('导入失败: ' + e.message);
+    toast(t('import_failed') + ': ' + e.message);
   }
 }
 
@@ -1786,18 +2473,18 @@ async function importTeamFromZip(input) {
   if (fnMatch) guessedTeam = fnMatch[1];
 
   if (!guessedTeam) {
-    guessedTeam = prompt('请输入要导入到的团队名称：');
+    guessedTeam = prompt(t('enter_import_team'));
     if (!guessedTeam) { input.value = ''; return; }
     guessedTeam = guessedTeam.trim();
     if (!guessedTeam) { input.value = ''; return; }
   }
 
-  if (!confirm(`确定要导入团队快照吗？这将恢复团队 "${guessedTeam}" 的Agent配置。`)) {
+  if (!confirm(t('confirm_zip_import', {name: guessedTeam}))) {
     input.value = '';
     return;
   }
 
-  toast('⏳ 正在导入团队快照...');
+  toast(t('importing_snapshot'));
   const formData = new FormData();
   formData.append('file', file);
   formData.append('team', guessedTeam);
@@ -1809,15 +2496,15 @@ async function importTeamFromZip(input) {
     });
     if (!resp.ok) {
       const err = await resp.json();
-      toast('导入失败: ' + (err.error || '未知错误'));
+      toast(t('import_failed') + ': ' + (err.error || t('unknown_error')));
       input.value = '';
       return;
     }
-    toast('✅ 导入成功！');
+    toast(t('import_success'));
     input.value = '';
     await _afterImportSelectTeam(guessedTeam);
   } catch (e) {
-    toast('导入失败: ' + e.message);
+    toast(t('import_failed') + ': ' + e.message);
     input.value = '';
   }
 }
@@ -1827,7 +2514,7 @@ async function _afterImportSelectTeam(teamName) {
   try {
     await loadTeamsForCreate();
   } catch (e) {
-    console.error('加载团队列表失败:', e);
+    console.error('Load teams failed:', e);
   }
   const select = document.getElementById('create-team-select');
   if (select) {
@@ -1848,7 +2535,7 @@ async function showCreateGroupModal() {
   try {
     await loadTeamsForCreate();
   } catch (e) {
-    console.error('加载团队列表失败:', e);
+    console.error('Load teams failed:', e);
   }
 }
 
@@ -1858,7 +2545,7 @@ function closeCreateModal() {
   // Clear inputs
   document.getElementById('create-team-select').value = '';
   document.getElementById('create-custom-name').value = '';
-  document.getElementById('group-name-preview').textContent = '请选择团队';
+  document.getElementById('group-name-preview').textContent = t('please_select_team');
 }
 
 async function loadTeamsForCreate() {
@@ -1866,10 +2553,10 @@ async function loadTeamsForCreate() {
   try {
     const data = await api('GET', '/teams');
     const teams = data.teams || data || [];
-    select.innerHTML = '<option value="">请选择团队...</option>' +
-      teams.map(t => `<option value="${t}">${t}</option>`).join('');
+    select.innerHTML = `<option value="">${t('select_team_placeholder')}</option>` +
+      teams.map(tm => `<option value="${tm}">${tm}</option>`).join('');
   } catch (e) {
-    toast('加载团队列表失败: ' + e.message);
+    toast(t('load_teams_failed') + ': ' + e.message);
   }
 }
 
@@ -1886,7 +2573,7 @@ function updateGroupNamePreview() {
   const customName = customNameInput.value.trim();
 
   if (!teamName) {
-    previewEl.textContent = '请选择团队';
+    previewEl.textContent = t('please_select_team');
     return;
   }
 
@@ -1903,7 +2590,7 @@ async function submitCreateGroup() {
   const customName = document.getElementById('create-custom-name').value.trim();
 
   if (!teamName) {
-    toast('请选择团队');
+    toast(t('please_select_team'));
     return;
   }
 
@@ -1916,13 +2603,13 @@ async function submitCreateGroup() {
       team_name: teamName,
       custom_name: customName || null
     });
-    toast('群聊创建成功: ' + data.group_id);
+    toast(t('group_created') + ': ' + data.group_id);
     closeCreateModal();
     refreshGroups();
     // Auto open the new group
     setTimeout(() => openChat(data.group_id, name), 300);
   } catch (e) {
-    toast('创建失败: ' + e.message);
+    toast(t('create_failed') + ': ' + e.message);
   }
 }
 
@@ -1952,7 +2639,7 @@ async function openChat(groupId, name) {
     // Load workflows for this team
     await loadWorkflows();
   } catch (e) {
-    toast('加载失败: ' + e.message);
+    toast(t('load_failed') + ': ' + e.message);
   }
 
   startPolling();
@@ -1974,7 +2661,7 @@ function goBack() {
 function renderMessages(msgs) {
   const body = document.getElementById('chat-body');
   if (!msgs.length) {
-    body.innerHTML = '<div class="refresh-hint">暂无消息，发起第一条吧 👋</div>';
+    body.innerHTML = `<div class="refresh-hint">${t('no_messages')}</div>`;
     return;
   }
   body.innerHTML = msgs.map(m => renderOneMsgHTML(m)).join('');
@@ -2064,7 +2751,7 @@ function renderOneMsgHTML(m) {
 
   return `
     <div class="msg-row ${colorClass}">
-      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetailBySender('${sender.replace(/'/g, "\\'")}')" title="查看详情"`}>${initial}</div>
+      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetailBySender('${sender.replace(/'/g, "\\'")}')" title="${t('tip_view_detail')}"`}>${initial}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(displayName)}</div>
         <div class="${bubbleClass}">${contentHTML}${attachHTML}</div>
@@ -2101,11 +2788,11 @@ function handleAttachFiles(files) {
 
   Array.from(files).forEach(file => {
     if (pendingAttachments.length >= maxCount) {
-      toast(`最多添加 ${maxCount} 个附件`);
+      toast(t('max_attachments', {n: maxCount}));
       return;
     }
     if (file.size > maxSize) {
-      toast(`${file.name} 超过 10MB 限制`);
+      toast(t('file_too_large', {name: file.name}));
       return;
     }
     const reader = new FileReader();
@@ -2177,14 +2864,14 @@ async function sendMessage() {
     if (selectedWorkflow) {
       await startWorkflow(text, selectedWorkflow.name, selectedWorkflow.team);
     } else {
-      const body = { content: text || '(附件)' };
+      const body = { content: text || '(attachment)' };
       if (attachToSend) body.attachments = attachToSend;
       await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
     }
   } catch (e) {
-    toast('发送失败: ' + e.message);
+    toast(t('send_failed') + ': ' + e.message);
     input.value = text;
     if (attachToSend) { pendingAttachments = attachToSend; renderAttachPreview(); }
   } finally {
@@ -2253,7 +2940,7 @@ async function loadWorkflows() {
 
     // 构建分组
     workflowGroups = [];
-    if (globalLayouts.length) workflowGroups.push({ group: '公共', team: '', layouts: globalLayouts });
+    if (globalLayouts.length) workflowGroups.push({ group: t('wf_public'), team: '', layouts: globalLayouts });
     teamResults.forEach(tr => {
       if (tr.layouts.length) workflowGroups.push({ group: tr.team, team: tr.team, layouts: tr.layouts });
     });
@@ -2285,7 +2972,7 @@ function renderWorkflowList() {
   const container = document.getElementById('workflow-list');
   
   if (!workflowGroups.length) {
-    container.innerHTML = '<div class="workflow-empty">暂无工作流<br><span style="font-size:12px;">请在可视化编排中创建</span></div>';
+    container.innerHTML = `<div class="workflow-empty">${t('no_workflows')}<br><span style="font-size:12px;">${t('no_workflows_hint')}</span></div>`;
     return;
   }
 
@@ -2305,7 +2992,7 @@ function renderWorkflowList() {
           <div class="workflow-icon">📋</div>
           <div class="workflow-info">
             <div class="workflow-name">${esc(name)}</div>
-            <div class="workflow-desc">${isSelected ? '✓ 已选择' : '点击选择作为上下文'}</div>
+            <div class="workflow-desc">${isSelected ? t('wf_selected') : t('wf_click_select')}</div>
           </div>
         </div>`;
     }
@@ -2317,11 +3004,11 @@ function selectWorkflow(name, team) {
   team = team || '';
   if (selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === team) {
     selectedWorkflow = null;
-    document.getElementById('msg-input').placeholder = '输入消息…';
+    document.getElementById('msg-input').placeholder = t('input_placeholder');
   } else {
     const displayName = team ? `${team}/${name}` : name;
     selectedWorkflow = { name, team, displayName };
-    document.getElementById('msg-input').placeholder = `输入问题启动工作流「${displayName}」…`;
+    document.getElementById('msg-input').placeholder = t('wf_input_hint', {name: displayName});
   }
   closeWorkflowPopup();
   renderWorkflowList();
@@ -2360,17 +3047,17 @@ async function startWorkflow(question, workflowName, workflowTeam) {
     const result = await api('POST', '/proxy_oasis/topics', body);
     
     if (result.topic_id) {
-      toast(`✅ 工作流已启动: ${result.topic_id}`);
+      toast(`${t('wf_started')}: ${result.topic_id}`);
       // Open OASIS sidebar to show progress
       if (!document.getElementById('oasis-sidebar').classList.contains('show')) {
         toggleOasisSidebar();
       }
       refreshOasisTopics();
     } else {
-      toast('启动工作流失败: ' + (result.error || '未知错误'));
+      toast(t('wf_start_failed') + ': ' + (result.error || t('unknown')));
     }
   } catch (e) {
-    toast('启动工作流失败: ' + e.message);
+    toast(t('wf_start_failed') + ': ' + e.message);
   }
 }
 
@@ -2402,13 +3089,13 @@ function getExpertAvatar(name) {
 // Status mapping (must match backend: pending/discussing/concluded/error/cancelled)
 function getOasisStatusInfo(status) {
   const map = {
-    'pending':    { cls: 'pending',    text: '等待中' },
-    'discussing': { cls: 'running',    text: '运行中' },
-    'concluded':  { cls: 'concluded',  text: '已完成' },
-    'error':      { cls: 'error',      text: '错误' },
-    'cancelled':  { cls: 'cancelled',  text: '已取消' },
+    'pending':    { cls: 'pending',    text: t('oasis_status_pending') },
+    'discussing': { cls: 'running',    text: t('oasis_status_discussing') },
+    'concluded':  { cls: 'concluded',  text: t('oasis_status_concluded') },
+    'error':      { cls: 'error',      text: t('oasis_status_error') },
+    'cancelled':  { cls: 'cancelled',  text: t('oasis_status_cancelled') },
   };
-  return map[status] || { cls: 'pending', text: status || '未知' };
+  return map[status] || { cls: 'pending', text: status || t('unknown') };
 }
 
 function oasisFormatTime(ts) {
@@ -2496,16 +3183,16 @@ function renderOasisTopics(topics) {
   const countEl = document.getElementById('oasis-topic-count');
 
   if (!topics || !topics.length) {
-    countEl.textContent = '0 个话题';
+    countEl.textContent = t('oasis_n_topics', {n: '0'});
     container.innerHTML = `
       <div class="oasis-empty">
         <div class="oasis-empty-icon">🏛️</div>
-        <div class="oasis-empty-text">暂无讨论话题</div>
+        <div class="oasis-empty-text">${t('oasis_no_topics')}</div>
       </div>`;
     return;
   }
 
-  countEl.textContent = topics.length + ' 个话题';
+  countEl.textContent = t('oasis_n_topics', {n: topics.length});
 
   // Sort: discussing/pending first, then by created_at desc
   topics.sort((a, b) => {
@@ -2515,22 +3202,22 @@ function renderOasisTopics(topics) {
     return (b.created_at || 0) - (a.created_at || 0);
   });
 
-  container.innerHTML = topics.map(t => {
-    const si = getOasisStatusInfo(t.status);
-    const isActive = t.topic_id === oasisCurrentTopicId;
-    const isRunning = t.status === 'discussing' || t.status === 'pending';
+  container.innerHTML = topics.map(tp => {
+    const si = getOasisStatusInfo(tp.status);
+    const isActive = tp.topic_id === oasisCurrentTopicId;
+    const isRunning = tp.status === 'discussing' || tp.status === 'pending';
     return `
-      <div class="oasis-topic-item${isActive ? ' active' : ''}" onclick="openOasisTopic('${t.topic_id}')">
+      <div class="oasis-topic-item${isActive ? ' active' : ''}" onclick="openOasisTopic('${tp.topic_id}')">
         <div class="oasis-topic-header">
           <span class="oasis-status-badge ${si.cls}">${si.text}</span>
           <div style="display:flex;align-items:center;gap:4px;">
-            ${isRunning ? `<button onclick="event.stopPropagation();cancelOasisTopic('${t.topic_id}')" class="oasis-action-btn oasis-btn-cancel" title="终止" style="opacity:0.7;">⏹</button>` : ''}
-            <button onclick="event.stopPropagation();deleteOasisTopic('${t.topic_id}')" class="oasis-action-btn oasis-btn-delete" title="删除" style="opacity:0.7;">🗑</button>
-            <span style="font-size:10px;color:var(--text-hint);">${t.created_at ? oasisFormatTime(t.created_at) : ''}</span>
+            ${isRunning ? `<button onclick="event.stopPropagation();cancelOasisTopic('${tp.topic_id}')" class="oasis-action-btn oasis-btn-cancel" title="${t('oasis_cancel')}" style="opacity:0.7;">⏹</button>` : ''}
+            <button onclick="event.stopPropagation();deleteOasisTopic('${tp.topic_id}')" class="oasis-action-btn oasis-btn-delete" title="${t('oasis_delete')}" style="opacity:0.7;">🗑</button>
+            <span style="font-size:10px;color:var(--text-hint);">${tp.created_at ? oasisFormatTime(tp.created_at) : ''}</span>
           </div>
         </div>
-        <div class="oasis-topic-question">${esc(t.question || '')}</div>
-        <div class="oasis-topic-meta">💬 ${t.post_count || 0} 条 · 🔄 ${t.current_round || 0}/${t.max_rounds || 5} 轮</div>
+        <div class="oasis-topic-question">${esc(tp.question || '')}</div>
+        <div class="oasis-topic-meta">💬 ${tp.post_count || 0} ${t('oasis_posts')} · 🔄 ${tp.current_round || 0}/${tp.max_rounds || 5} ${t('oasis_rounds')}</div>
       </div>`;
   }).join('');
 }
@@ -2545,11 +3232,11 @@ async function openOasisTopic(topicId) {
   document.getElementById('oasis-topic-list-header').style.display = 'none';
   document.getElementById('oasis-detail-view').classList.add('show');
   document.getElementById('oasis-back-btn').style.display = '';
-  document.getElementById('oasis-header-label').textContent = '话题详情';
+  document.getElementById('oasis-header-label').textContent = t('oasis_topic_detail');
 
   // Show loading
   document.getElementById('oasis-posts-box').innerHTML = `
-    <div class="oasis-detail-loading"><span style="font-size:24px;">⏳</span><span>加载中...</span></div>`;
+    <div class="oasis-detail-loading"><span style="font-size:24px;">⏳</span><span>${t('loading')}</span></div>`;
   document.getElementById('oasis-conclusion-area').style.display = 'none';
   document.getElementById('oasis-detail-status').textContent = '';
   document.getElementById('oasis-detail-round').textContent = '';
@@ -2571,7 +3258,7 @@ async function loadOasisDetail(topicId) {
   } catch (e) {
     console.error('Failed to load topic detail:', e);
     document.getElementById('oasis-posts-box').innerHTML = `
-      <div class="oasis-detail-loading"><span style="font-size:24px;">❌</span><span>加载失败</span></div>`;
+      <div class="oasis-detail-loading"><span style="font-size:24px;">❌</span><span>${t('load_failed')}</span></div>`;
   }
 }
 
@@ -2585,7 +3272,7 @@ function renderOasisDetail(detail) {
   statusEl.className = 'oasis-status-badge ' + si.cls;
   statusEl.textContent = si.text;
   document.getElementById('oasis-detail-round').textContent =
-    `第 ${detail.current_round || 0}/${detail.max_rounds || 5} 轮`;
+    t('round_progress', {current: detail.current_round || 0, max: detail.max_rounds || 5});
   document.getElementById('oasis-detail-question').textContent = detail.question || '';
 
   // Action buttons
@@ -2594,12 +3281,12 @@ function renderOasisDetail(detail) {
   const hasData = (detail.posts && detail.posts.length > 0) || (detail.timeline && detail.timeline.length > 0);
   let btns = '';
   if (hasData) {
-    btns += `<button onclick="showDiscussionOverview()" class="oasis-detail-action-btn overview">📊 讨论概览</button>`;
+    btns += `<button onclick="showDiscussionOverview()" class="oasis-detail-action-btn overview">${t('oasis_overview')}</button>`;
   }
   if (isRunning) {
-    btns += `<button onclick="cancelOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn cancel">⏹ 终止</button>`;
+    btns += `<button onclick="cancelOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn cancel">${t('oasis_cancel')}</button>`;
   }
-  btns += `<button onclick="deleteOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn delete">🗑 删除</button>`;
+  btns += `<button onclick="deleteOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn delete">${t('oasis_delete')}</button>`;
   actionsEl.innerHTML = btns;
 
   // Render posts + timeline mixed
@@ -2637,7 +3324,7 @@ function renderOasisPosts(posts, timeline) {
     box.innerHTML = `
       <div class="oasis-detail-loading">
         <span style="font-size:24px;">${isWaiting ? '⏳' : '📭'}</span>
-        <span>${isWaiting ? '等待专家发言...' : '暂无讨论内容'}</span>
+        <span>${isWaiting ? t('oasis_waiting') : t('oasis_no_content')}</span>
       </div>`;
     return;
   }
@@ -2683,7 +3370,7 @@ function renderOasisPosts(posts, timeline) {
       <div class="oasis-post-item${isReply ? ' is-reply' : ''}">
         <div class="oasis-post-author">
           <div class="oasis-post-avatar ${avatar.cls}" title="${esc(p.author || '')}">${avatar.icon}</div>
-          <span class="oasis-post-name">${esc(p.author || '未知')}</span>
+          <span class="oasis-post-name">${esc(p.author || t('unknown'))}</span>
           <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
             <span style="font-size:10px;font-family:monospace;color:#3b82f6;">${fmtElapsed(p.elapsed)}</span>
             ${isReply ? `<span class="oasis-reply-ref">↩️ #${p.reply_to}</span>` : ''}
@@ -2771,7 +3458,7 @@ function stopOasisPolling() {
 
 // ── Cancel / Delete / Delete All (ported from main.js) ──
 async function cancelOasisTopic(topicId) {
-  if (!confirm('确定要终止此讨论吗？')) return;
+  if (!confirm(t('confirm_cancel_topic'))) return;
   try {
     const resp = await fetch(`/proxy_oasis/topics/${topicId}/cancel`, { method: 'POST' });
     const data = await resp.json();
@@ -2782,15 +3469,15 @@ async function cancelOasisTopic(topicId) {
       }
       refreshOasisTopicsDirect();
     } else {
-      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+      toast(t('operation_failed') + ': ' + (data.error || data.detail || data.message || ''));
     }
   } catch (e) {
-    toast('操作失败: ' + e.message);
+    toast(t('operation_failed') + ': ' + e.message);
   }
 }
 
 async function deleteOasisTopic(topicId) {
-  if (!confirm('确定要删除此讨论记录吗？')) return;
+  if (!confirm(t('confirm_delete_topic'))) return;
   try {
     const resp = await fetch(`/proxy_oasis/topics/${topicId}/purge`, { method: 'POST' });
     const data = await resp.json();
@@ -2801,10 +3488,10 @@ async function deleteOasisTopic(topicId) {
       }
       refreshOasisTopicsDirect();
     } else {
-      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+      toast(t('operation_failed') + ': ' + (data.error || data.detail || data.message || ''));
     }
   } catch (e) {
-    toast('操作失败: ' + e.message);
+    toast(t('operation_failed') + ': ' + e.message);
   }
 }
 
@@ -2813,10 +3500,10 @@ async function deleteAllOasisTopics() {
   const countText = countEl.textContent || '0';
   const count = parseInt(countText) || 0;
   if (count === 0) {
-    toast('暂无讨论话题');
+    toast(t('oasis_no_topics'));
     return;
   }
-  if (!confirm(`确定要清空所有 ${count} 个讨论话题吗？此操作不可恢复！`)) return;
+  if (!confirm(t('confirm_clear_all_topics', {n: count}))) return;
   try {
     const resp = await fetch('/proxy_oasis/topics', { method: 'DELETE' });
     const data = await resp.json();
@@ -2824,22 +3511,22 @@ async function deleteAllOasisTopics() {
       stopOasisDetailPolling();
       showOasisTopicList();
       refreshOasisTopicsDirect();
-      toast('已删除 ' + (data.deleted_count || count) + ' 个话题');
+      toast(t('deleted_n_topics', {n: data.deleted_count || count}));
     } else {
-      toast('操作失败: ' + (data.error || data.detail || data.message || ''));
+      toast(t('operation_failed') + ': ' + (data.error || data.detail || data.message || ''));
     }
   } catch (e) {
-    toast('操作失败: ' + e.message);
+    toast(t('operation_failed') + ': ' + e.message);
   }
 }
 
 // ── Discussion Overview: DAG timeline visualization (ported from main.js) ──
 function showDiscussionOverview() {
   const detail = _overviewDetailCache;
-  if (!detail) { alert('暂无讨论数据'); return; }
+  if (!detail) { alert(t('oasis_no_data')); return; }
   const timeline = detail.timeline || [];
   const posts = detail.posts || [];
-  if (timeline.length === 0 && posts.length === 0) { alert('暂无讨论数据'); return; }
+  if (timeline.length === 0 && posts.length === 0) { alert(t('oasis_no_data')); return; }
 
   const agentSet = new Set();
   timeline.forEach(ev => { if (ev.agent) agentSet.add(ev.agent); });
@@ -2934,7 +3621,7 @@ function showDiscussionOverview() {
       const icon = evIconsMap[evType] || '⏱';
       let tip = fmtT(ev.t) + ' ';
       if (ev.type === 'post') {
-        tip += '💬 发言';
+        tip += '💬 ' + t('oasis_legend_post');
         const txt = (ev.data.content||'').substring(0,40);
         if (txt) tip += ': ' + txt;
       } else {
@@ -2971,7 +3658,7 @@ function showDiscussionOverview() {
   let labelsHtml = `<div style="height:${headerH}px;display:flex;align-items:flex-end;padding:0 6px 4px;font-size:9px;font-weight:600;color:#94a3b8;border-bottom:1.5px solid #e2e8f0;">Agent</div>`;
   rowKeys.forEach((key, i) => {
     const isSystem = key === '__system__';
-    const name = isSystem ? '系统' : key;
+    const name = isSystem ? t('oasis_system') : key;
     const icon = isSystem ? '🎯' : getExpertAvatar(key).icon;
     const bg = i % 2 === 0 ? '#fafbfc' : 'white';
     labelsHtml += `<div style="height:${rowH}px;display:flex;align-items:center;padding:0 6px;gap:4px;background:${bg};border-bottom:1px solid #f1f5f9;white-space:nowrap;overflow:hidden;">
@@ -2981,8 +3668,8 @@ function showDiscussionOverview() {
   });
 
   const legendItems = [
-    {type:'start',label:'开始'},{type:'agent_call',label:'调用'},{type:'post',label:'发言'},
-    {type:'agent_done',label:'完成'},{type:'round',label:'轮次'},{type:'conclude',label:'总结'},{type:'if_branch',label:'分支'}
+    {type:'start',label:t('oasis_legend_start')},{type:'agent_call',label:t('oasis_legend_call')},{type:'post',label:t('oasis_legend_post')},
+    {type:'agent_done',label:t('oasis_legend_done')},{type:'round',label:t('oasis_legend_round')},{type:'conclude',label:t('oasis_legend_conclude')},{type:'if_branch',label:t('oasis_legend_branch')}
   ];
   const legendHtml = legendItems.map(l => {
     const c = evColors[l.type]||evColors.start;
@@ -2990,11 +3677,11 @@ function showDiscussionOverview() {
       <span style="width:12px;height:12px;border-radius:50%;background:${c.bg};border:1.5px solid ${c.border};display:inline-flex;align-items:center;justify-content:center;font-size:7px;">${evIconsMap[l.type]||'⏱'}</span>${l.label}</span>`;
   }).join('');
   const barLegend = `<span style="display:inline-flex;align-items:center;gap:3px;font-size:9px;color:#6b7280;margin-left:6px;">
-    <span style="width:20px;height:8px;border-radius:3px;background:${barColors[0]};opacity:0.25;border:1.5px solid ${barColors[0]};display:inline-block;"></span>执行时长</span>`;
+    <span style="width:20px;height:8px;border-radius:3px;background:${barColors[0]};opacity:0.25;border:1.5px solid ${barColors[0]};display:inline-block;"></span>${t('oasis_legend_duration')}</span>`;
 
   const totalDuration = allEvents.length ? allEvents[allEvents.length-1].t : 0;
   const totalPosts = posts.length;
-  const summaryText = `共 ${agents.length} 位专家 · ${totalPosts} 条发言 · ${detail.current_round||0} 轮讨论 · 总时长 ${fmtT(Math.round(totalDuration))}`;
+  const summaryText = t('oasis_overview_summary', {agents: agents.length, posts: totalPosts, rounds: detail.current_round||0, duration: fmtT(Math.round(totalDuration))});
 
   const overlay = document.createElement('div');
   overlay.id = 'oasis-overview-overlay';
@@ -3002,7 +3689,7 @@ function showDiscussionOverview() {
   overlay.innerHTML = `
     <div style="background:white;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.2);width:96vw;max-width:800px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #e5e7eb;flex-shrink:0;">
-        <h3 style="font-size:14px;font-weight:700;color:#111827;">📊 团队讨论时间轴</h3>
+        <h3 style="font-size:14px;font-weight:700;color:#111827;">${t('oasis_overview_title')}</h3>
         <button onclick="document.getElementById('oasis-overview-overlay').remove()" style="background:none;border:none;font-size:20px;color:#9ca3af;cursor:pointer;padding:4px 8px;border-radius:6px;line-height:1;">&times;</button>
       </div>
       <div style="padding:8px 16px 4px;flex-shrink:0;">
@@ -3085,7 +3772,7 @@ function toggleChatActions() {
   const muteLabel = document.getElementById('mute-action-label');
   if (muteIcon && muteLabel) {
     muteIcon.textContent = isMuted ? '🔔' : '🔇';
-    muteLabel.textContent = isMuted ? '开启提醒' : '静音';
+    muteLabel.textContent = isMuted ? t('unmute') : t('mute');
   }
 }
 
@@ -3130,32 +3817,32 @@ function renderMembers(members) {
     const globalId = m.global_id || '';
     const tag = m.tag || '';
     const name = m.title || shortName;
-    const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
+    const typeLabel = type === 'ext' ? t('external') : type === 'owner' ? t('owner') : t('internal');
     const initial = getInitial(name);
     const isAgent = type !== 'owner';
-    const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${globalId.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="移除">✕</button>` : '';
+    const removeBtn = isAgent ? `<button onclick="event.stopPropagation();removeMemberFromGroup('${globalId.replace(/'/g, "\\'")}','${name.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--text-secondary);font-size:16px;padding:4px 8px;cursor:pointer;" title="${t('tip_remove')}">✕</button>` : '';
 
     // 操作按钮：外部 agent 显示 /new, /reset(通过_meta), 和 /stop，内部 agent 显示 cancel
     let actionBtns = '';
     if (type === 'ext') {
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="新建会话">🔄 new</button>
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','reset')" class="member-action-btn" title="重置会话 (生成新 session ID)">🔄 reset</button>
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="停止当前操作">⏹ stop</button>
-          <button onclick="event.stopPropagation();acpStatus('${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="查看状态">📊</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="${t('tip_acp_new')}">🔄 new</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','reset')" class="member-action-btn" title="${t('tip_acp_reset')}">🔄 reset</button>
+          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="${t('tip_acp_stop')}">⏹ stop</button>
+          <button onclick="event.stopPropagation();acpStatus('${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="${t('tip_acp_status')}">📊</button>
         </div>`;
     } else if (type === 'oasis') {
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
-          <button onclick="event.stopPropagation();cancelInternalAgent('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn member-action-danger" title="终止当前任务">⏹ 终止</button>
-          <button onclick="event.stopPropagation();deleteInternalSession('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="清除历史">🗑 清除历史</button>
+          <button onclick="event.stopPropagation();cancelInternalAgent('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn member-action-danger" title="${t('tip_cancel_task')}">${t('btn_cancel_task')}</button>
+          <button onclick="event.stopPropagation();deleteInternalSession('${m.user_id || ''}','${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="${t('tip_clear_history')}">${t('btn_clear_history')}</button>
         </div>`;
     }
 
     return `
       <div class="member-item" onclick="insertMention('${globalId}', '${name.replace(/'/g, "\\'")}')">
-        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail({name:'${name.replace(/'/g, "\\\\'")}',type:'${type}',global_id:'${globalId.replace(/'/g, "\\\\'")}',tag:'${(tag||'').replace(/'/g, "\\\\'")}',short_name:'${shortName.replace(/'/g, "\\\\'")}'})" title="查看详情"` : ''}>${initial}</div>
+        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail({name:'${name.replace(/'/g, "\\\\'")}',type:'${type}',global_id:'${globalId.replace(/'/g, "\\\\'")}',tag:'${(tag||'').replace(/'/g, "\\\\'")}',short_name:'${shortName.replace(/'/g, "\\\\'")}'})" title="${t('tip_view_detail')}"` : ''}>${initial}</div>
         <div class="member-info" style="flex:1;">
           <div class="member-name">${esc(name)}</div>
           <div class="member-tag">${typeLabel} · ${tag ? esc(tag) + ' · ' : ''}${esc(globalId)}</div>
@@ -3227,7 +3914,7 @@ function handleInputForMention() {
 function renderMentionPopup(members) {
   const body = document.getElementById('mention-popup-body');
   if (!members.length) {
-    body.innerHTML = '<div class="mention-empty">暂无成员</div>';
+    body.innerHTML = `<div class="mention-empty">${t('mention_empty')}</div>`;
     return;
   }
 
@@ -3236,7 +3923,7 @@ function renderMentionPopup(members) {
     const name = m.title || m.session_id || m.user_id;
     const uid = m.user_id || '';
     const sid = m.session_id || '';
-    const typeLabel = type === 'ext' ? '外部' : type === 'owner' ? '群主' : '内部';
+    const typeLabel = type === 'ext' ? t('external') : type === 'owner' ? t('owner') : t('internal');
     const initial = getInitial(name);
     const selectedClass = idx === mentionState.selectedIndex ? 'selected' : '';
     return `
@@ -3324,7 +4011,7 @@ function scrollMentionIntoView() {
 
 // ── Mute / Delete ──
 function updateMuteBtn() {
-  document.getElementById('mute-btn').textContent = isMuted ? '🔔 取消静音' : '🔇 静音';
+  document.getElementById('mute-btn').textContent = isMuted ? t('unmute_btn') : t('mute_btn');
 }
 
 async function toggleMute() {
@@ -3334,38 +4021,38 @@ async function toggleMute() {
     await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/${endpoint}`);
     isMuted = !isMuted;
     updateMuteBtn();
-    toast(isMuted ? '已静音' : '已取消静音');
+    toast(isMuted ? t('muted') : t('unmuted'));
   } catch (e) {
-    toast('操作失败: ' + e.message);
+    toast(t('operation_failed') + ': ' + e.message);
   }
 }
 
 async function deleteGroup() {
   if (!currentGroupId) return;
-  if (!confirm('确定要解散群聊吗？所有消息将被删除。')) return;
+  if (!confirm(t('confirm_dissolve'))) return;
   try {
     await api('DELETE', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
-    toast('群聊已解散');
+    toast(t('group_dissolved'));
     toggleDrawer();
     goBack();
   } catch (e) {
-    toast('删除失败: ' + e.message);
+    toast(t('delete_failed') + ': ' + e.message);
   }
 }
 
 async function syncMembers() {
   if (!currentGroupId) return;
-  const teamName = prompt('请输入要同步的 team 名称：');
+  const teamName = prompt(t('sync_prompt'));
   if (!teamName) return;
-  if (!confirm(`确定要从 team "${teamName}" 重新同步群成员吗？这将清除现有的agent成员并重新加载。`)) return;
+  if (!confirm(t('sync_confirm', {name: teamName}))) return;
   try {
     const data = await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/sync_members?team_name=${encodeURIComponent(teamName)}`);
-    toast(`✅ 已同步 ${data.added_members} 个成员`);
+    toast(t('sync_success', {n: data.added_members}));
     // Refresh members list
     const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
-    toast('同步失败: ' + e.message);
+    toast(t('sync_failed') + ': ' + e.message);
   }
 }
 
@@ -3377,7 +4064,7 @@ let addAgentSelected = new Set(); // session_id set
 async function startPrivateChat(agentInfo) {
   closeAgentDetail();
   const userId = window.__currentUser;
-  if (!userId) { toast('未登录'); return; }
+  if (!userId) { toast(t('not_logged_in')); return; }
 
   const agentName = agentInfo.short_name || agentInfo.name;
   const memberType = agentInfo.type;
@@ -3385,7 +4072,7 @@ async function startPrivateChat(agentInfo) {
   const tag = agentInfo.tag || '';
 
   // group name 用 global_id 标识，确保唯一且跨 team 可区分
-  const groupName = globalId || `私聊_${agentName}`;
+  const groupName = globalId || `DM_${agentName}`;
   const customName = `private_${(globalId || agentName).replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_').substring(0, 40)}`;
 
   console.log('[DEBUG startPrivateChat]', { agentInfo, groupName, customName });
@@ -3399,7 +4086,7 @@ async function startPrivateChat(agentInfo) {
 
     const actualGroupId = createResp.group_id || createResp.id;
     if (!actualGroupId) {
-      throw new Error('创建失败: ' + JSON.stringify(createResp));
+      throw new Error(t('create_failed') + ': ' + JSON.stringify(createResp));
     }
 
     // Only add member if newly created (not exists)
@@ -3414,9 +4101,9 @@ async function startPrivateChat(agentInfo) {
 
     await openChat(actualGroupId, groupName);
     switchTab('chats');
-    toast(createResp.exists ? `已打开私聊: ${agentName}` : `已创建私聊: ${agentName}`);
+    toast(createResp.exists ? `${t('private_chat_opened')}: ${agentName}` : `${t('private_chat_created')}: ${agentName}`);
   } catch (e) {
-    toast('创建私聊失败: ' + e.message);
+    toast(t('private_chat_failed') + ': ' + e.message);
   }
 }
 
@@ -3426,7 +4113,7 @@ async function showAddAgentModal() {
   const body = document.getElementById('add-agent-body');
   const select = document.getElementById('add-agent-team-select');
   const footer = document.getElementById('add-agent-footer');
-  body.innerHTML = '<div class="agent-detail-loading">加载团队...</div>';
+  body.innerHTML = `<div class="agent-detail-loading">${t('load_teams_for_group')}</div>`;
   footer.style.display = 'none';
   addAgentSelected.clear();
 
@@ -3434,10 +4121,10 @@ async function showAddAgentModal() {
   try {
     const data = await api('GET', '/teams');
     const teams = data.teams || [];
-    select.innerHTML = '<option value="">公共 Agent</option>' +
-      teams.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    select.innerHTML = `<option value="">${t('public_agent')}</option>` +
+      teams.map(tm => `<option value="${esc(tm)}">${esc(tm)}</option>`).join('');
   } catch (e) {
-    select.innerHTML = '<option value="">加载失败</option>';
+    select.innerHTML = `<option value="">${t('load_failed')}</option>`;
   }
 
   await loadAddAgentMembers();
@@ -3447,7 +4134,7 @@ async function loadAddAgentMembers() {
   const body = document.getElementById('add-agent-body');
   const footer = document.getElementById('add-agent-footer');
   const team = document.getElementById('add-agent-team-select').value;
-  body.innerHTML = '<div class="agent-detail-loading">加载成员...</div>';
+  body.innerHTML = `<div class="agent-detail-loading">${t('loading')}</div>`;
   addAgentSelected.clear();
   footer.style.display = 'none';
 
@@ -3457,7 +4144,7 @@ async function loadAddAgentMembers() {
       const data = await api('GET', `/teams/${encodeURIComponent(team)}/members`);
       const members = data.members || [];
       agents = members.map(m => ({
-        short_name: m.name || m.global_name || '未命名',
+        short_name: m.name || m.global_name || t('unnamed'),
         global_id: m.type === 'ext' ? (m.global_name || m.name || '') : (m.session || m.global_name || ''),
         type: m.type,
         tag: m.tag || ''
@@ -3465,7 +4152,7 @@ async function loadAddAgentMembers() {
     } else {
       const data = await api('GET', '/internal_agents');
       agents = (data.agents || []).map(a => ({
-        short_name: (a.meta && a.meta.name) || a.session || '未命名',
+        short_name: (a.meta && a.meta.name) || a.session || t('unnamed'),
         global_id: a.session || '',
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || ''
@@ -3477,7 +4164,7 @@ async function loadAddAgentMembers() {
     const available = agents.filter(a => !existingGlobalIds.has(a.global_id));
 
     if (!available.length) {
-      body.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-secondary);">暂无可添加的成员</div>';
+      body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_addable_members')}</div>`;
       return;
     }
 
@@ -3486,7 +4173,7 @@ async function loadAddAgentMembers() {
 
     let html = '';
     if (internalAgents.length > 0) {
-      html += '<div class="contact-section-title">内部 Agent (' + internalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
       html += internalAgents.map(a => {
         const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
@@ -3502,7 +4189,7 @@ async function loadAddAgentMembers() {
     }
 
     if (externalAgents.length > 0) {
-      html += '<div class="contact-section-title">外部 Agent (' + externalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
         const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
@@ -3517,9 +4204,9 @@ async function loadAddAgentMembers() {
       }).join('');
     }
 
-    body.innerHTML = html || '<div style="text-align:center;padding:30px;color:var(--text-secondary);">暂无成员</div>';
+    body.innerHTML = html || `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_members')}</div>`;
   } catch (e) {
-    body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">加载失败: ${esc(e.message)}</div>`;
+    body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">${t('load_failed')}: ${esc(e.message)}</div>`;
   }
 }
 
@@ -3533,7 +4220,7 @@ function toggleAddAgentSelect(key) {
   const info = document.getElementById('add-agent-selected-info');
   if (addAgentSelected.size > 0) {
     footer.style.display = 'block';
-    info.textContent = `已选择 ${addAgentSelected.size} 个成员`;
+    info.textContent = t('selected_n', {n: addAgentSelected.size});
   } else {
     footer.style.display = 'none';
   }
@@ -3542,7 +4229,7 @@ function toggleAddAgentSelect(key) {
 async function confirmAddAgents() {
   if (!currentGroupId || addAgentSelected.size === 0) return;
   const footer = document.getElementById('add-agent-footer');
-  footer.innerHTML = '<div style="text-align:center;padding:12px;color:var(--text-secondary);">添加中...</div>';
+  footer.innerHTML = `<div style="text-align:center;padding:12px;color:var(--text-secondary);">${t('adding')}</div>`;
 
   let success = 0, failed = 0;
   for (const globalId of addAgentSelected) {
@@ -3564,7 +4251,7 @@ async function confirmAddAgents() {
     }
   }
 
-  toast(failed > 0 ? `✅ 成功 ${success}，失败 ${failed}` : `✅ 已添加 ${success} 个成员`);
+  toast(failed > 0 ? t('add_partial', {s: success, f: failed}) : t('add_success', {n: success}));
   closeAddAgentModal();
 
   // Refresh member list
@@ -3585,27 +4272,27 @@ async function addAgentToGroup(globalId, shortName, memberType, tag) {
       member_type: memberType || 'oasis',
       tag: tag || '',
     });
-    toast('✅ 已添加 Agent');
+    toast(t('agent_added'));
     closeAddAgentModal();
     // 刷新成员列表
     const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
-    toast('添加失败: ' + e.message);
+    toast(t('add_failed') + ': ' + e.message);
   }
 }
 
 async function removeMemberFromGroup(globalId, name) {
   if (!currentGroupId) return;
-  if (!confirm(`确定要移除成员 "${name}" 吗？`)) return;
+  if (!confirm(t('remove_member_confirm', {name}))) return;
   try {
     await api('DELETE', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members/${encodeURIComponent(globalId)}`);
-    toast('✅ 已移除成员');
+    toast(t('member_removed'));
     // 刷新成员列表
     const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
     renderMembers(groupData.members || []);
   } catch (e) {
-    toast('移除失败: ' + e.message);
+    toast(t('remove_failed') + ': ' + e.message);
   }
 }
 
@@ -3652,7 +4339,7 @@ function showAgentDetailBySender(senderKey) {
     return oldKey === senderKey;
   });
   if (!member) {
-    toast('未找到该成员信息'); return;
+    toast(t('member_not_found')); return;
   }
   showAgentDetail({
     name: member.title || member.short_name || member.global_id,
@@ -3668,7 +4355,7 @@ function showAgentDetailBySender(senderKey) {
 // 调用方负责传入完整信息
 function showAgentDetail(agentInfo) {
   if (!agentInfo || !agentInfo.name || !agentInfo.type) {
-    toast('agent 信息不完整'); return;
+    toast(t('agent_info_incomplete')); return;
   }
   const overlay = document.getElementById('agent-detail-overlay');
   const body = document.getElementById('agent-detail-body');
@@ -3701,10 +4388,10 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   let html = '';
 
   // Basic info
-  const typeLabel = memberType === 'ext' ? '外部 Agent' : memberType === 'owner' ? '群主' : '内部 Agent';
+  const typeLabel = memberType === 'ext' ? t('external_agent') : memberType === 'owner' ? t('owner') : t('internal_agent');
   const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
   html += `<div class="agent-detail-section">
-    <div class="agent-detail-label">基本信息</div>
+    <div class="agent-detail-label">${t('basic_info')}</div>
     <div class="agent-detail-value">
       <div><strong>${esc(name)}</strong></div>
       <div style="margin-top:4px;"><span class="agent-detail-tag ${typeColor}">${typeLabel}</span>
@@ -3716,7 +4403,7 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   const modelStr = typeof model === 'object' ? (model.primary || JSON.stringify(model)) : String(model);
   if (modelStr && modelStr !== '{}') {
     html += `<div class="agent-detail-section">
-      <div class="agent-detail-label">模型</div>
+      <div class="agent-detail-label">${t('model')}</div>
       <div class="agent-detail-value"><code>${esc(modelStr)}</code></div>
     </div>`;
   }
@@ -3733,23 +4420,23 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   if (alsoAllow.length || deny.length) {
     let toolsHtml = '';
     if (alsoAllow.length) {
-      toolsHtml += '<div style="margin-bottom:4px;">✅ Allow: ' + alsoAllow.map(t => `<span class="agent-detail-tag green">${esc(t)}</span>`).join('') + '</div>';
+      toolsHtml += '<div style="margin-bottom:4px;">✅ Allow: ' + alsoAllow.map(x => `<span class="agent-detail-tag green">${esc(x)}</span>`).join('') + '</div>';
     }
     if (deny.length) {
-      toolsHtml += '<div>🚫 Deny: ' + deny.map(t => `<span class="agent-detail-tag orange">${esc(t)}</span>`).join('') + '</div>';
+      toolsHtml += '<div>🚫 Deny: ' + deny.map(x => `<span class="agent-detail-tag orange">${esc(x)}</span>`).join('') + '</div>';
     }
     html += `<div class="agent-detail-section">
-      <div class="agent-detail-label">工具权限</div>
+      <div class="agent-detail-label">${t('tool_permissions')}</div>
       <div class="agent-detail-value">${toolsHtml}</div>
     </div>`;
   }
 
   // Skills
   if (skills.length || skillsAll) {
-    const skillsContent = skillsAll ? '<span class="agent-detail-tag blue">全部技能</span>' :
+    const skillsContent = skillsAll ? `<span class="agent-detail-tag blue">${t('all_skills')}</span>` :
       skills.map(s => `<span class="agent-detail-tag blue">${esc(s)}</span>`).join('');
     html += `<div class="agent-detail-section">
-      <div class="agent-detail-label">技能</div>
+      <div class="agent-detail-label">${t('skills')}</div>
       <div class="agent-detail-value">${skillsContent}</div>
     </div>`;
   }
@@ -3758,7 +4445,7 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   const importantFiles = ['IDENTITY.md', '.claude/CLAUDE.md', 'custom_instructions.md'];
   for (const fname of importantFiles) {
     if (wsFiles[fname]) {
-      const content = wsFiles[fname].length > 800 ? wsFiles[fname].slice(0, 800) + '\n...(截断)' : wsFiles[fname];
+      const content = wsFiles[fname].length > 800 ? wsFiles[fname].slice(0, 800) + '\n...(truncated)' : wsFiles[fname];
       html += `<div class="agent-detail-section">
         <div class="agent-detail-label">📄 ${esc(fname)}</div>
         <div class="agent-detail-value mono">${esc(content)}</div>
@@ -3766,24 +4453,24 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
     }
   }
 
-  if (!html) html = '<div class="agent-detail-error">未获取到详细信息</div>';
+  if (!html) html = `<div class="agent-detail-error">${t('no_detail_info')}</div>`;
 
   // Add private chat button
   const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>
   </div>`;
   return html;
 }
 
 function renderAgentBasicInfo(name, memberType, agentInfo) {
-  const typeLabel = memberType === 'ext' ? '外部 Agent' : memberType === 'owner' ? '群主' : '内部 Agent';
+  const typeLabel = memberType === 'ext' ? t('external_agent') : memberType === 'owner' ? t('owner') : t('internal_agent');
   const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
   const shortName = agentInfo.short_name || agentInfo.name || '';
   const globalId = agentInfo.global_id || '';
   const tag = agentInfo.tag || '';
   let html = `<div class="agent-detail-section">
-    <div class="agent-detail-label">基本信息</div>
+    <div class="agent-detail-label">${t('basic_info')}</div>
     <div class="agent-detail-value">
       <div><strong>${esc(shortName)}</strong></div>
       <div style="margin-top:4px;">
@@ -3798,15 +4485,15 @@ function renderAgentBasicInfo(name, memberType, agentInfo) {
   </div>`;
   if (memberType === 'ext') {
     html += `<div class="agent-detail-section">
-      <div class="agent-detail-label">说明</div>
-      <div class="agent-detail-value">此为外部 Agent（通过 ACP/HTTP 连接），详细配置请查看外部 Agent 配置文件。</div>
+      <div class="agent-detail-label">${t('about')}</div>
+      <div class="agent-detail-value">${t('external_agent_desc')}</div>
     </div>`;
   }
 
   // Add private chat button
   const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">💬 发起私聊</button>
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>
   </div>`;
   return html;
 }
@@ -3835,8 +4522,8 @@ async function loadContacts() {
     const data = await api('GET', '/teams');
     contactsTeamList = data.teams || data || [];
     const select = document.getElementById('contacts-team-select');
-    select.innerHTML = '<option value="">公共 Agent</option>' +
-      contactsTeamList.map(t => `<option value="${t}">${t}</option>`).join('');
+    select.innerHTML = `<option value="">${t('public_agent')}</option>` +
+      contactsTeamList.map(tm => `<option value="${tm}">${tm}</option>`).join('');
   } catch (e) { console.error('Load teams for contacts failed:', e); }
   await loadContactsForTeam();
 }
@@ -3844,7 +4531,7 @@ async function loadContacts() {
 async function refreshContacts() {
   contactsLoaded = false;
   await loadContacts();
-  toast('已刷新通讯录');
+  toast(t('refreshed'));
 }
 
 async function loadContactsForTeam() {
@@ -3867,7 +4554,7 @@ async function loadContactsForTeam() {
       // Public agents (no team)
       const data = await api('GET', '/internal_agents');
       internalAgents = (data.agents || []).map(a => ({
-        name: (a.meta && a.meta.name) || a.session || '未命名',
+        name: (a.meta && a.meta.name) || a.session || t('unnamed'),
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || '',
         global_name: a.session || ''
@@ -3877,9 +4564,9 @@ async function loadContactsForTeam() {
     let html = '';
 
     if (internalAgents.length > 0) {
-      html += '<div class="contact-section-title">内部 Agent (' + internalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
       html += internalAgents.map(a => {
-        const name = a.name || a.global_name || '未命名';
+        const name = a.name || a.global_name || t('unnamed');
         const initial = (name[0] || '?').toUpperCase();
         const info = JSON.stringify({name: a.name, type: a.type, global_id: a.session || a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
@@ -3892,9 +4579,9 @@ async function loadContactsForTeam() {
     }
 
     if (externalAgents.length > 0) {
-      html += '<div class="contact-section-title">外部 Agent (' + externalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
-        const name = a.name || a.global_name || '未命名';
+        const name = a.name || a.global_name || t('unnamed');
         const initial = (name[0] || '?').toUpperCase();
         const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
@@ -3907,7 +4594,7 @@ async function loadContactsForTeam() {
     }
 
     if (!html) {
-      html = '<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">👤</span><span>暂无 Agent</span></div>';
+      html = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">👤</span><span>${t('no_agents')}</span></div>`;
     }
 
     container.innerHTML = html;
@@ -3922,7 +4609,7 @@ async function loadContactsForTeam() {
 async function loadProfile() {
   profileLoaded = true;
   const container = document.getElementById('profile-area');
-  const userId = window.__currentUser || '未登录';
+  const userId = window.__currentUser || t('not_logged_in');
   const initial = (userId[0] || '?').toUpperCase();
 
   // Try to load user profile
@@ -3947,57 +4634,69 @@ async function loadProfile() {
     <div class="profile-section">
       <div class="profile-row" onclick="openTeamStudio()">
         <span class="profile-row-icon">🎨</span>
-        <span class="profile-row-label">Team Studio</span>
+        <span class="profile-row-label">${t('team_studio')}</span>
         <span class="profile-row-arrow">›</span>
       </div>
       <div class="profile-row" onclick="switchTab('contacts')">
         <span class="profile-row-icon">👥</span>
-        <span class="profile-row-label">通讯录</span>
+        <span class="profile-row-label">${t('tab_contacts')}</span>
         <span class="profile-row-arrow">›</span>
       </div>
     </div>
 
     <div class="profile-section">
-      <div class="profile-section-title">用户画像</div>
+      <div class="profile-section-title">${t('user_profile_title')}</div>
       <div class="profile-row" onclick="toggleProfileContent()" id="profile-toggle-row">
         <span class="profile-row-icon">📋</span>
-        <span class="profile-row-label">查看用户画像</span>
-        <span class="profile-row-value" id="profile-status">${userProfileText ? '已设置' : '未设置'}</span>
+        <span class="profile-row-label">${t('view_profile')}</span>
+        <span class="profile-row-value" id="profile-status">${userProfileText ? t('profile_set') : t('profile_not_set')}</span>
         <span class="profile-row-arrow" id="profile-arrow">›</span>
       </div>
       <div class="profile-content-box" id="profile-content" style="display:none;">
-        <div id="profile-text-display" style="white-space:pre-wrap;word-break:break-all;">${userProfileText ? esc(userProfileText) : '暂无用户画像数据。'}</div>
+        <div id="profile-text-display" style="white-space:pre-wrap;word-break:break-all;">${userProfileText ? esc(userProfileText) : t('no_profile_data')}</div>
         <div id="profile-edit-area" style="display:none;">
           <textarea id="profile-textarea" rows="8" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;resize:vertical;box-sizing:border-box;">${userProfileText ? esc(userProfileText) : ''}</textarea>
           <div style="margin-top:8px;display:flex;gap:8px;">
-            <button onclick="saveProfile()" style="flex:1;padding:10px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:14px;cursor:pointer;">💾 保存</button>
-            <button onclick="cancelProfileEdit()" style="flex:1;padding:10px;background:#f0f0f0;color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="saveProfile()" style="flex:1;padding:10px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:14px;cursor:pointer;">${t('save_profile')}</button>
+            <button onclick="cancelProfileEdit()" style="flex:1;padding:10px;background:#f0f0f0;color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">${t('cancel')}</button>
           </div>
         </div>
-        <button onclick="startProfileEdit()" id="profile-edit-btn" style="margin-top:10px;width:100%;padding:10px;background:var(--bg-secondary);color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">✏️ 编辑用户画像</button>
+        <button onclick="startProfileEdit()" id="profile-edit-btn" style="margin-top:10px;width:100%;padding:10px;background:var(--bg-secondary);color:var(--text);border:none;border-radius:8px;font-size:14px;cursor:pointer;">${t('edit_profile')}</button>
       </div>
     </div>
 
     <div class="profile-section">
-      <div class="profile-section-title">设置</div>
+      <div class="profile-section-title">${t('system_settings')}</div>
       <div class="profile-row" onclick="showSettingsInfo()">
         <span class="profile-row-icon">⚙️</span>
-        <span class="profile-row-label">系统设置</span>
+        <span class="profile-row-label">${t('system_settings')}</span>
         <span class="profile-row-arrow">›</span>
       </div>
       <div class="profile-row" onclick="restartTeamclaw()">
         <span class="profile-row-icon">🔄</span>
-        <span class="profile-row-label">重启 Teamclaw</span>
+        <span class="profile-row-label">${t('restart_teamclaw')}</span>
         <span class="profile-row-arrow">›</span>
       </div>
       <div class="profile-row" onclick="showAbout()">
         <span class="profile-row-icon">ℹ️</span>
-        <span class="profile-row-label">关于</span>
+        <span class="profile-row-label">${t('about')}</span>
         <span class="profile-row-arrow">›</span>
       </div>
     </div>
 
-    <button class="profile-logout-btn" onclick="doLogout()">退出登录</button>
+    <div class="profile-section">
+      <div class="profile-section-title">${t('language_label')}</div>
+      <div class="profile-row" style="display:flex;align-items:center;gap:8px;padding:12px 14px;">
+        <span class="profile-row-icon">🌐</span>
+        <span class="profile-row-label" style="flex:1;">${t('language_label')}</span>
+        <div style="display:flex;gap:4px;">
+          <button onclick="setLang('zh')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'zh' ? 'var(--primary)' : 'var(--border)'};background:${_currentLang === 'zh' ? 'var(--primary)' : 'var(--bg-card)'};color:${_currentLang === 'zh' ? 'white' : 'var(--text)'};">中文</button>
+          <button onclick="setLang('en')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'en' ? 'var(--primary)' : 'var(--border)'};background:${_currentLang === 'en' ? 'var(--primary)' : 'var(--bg-card)'};color:${_currentLang === 'en' ? 'white' : 'var(--text)'};">English</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="profile-logout-btn" onclick="doLogout()">${t('logout')}</button>
   `;
 }
 
@@ -4043,15 +4742,15 @@ async function saveProfile() {
     });
     if (resp.ok) {
       userProfileText = text;
-      document.getElementById('profile-text-display').textContent = text || '暂无用户画像数据。';
-      document.getElementById('profile-status').textContent = text ? '已设置' : '未设置';
+      document.getElementById('profile-text-display').textContent = text || t('no_profile_data');
+      document.getElementById('profile-status').textContent = text ? t('profile_set') : t('profile_not_set');
       cancelProfileEdit();
-      toast('✅ 用户画像已保存');
+      toast(t('profile_saved'));
     } else {
-      toast('保存失败');
+      toast(t('profile_save_failed'));
     }
   } catch (e) {
-    toast('保存失败: ' + e.message);
+    toast(t('profile_save_failed') + ': ' + e.message);
   }
 }
 
@@ -4059,25 +4758,25 @@ async function saveProfile() {
 // Settings Modal (移植自主页面 main.js)
 // ══════════════════════════════════════════════════════════
 const SETTINGS_GROUPS_ORDERED = [
-    { id: 'llm',      label: 'LLM 模型',      keys: ['LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_PROVIDER', 'LLM_VISION_SUPPORT'] },
-    { id: 'tts',      label: '音频配置',      keys: ['TTS_MODEL', 'TTS_VOICE', 'STT_MODEL'] },
-    { id: 'oasis',    label: 'Oasis 协作',    keys: ['OASIS_BASE_URL'] },
-    { id: 'ports',    label: '端口配置',    keys: ['PORT_AGENT', 'PORT_SCHEDULER', 'PORT_OASIS', 'PORT_FRONTEND', 'PORT_BARK'] },
-    { id: 'network',  label: '网络/域名',  keys: ['PUBLIC_DOMAIN', 'BARK_PUBLIC_URL'] },
-    { id: 'bots',     label: '机器人',     keys: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ALLOWED_USERS', 'QQ_APP_ID', 'QQ_BOT_SECRET', 'QQ_BOT_USERNAME'] },
-    { id: 'comm',     label: '通信',     keys: ['OPENAI_STANDARD_MODE'] },
-    { id: 'exec',     label: '执行限制',     keys: ['ALLOWED_COMMANDS', 'EXEC_TIMEOUT', 'MAX_OUTPUT_LENGTH'] },
-    { id: 'security', label: '安全',    keys: ['INTERNAL_TOKEN'] },
+    { id: 'llm',      labelKey: 'sg_llm',      keys: ['LLM_API_KEY', 'LLM_BASE_URL', 'LLM_MODEL', 'LLM_PROVIDER', 'LLM_VISION_SUPPORT'] },
+    { id: 'tts',      labelKey: 'sg_tts',      keys: ['TTS_MODEL', 'TTS_VOICE', 'STT_MODEL'] },
+    { id: 'oasis',    labelKey: 'sg_oasis',    keys: ['OASIS_BASE_URL'] },
+    { id: 'ports',    labelKey: 'sg_ports',    keys: ['PORT_AGENT', 'PORT_SCHEDULER', 'PORT_OASIS', 'PORT_FRONTEND', 'PORT_BARK'] },
+    { id: 'network',  labelKey: 'sg_network',  keys: ['PUBLIC_DOMAIN', 'BARK_PUBLIC_URL'] },
+    { id: 'bots',     labelKey: 'sg_bots',     keys: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_ALLOWED_USERS', 'QQ_APP_ID', 'QQ_BOT_SECRET', 'QQ_BOT_USERNAME'] },
+    { id: 'comm',     labelKey: 'sg_comm',     keys: ['OPENAI_STANDARD_MODE'] },
+    { id: 'exec',     labelKey: 'sg_exec',     keys: ['ALLOWED_COMMANDS', 'EXEC_TIMEOUT', 'MAX_OUTPUT_LENGTH'] },
+    { id: 'security', labelKey: 'sg_security', keys: ['INTERNAL_TOKEN'] },
 ];
 
 const SETTINGS_GROUP_HELP = {
-    tts: '留空时会自动跟随当前 LLM provider。检测到 OpenAI 时默认使用 gpt-4o-mini-tts / alloy / whisper-1；检测到 Gemini 时默认使用 gemini-2.5-flash-preview-tts / charon。',
+    tts: 'sg_tts_help',
 };
 
 const SETTINGS_FIELD_HELP = {
-    TTS_MODEL: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
-    TTS_VOICE: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
-    STT_MODEL: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
+    TTS_MODEL: 'sf_tts_model',
+    TTS_VOICE: 'sf_tts_voice',
+    STT_MODEL: 'sf_stt_model',
 };
 
 let _settingsCache = {};
@@ -4092,7 +4791,7 @@ async function openSettings() {
     const modal = document.getElementById('settings-modal');
     const body = document.getElementById('settings-body');
     modal.style.display = 'flex';
-    body.innerHTML = '<div class="settings-loading">加载中...</div>';
+    body.innerHTML = `<div class="settings-loading">${t('loading')}</div>`;
     try {
         const r = await fetch('/proxy_settings_full');
         const data = await r.json();
@@ -4100,24 +4799,24 @@ async function openSettings() {
         _settingsCache = data.settings;
         renderSettings(data.settings);
     } catch (e) {
-        body.innerHTML = '<div class="settings-error">加载设置失败: ' + escapeHtml(e.message) + '</div>';
+        body.innerHTML = `<div class="settings-error">${t('settings_load_failed')}: ${escapeHtml(e.message)}</div>`;
     }
 }
 
 function renderSettings(settings) {
     const body = document.getElementById('settings-body');
-    let html = '<div class="settings-hint">⚠️ 修改设置后需要重启服务才能生效</div>';
+    let html = `<div class="settings-hint">${t('settings_hint')}</div>`;
 
     // Tunnel control section
     html += '<div class="settings-group">';
-    html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">🌐 隧道控制 <span class="settings-chevron">▼</span></div>';
+    html += `<div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${t('tunnel_control')} <span class="settings-chevron">▼</span></div>`;
     html += '<div class="settings-group-body">';
     html += '<div class="settings-field" style="display:flex;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap;">';
-    html += '<span id="tunnel-status-text" style="font-size:13px;color:#888;">⏳ 加载中...</span>';
-    html += '<button id="tunnel-toggle-btn" onclick="toggleTunnel()" style="padding:4px 14px;border-radius:6px;border:1px solid #ccc;background:#f5f5f5;color:#333;cursor:pointer;font-size:12px;" disabled>启动隧道</button>';
+    html += `<span id="tunnel-status-text" style="font-size:13px;color:#888;">${t('tunnel_loading')}</span>`;
+    html += `<button id="tunnel-toggle-btn" onclick="toggleTunnel()" style="padding:4px 14px;border-radius:6px;border:1px solid #ccc;background:#f5f5f5;color:#333;cursor:pointer;font-size:12px;" disabled>${t('tunnel_start')}</button>`;
     html += '</div>';
     html += '<div id="tunnel-url-row" style="display:none;margin-top:6px;">';
-    html += '<input id="tunnel-url-input" class="settings-input" type="text" readonly style="font-size:12px;color:#2563eb;cursor:pointer;" onclick="this.select();document.execCommand(\'copy\');toast(\'已复制到剪贴板\')" />';
+    html += '<input id="tunnel-url-input" class="settings-input" type="text" readonly style="font-size:12px;color:#2563eb;cursor:pointer;" onclick="this.select();document.execCommand(\'copy\');toast(t(\'copied\'))" />';
     html += '</div>';
     html += '</div></div>';
 
@@ -4132,15 +4831,15 @@ function renderSettings(settings) {
             return true;
         });
         html += _renderGroup({
-            title: group.label,
-            help: SETTINGS_GROUP_HELP[group.id] || '',
+            title: t(group.labelKey),
+            help: SETTINGS_GROUP_HELP[group.id] ? t(SETTINGS_GROUP_HELP[group.id]) : '',
         }, groupKeys, settings);
     }
 
     // Remaining keys → "其他"
     const otherKeys = allKeys.filter(k => !usedKeys.has(k));
     if (otherKeys.length > 0) {
-        html += _renderGroup({ title: '其他' }, otherKeys, settings);
+        html += _renderGroup({ title: t('sg_other') }, otherKeys, settings);
     }
 
     body.innerHTML = html;
@@ -4159,7 +4858,7 @@ function _renderGroup(groupMeta, keys, settings) {
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
-        const helpText = SETTINGS_FIELD_HELP[key] || '';
+        const helpText = SETTINGS_FIELD_HELP[key] ? t(SETTINGS_FIELD_HELP[key]) : '';
         html += '<div class="settings-field">';
         html += '<label class="settings-label" title="' + key + '">' + key + '</label>';
         html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(val) + '" placeholder="' + key + '" autocomplete="off" />';
@@ -4198,7 +4897,7 @@ async function saveSettings() {
         });
         const data = await r.json();
         if (data.status === 'success') {
-            let msg = '✅ 设置已保存';
+            let msg = t('settings_saved');
             if (data.updated?.length) msg += ': ' + data.updated.join(', ');
             toast(msg);
             for (const k of (data.updated || [])) {
@@ -4206,17 +4905,17 @@ async function saveSettings() {
                 if (inp) _settingsCache[k] = inp.value.trim();
             }
         } else {
-            toast('❌ 保存设置失败');
+            toast(t('settings_save_failed'));
         }
     } catch (e) {
-        toast('❌ 保存设置失败: ' + e.message);
+        toast(t('settings_save_failed') + ': ' + e.message);
     }
 }
 
 async function restartServices() {
-    if (!confirm('确定要重启所有服务吗？这将中断当前所有连接。')) return;
+    if (!confirm(t('confirm_restart'))) return;
     const btn = document.getElementById('restart-btn');
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ 重启中...'; }
+    if (btn) { btn.disabled = true; btn.textContent = t('restarting'); }
     try {
         const r = await fetch('/proxy_restart', {
             method: 'POST',
@@ -4224,16 +4923,16 @@ async function restartServices() {
         });
         const data = await r.json();
         if (data.status === 'success') {
-            toast('✅ 服务正在重启，页面将在 15 秒后刷新');
+            toast(t('restart_success'));
             closeSettings();
             setTimeout(() => location.reload(), 15000);
         } else {
-            toast('❌ 重启失败: ' + (data.detail || data.error || ''));
-            if (btn) { btn.disabled = false; btn.textContent = '🔄 重启服务'; }
+            toast(t('restart_failed') + ': ' + (data.detail || data.error || ''));
+            if (btn) { btn.disabled = false; btn.textContent = t('settings_restart'); }
         }
     } catch (e) {
         // 网络断开说明服务已在重启中
-        toast('✅ 服务正在重启，页面将在 15 秒后刷新');
+        toast(t('restart_success'));
         closeSettings();
         setTimeout(() => location.reload(), 15000);
     }
@@ -4243,13 +4942,13 @@ async function restartServices() {
 
 async function acpControl(agentName, action) {
     const actionLabels = {
-        'new': '新建会话',
-        'reset': '重置会话 (新 session ID)',
-        'stop': '停止当前操作'
+        'new': t('acp_new'),
+        'reset': t('acp_reset'),
+        'stop': t('acp_stop')
     };
     const actionLabel = actionLabels[action] || action;
-    if (!confirm(`确定要对外部 agent「${agentName}」执行 ${actionLabel} 吗？`)) return;
-    toast(`⏳ 正在执行 ${actionLabel}...`);
+    if (!confirm(t('acp_confirm', {name: agentName, action: actionLabel}))) return;
+    toast(t('acp_executing', {action: actionLabel}));
     try {
         const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
 
@@ -4273,17 +4972,17 @@ async function acpControl(agentName, action) {
         });
         const data = await r.json();
         if (r.ok && data.status === 'success') {
-            toast(`✅ ${data.message || actionLabel + '成功'}`);
+            toast(`✅ ${data.message || actionLabel + ' ' + t('success')}`);
         } else {
-            toast(`❌ ${data.detail || data.error || actionLabel + '失败'}`);
+            toast(`❌ ${data.detail || data.error || actionLabel + ' ' + t('failed')}`);
         }
     } catch (e) {
-        toast('❌ 请求失败: ' + e.message);
+        toast(t('acp_request_failed') + ': ' + e.message);
     }
 }
 
 async function acpStatus(agentName) {
-    toast('⏳ 查询状态中...');
+    toast(t('acp_query'));
     try {
         const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
         const r = await fetch('/proxy_acp_status', {
@@ -4295,23 +4994,23 @@ async function acpStatus(agentName) {
         if (r.ok && data.status === 'success' && data.agents && data.agents.length > 0) {
             const a = data.agents[0];
             const statusEmoji = a.status === 'online' ? '🟢' : a.status === 'idle' ? '⚪' : '🔴';
-            let msg = `${statusEmoji} ${a.name}\n状态: ${a.status}\nSessions: ${a.session_count || 0}`;
+            let msg = `${statusEmoji} ${a.name}\n${t('acp_status_label')}: ${a.status}\n${t('acp_sessions')}: ${a.session_count || 0}`;
             if (a.sessions && a.sessions.length > 0) {
                 msg += '\n' + a.sessions.map(s => `  · ${s.session_id || s.agent || JSON.stringify(s)}`).join('\n');
             }
-            if (a.reason) msg += `\n原因: ${a.reason}`;
+            if (a.reason) msg += `\n${t('acp_reason_label')}: ${a.reason}`;
             alert(msg);
         } else {
-            toast('ℹ️ ' + (data.error || data.detail || '无状态信息'));
+            toast('ℹ️ ' + (data.error || data.detail || t('acp_no_status')));
         }
     } catch (e) {
-        toast('❌ 查询失败: ' + e.message);
+        toast(t('acp_query_failed') + ': ' + e.message);
     }
 }
 
 async function cancelInternalAgent(uid, sid) {
-    if (!confirm(`确定要终止内部 agent「${sid}」的当前任务吗？`)) return;
-    toast('⏳ 正在终止...');
+    if (!confirm(t('cancel_internal_confirm', {name: sid}))) return;
+    toast(t('cancelling'));
     try {
         const r = await fetch('/proxy_cancel', {
             method: 'POST',
@@ -4321,21 +5020,21 @@ async function cancelInternalAgent(uid, sid) {
         const data = await r.json();
         if (r.ok) {
             if (data.cancelled === false) {
-                toast('ℹ️ 当前没有运行中的任务');
+                toast(t('cancel_no_task'));
             } else {
-                toast('✅ 已终止');
+                toast(t('cancelled'));
             }
         } else {
-            toast('❌ ' + (data.detail || data.error || '终止失败'));
+            toast('❌ ' + (data.detail || data.error || t('cancel_failed')));
         }
     } catch (e) {
-        toast('❌ 请求失败: ' + e.message);
+        toast(t('acp_request_failed') + ': ' + e.message);
     }
 }
 
 async function deleteInternalSession(uid, sid) {
-    if (!confirm(`确定要清除内部 agent「${sid}」的会话历史吗？此操作不可恢复。`)) return;
-    toast('⏳ 正在清除...');
+    if (!confirm(t('delete_session_confirm', {name: sid}))) return;
+    toast(t('clearing'));
     try {
         const r = await fetch('/proxy_delete_session', {
             method: 'POST',
@@ -4344,28 +5043,28 @@ async function deleteInternalSession(uid, sid) {
         });
         const data = await r.json();
         if (r.ok) {
-            toast('✅ 历史已清除');
+            toast(t('session_cleared'));
         } else {
-            toast('❌ ' + (data.detail || data.error || '清除失败'));
+            toast('❌ ' + (data.detail || data.error || t('clear_failed')));
         }
     } catch (e) {
-        toast('❌ 请求失败: ' + e.message);
+        toast(t('acp_request_failed') + ': ' + e.message);
     }
 }
 
 async function restartTeamclaw() {
-    if (!confirm('确定要重启 Teamclaw 吗？这将中断当前所有连接，服务将在约 15 秒后恢复。')) return;
-    toast('🔄 正在重启 Teamclaw...');
+    if (!confirm(t('confirm_restart_teamclaw'))) return;
+    toast(t('restarting_teamclaw'));
     try {
         await fetch('/proxy_restart', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
         });
-        toast('✅ 重启信号已发送，页面将在 15 秒后刷新');
+        toast(t('restart_signal_sent'));
         setTimeout(() => location.reload(), 15000);
     } catch (e) {
         // 网络断开说明服务已在重启中
-        toast('✅ 服务正在重启，页面将在 15 秒后刷新');
+        toast(t('restart_success'));
         setTimeout(() => location.reload(), 15000);
     }
 }
@@ -4385,9 +5084,9 @@ async function _refreshTunnelStatus() {
         if (!statusEl) return;
 
         if (data.running) {
-            statusEl.textContent = '✅ 隧道运行中';
+            statusEl.textContent = t('tunnel_running');
             statusEl.style.color = '#16a34a';
-            btn.textContent = '停止隧道';
+            btn.textContent = t('tunnel_stop');
             btn.style.background = '#fee2e2';
             btn.style.borderColor = '#fca5a5';
             btn.style.color = '#dc2626';
@@ -4395,14 +5094,14 @@ async function _refreshTunnelStatus() {
             if (data.public_domain) {
                 urlRow.style.display = 'block';
                 urlInput.value = data.public_domain;
-                urlInput.title = '点击复制公网地址';
+                urlInput.title = t('tip_copy_url');
             } else {
                 urlRow.style.display = 'none';
             }
         } else {
-            statusEl.textContent = '⏹ 隧道未运行';
+            statusEl.textContent = t('tunnel_stopped');
             statusEl.style.color = '#888';
-            btn.textContent = '启动隧道';
+            btn.textContent = t('tunnel_start');
             btn.style.background = '#f5f5f5';
             btn.style.borderColor = '#ccc';
             btn.style.color = '#333';
@@ -4423,7 +5122,7 @@ async function toggleTunnel() {
     btn.disabled = true;
 
     if (_tunnelRunning) {
-        btn.textContent = '⏳ 停止中...';
+        btn.textContent = t('tunnel_stopping');
         try { await fetch('/proxy_tunnel/stop', { method: 'POST' }); } catch (e) { /* ignore */ }
         for (let i = 0; i < 10; i++) {
             await new Promise(r => setTimeout(r, 1000));
@@ -4431,7 +5130,7 @@ async function toggleTunnel() {
             if (!_tunnelRunning) break;
         }
     } else {
-        btn.textContent = '⏳ 启动中...';
+        btn.textContent = t('tunnel_starting');
         try { await fetch('/proxy_tunnel/start', { method: 'POST' }); } catch (e) { /* ignore */ }
         for (let i = 0; i < 30; i++) {
             await new Promise(r => setTimeout(r, 2000));
@@ -4447,16 +5146,16 @@ function showSettingsInfo() {
 }
 
 function showAbout() {
-  toast('Agent 消息中心 v1.0');
+  toast(t('about_text'));
 }
 
 async function doLogout() {
-  if (!confirm('确定要退出登录吗？')) return;
+  if (!confirm(t('confirm_logout'))) return;
   try {
     await api('POST', '/proxy_logout');
     window.location.href = '/?redirect=group_chat';
   } catch (e) {
-    toast('退出失败: ' + e.message);
+    toast(t('logout_failed') + ': ' + e.message);
   }
 }
 
