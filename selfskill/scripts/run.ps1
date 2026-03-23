@@ -373,6 +373,46 @@ function Stop-TeamClawServiceProcesses {
     return $true
 }
 
+# ---- uv 环境自检 & 自动配置 ----
+Push-Location $projectRoot
+try {
+    # 确保 uv 可用（未安装则自动安装）
+    $uv = Ensure-UvInstalled
+
+    # 确保虚拟环境存在
+    $venvPython = Get-VenvPython -ProjectRoot $projectRoot
+    if (-not $venvPython) {
+        Write-Host "Creating .venv with Python 3.11 ..."
+        & $uv venv .venv --python 3.11
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "uv venv failed. Trying to install Python 3.11 via uv ..."
+            & $uv python install 3.11
+            if ($LASTEXITCODE -ne 0) {
+                throw "uv python install failed. Verify your network connection or install Python manually."
+            }
+            & $uv venv .venv --python 3.11
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed to create .venv."
+            }
+        }
+        $venvPython = Get-VenvPython -ProjectRoot $projectRoot
+        Write-Host "Created virtual environment: $venvPython"
+    }
+
+    # 确保依赖已安装（通过尝试 import fastapi 判断）
+    $importCheck = & $venvPython -c "import fastapi" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Installing Python dependencies (config/requirements.txt) ..."
+        & $uv pip install -r config\requirements.txt --python $venvPython
+        if ($LASTEXITCODE -ne 0) {
+            throw "Dependency installation failed."
+        }
+        Write-Host "Dependencies installed."
+    }
+} finally {
+    Pop-Location
+}
+
 switch ($Command) {
     "setup" {
         & (Join-Path $projectRoot "scripts\setup_env.ps1")

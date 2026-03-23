@@ -29,9 +29,42 @@ SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 export PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
+# ---- uv 环境自检 & 自动配置 ----
+# 确保 uv 可用
+if ! command -v uv &>/dev/null; then
+    if [ -x "$HOME/.local/bin/uv" ]; then
+        export PATH="$HOME/.local/bin:$PATH"
+    elif [ -x "$HOME/.cargo/bin/uv" ]; then
+        export PATH="$HOME/.cargo/bin:$PATH"
+    else
+        echo "📦 未检测到 uv，正在自动安装..."
+        curl -LsSf https://astral.sh/uv/install.sh | sh
+        export PATH="$HOME/.local/bin:$PATH"
+        if ! command -v uv &>/dev/null; then
+            echo "❌ uv 安装失败，请手动安装: https://docs.astral.sh/uv/" >&2
+            exit 1
+        fi
+        echo "✅ uv 安装成功: $(uv --version)"
+    fi
+fi
+
+# 确保虚拟环境存在
+if [ ! -d ".venv" ]; then
+    echo "🔧 创建虚拟环境 (.venv, Python 3.11+)..."
+    uv venv .venv --python 3.11
+    echo "✅ 虚拟环境创建完成"
+fi
+
 # 激活虚拟环境
 if [ -f .venv/bin/activate ]; then
     source .venv/bin/activate
+fi
+
+# 确保依赖已安装（通过检查关键包是否可导入来决定是否需要安装）
+if ! python -c "import fastapi" &>/dev/null; then
+    echo "📦 安装依赖 (config/requirements.txt)..."
+    uv pip install -r config/requirements.txt
+    echo "✅ 依赖安装完成"
 fi
 
 PIDFILE="$PROJECT_ROOT/.mini_timebot.pid"
