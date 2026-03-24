@@ -32,6 +32,12 @@
 </head>
 <body class="bg-gray-100 font-sans leading-normal tracking-normal">
 
+    <!-- LLM 未配置警告横幅 -->
+    <div id="llm-warning-banner" style="display:none;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;position:relative;z-index:10000;cursor:pointer;" onclick="openSettings()">
+      ⚠️ <span data-i18n="llm_not_configured">LLM API 未配置，请先前往设置填写 API Key</span>
+      <span style="font-size:12px;opacity:0.85;margin-left:4px;">→</span>
+    </div>
+
     <!-- Splash Screen -->
     <div id="app-splash">
         <img class="splash-icon" src="https://img.icons8.com/fluency/180/robot-2.png" alt="">
@@ -932,5 +938,11 @@
     <script src="/static/js/main.js"></script>
     <script src="/static/js/oasis-town.bundle.js"></script>
     <script src="/static/js/app.js"></script>
+    <script>
+    // Check LLM API config on page load
+    fetch('/api/llm_config_status').then(r=>r.json()).then(d=>{
+      if(!d.configured) document.getElementById('llm-warning-banner').style.display='block';
+    }).catch(()=>{});
+    </script>
 </body>
 </html>

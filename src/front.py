@@ -237,7 +237,7 @@ def _internal_auth_params(extra: dict | None = None):
 
 @app.route("/")
 def index():
-    """主页 - 支持通过 URL 参数携带 Token 自动登录。"""
+    """主页 - 默认跳转移动端群聊。支持通过 URL 参数携带 Token 自动登录。"""
     token = request.args.get('token', '')
     user_id = request.args.get('user', '')
     
@@ -250,6 +250,22 @@ def index():
             # 重定向到首页（去除 URL 中的 token）
             return redirect('/')
     
+    return redirect('/mobile_group_chat')
+
+
+@app.route("/api/llm_config_status")
+def llm_config_status():
+    """检查 LLM API 是否已配置，供前端判断是否显示提示横幅。"""
+    api_key = os.getenv("LLM_API_KEY", "").strip()
+    base_url = os.getenv("LLM_BASE_URL", "").strip()
+    model = os.getenv("LLM_MODEL", "").strip()
+    configured = bool(api_key) and bool(base_url) and bool(model)
+    return jsonify({"configured": configured})
+
+
+@app.route("/studio")
+def studio():
+    """Team Studio 页面"""
     return render_template("index.html")
 
 

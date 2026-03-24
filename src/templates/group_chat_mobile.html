@@ -50,13 +50,14 @@
   /* ── Layout: mobile full-width, PC centered 480px ── */
   body {
     display: flex;
-    justify-content: center;
-    align-items: stretch;
+    flex-direction: column;
+    align-items: center;
   }
   .app-container {
     width: 100%;
     max-width: 480px;
-    height: 100vh;
+    flex: 1;
+    min-height: 0;
     position: relative;
     background: var(--bg);
     overflow: hidden;
@@ -1216,6 +1217,12 @@
 </head>
 <body>
 
+<!-- LLM 未配置警告横幅（放在 app-container 外面，避免被绝对定位 tab-page 遮挡） -->
+<div id="llm-warning-banner" style="display:none;width:100%;max-width:480px;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings()">
+  ⚠️ <span data-i18n="llm_not_configured">LLM API 未配置，请先前往设置填写 API Key</span>
+  <span style="font-size:12px;opacity:0.85;margin-left:4px;">→</span>
+</div>
+
 <div class="app-container">
 
 <!-- ═══════════════ Tab: 对话 (Chats) ═══════════════ -->
@@ -1741,6 +1748,7 @@ const I18N = {
     settings_saved: '✅ 设置已保存',
     settings_save_failed: '❌ 保存设置失败',
     settings_load_failed: '加载设置失败',
+    llm_not_configured: 'LLM API 未配置，请先前往设置填写 API Key',
     confirm_restart: '确定要重启所有服务吗？这将中断当前所有连接。',
     restart_success: '✅ 服务正在重启，页面将在 15 秒后刷新',
     restart_failed: '❌ 重启失败',
@@ -2051,6 +2059,7 @@ const I18N = {
     settings_saved: '✅ Settings saved',
     settings_save_failed: '❌ Failed to save settings',
     settings_load_failed: 'Failed to load settings',
+    llm_not_configured: 'LLM API not configured. Tap here to set up API Key.',
     confirm_restart: 'Restart all services? This will interrupt all active connections.',
     restart_success: '✅ Services restarting. Page will refresh in 15 seconds.',
     restart_failed: '❌ Restart failed',
@@ -3742,7 +3751,7 @@ setInterval(() => {
 // ── Team Studio ──
 function openTeamStudio() {
   // Navigate to the main Team Studio page
-  window.location.href = '/';
+  window.location.href = '/studio';
 }
 
 // ── Polling ──
@@ -4564,13 +4573,22 @@ async function loadContactsForTeam() {
       internalAgents = members.filter(m => m.type === 'oasis');
       externalAgents = members.filter(m => m.type === 'ext');
     } else {
-      // Public agents (no team)
-      const data = await api('GET', '/internal_agents');
-      internalAgents = (data.agents || []).map(a => ({
+      // Public agents (no team) — load internal + external openclaw agents
+      const [intData, extData] = await Promise.all([
+        api('GET', '/internal_agents'),
+        api('GET', '/proxy_openclaw_sessions').catch(() => ({sessions: [], available: false}))
+      ]);
+      internalAgents = (intData.agents || []).map(a => ({
         name: (a.meta && a.meta.name) || a.session || t('unnamed'),
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || '',
         global_name: a.session || ''
+      }));
+      externalAgents = (extData.sessions || []).map(s => ({
+        name: s.name || s.global_name || t('unnamed'),
+        type: 'ext',
+        tag: s.tag || 'openclaw',
+        global_name: s.global_name || s.name || ''
       }));
     }
 
@@ -5197,6 +5215,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   refreshGroups();
+
+  // Check LLM API config
+  try {
+    const r = await fetch('/api/llm_config_status');
+    if (r.ok) {
+      const d = await r.json();
+      if (!d.configured) document.getElementById('llm-warning-banner').style.display = 'block';
+    }
+  } catch(e) {}
 
   // Click outside to close popups
   document.addEventListener('click', (e) => {
