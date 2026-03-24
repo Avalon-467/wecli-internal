@@ -554,6 +554,14 @@ class MiniTimeAgent:
         # 但保留外部工具的未回复 tool_calls（它们正等待调用方回传结果）
         history_messages = self._sanitize_messages(history_messages, external_tool_names)
 
+        # MCP 工具返回的 ToolMessage.content 可能是 list（如 [{"type":"text","text":"..."}]），
+        # 但 DeepSeek / OpenAI 兼容 API 的 tool message content 只接受 string，
+        # 不转换会导致 "invalid type: sequence, expected a string" 错误。
+        from llm_factory import extract_text
+        for msg in history_messages:
+            if isinstance(msg, ToolMessage) and isinstance(msg.content, list):
+                msg.content = extract_text(msg.content)
+
         # 清理历史消息中的多模态内容（file/image/audio parts），只保留文本
         # 避免旧的二进制附件在后续轮次反复发送给 LLM 导致上游 API 报错
         # 注意：保留最后一条 HumanMessage 的多模态内容（当前轮用户输入）
@@ -641,7 +649,6 @@ class MiniTimeAgent:
                         # 将无效的 tool_call 替换为错误 ToolMessage，保持消息序列合法
                         _tc_id = _tc.get("id", "unknown")
                         _tc_name = _tc.get("name", "unknown")
-                        from langchain_core.messages import ToolMessage
                         error_tool_msg = ToolMessage(
                             content=f"无效tool格式: {_tc_name} 的参数被截断，不是合法JSON",
                             tool_call_id=_tc_id,
