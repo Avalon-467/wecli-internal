@@ -563,8 +563,11 @@ class GroupService:
             else:
                 msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
+                              "💡 尽量等待人类用户发起讨论或提出问题后再参与，不要主动发起新话题。\n"
                               "如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
+                              "⚠️ 回复时尽量精准 @具体的人，不要给群中所有人发消息。"
+                              "例如消息末尾加上 @某人名字 来指定回复对象。\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
 
@@ -620,7 +623,10 @@ class GroupService:
                     trigger_msg = (f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n{content}{attach_hint}\n\n"
                                    f"(你在群聊中的身份/角色是「{short_name}」，回复时请体现你的专业角色视角。"
                                    f"仅当消息与你直接相关、点名你、向你提问、或面向所有人时，"
-                                   f"才需要回复。其他情况请忽略，不要回应。)"
+                                   f"才需要回复。其他情况请忽略，不要回应。\n"
+                                   f"💡 尽量等待人类用户发起讨论或提出问题后再参与，不要主动发起新话题。\n"
+                                   f"⚠️ 回复时尽量精准 @具体的人，不要给群中所有人发消息。"
+                                   f"例如在 send_to_group 的 content 末尾加上 @某人名字 来指定回复对象。)"
                                    f"{trigger_suffix}")
 
                 try:
@@ -762,6 +768,28 @@ class GroupService:
             timestamp=now,
         )
 
+        # ── Auto-resolve @mentions from message content ──
+        # Parse @name patterns in content and resolve to global_id list
+        # This works for all channels (frontend, CLI, MCP send_to_group)
+        resolved_mentions = list(req.mentions) if req.mentions else []
+        at_names = re.findall(r'@(\S+)', req.content)
+        if at_names:
+            members = await list_group_members(self.group_db_path, group_id)
+            name_to_gid: dict[str, str] = {}
+            for m in members:
+                if m.get("is_agent"):
+                    sname = (m.get("short_name") or "").strip()
+                    gid = m.get("global_id") or ""
+                    if sname and gid:
+                        name_to_gid[sname.lower()] = gid
+            for atn in at_names:
+                atn_lower = atn.lower()
+                if atn_lower in name_to_gid:
+                    gid = name_to_gid[atn_lower]
+                    if gid not in resolved_mentions:
+                        resolved_mentions.append(gid)
+        final_mentions = resolved_mentions if resolved_mentions else None
+
         # 用 sender_display (tag#type#short_name) 排除发送者自己
         # 不用 global_id 排除，因为不同 agent 平台的 global_id 可能冲突
         exclude_display = sender_display or ""
@@ -771,7 +799,7 @@ class GroupService:
                 sender_display or sender,
                 req.content,
                 exclude_sender_display=exclude_display,
-                mentions=req.mentions,
+                mentions=final_mentions,
                 user_id=broadcast_uid,
                 attachments=req.attachments,
             )

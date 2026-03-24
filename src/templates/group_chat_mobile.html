@@ -231,6 +231,7 @@
     flex: 1;
     margin-top: var(--header-h);
     overflow-y: auto;
+    overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     padding: 10px 12px 8px;
   }
@@ -252,7 +253,7 @@
   }
   .msg-row.self .msg-avatar { background: var(--primary); }
 
-  .msg-body { max-width: 65%; margin: 0 10px; }
+  .msg-body { max-width: 65%; margin: 0 10px; overflow: hidden; }
   .msg-sender {
     font-size: 12px; color: var(--text-secondary);
     margin-bottom: 2px;
@@ -261,10 +262,13 @@
 
   .msg-bubble {
     display: inline-block;
+    max-width: 100%;
     padding: 9px 13px;
     border-radius: 4px;
     font-size: 15px; line-height: 1.55;
     word-break: break-word;
+    overflow-wrap: break-word;
+    overflow: hidden;
     position: relative;
   }
   /* Markdown 渲染内容样式 */
@@ -276,6 +280,7 @@
   .msg-bubble.markdown-body pre {
     background: #1e1e1e; color: #d4d4d4; border-radius: 6px;
     padding: 8px 10px; overflow-x: auto; font-size: 13px; margin: 6px 0;
+    max-width: 100%;
   }
   .msg-bubble.markdown-body code {
     background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 3px;
@@ -294,6 +299,7 @@
   }
   .msg-bubble.markdown-body table {
     border-collapse: collapse; margin: 6px 0; font-size: 13px;
+    max-width: 100%; display: block; overflow-x: auto;
   }
   .msg-bubble.markdown-body th, .msg-bubble.markdown-body td {
     border: 1px solid #ddd; padding: 4px 8px;
@@ -4347,16 +4353,24 @@ function stringToColor(str) {
 
 // ── Agent Detail: from chat bubble sender key ──
 function showAgentDetailBySender(senderKey) {
-  // senderKey 可能是 sender_display (tag#type#short_name) 或 sender (user_id#global_id)
+  // senderKey 可能是:
+  //   新格式 sender_display: "tag#type#short_name#global_id"
+  //   旧格式 sender_display: "tag#type#short_name"
+  //   或 sender: "user_id#global_id"
   // 从 currentMembers 中查找匹配的成员
   const member = currentMembers.find(m => {
     const tag = m.tag || '';
     const mType = m.member_type || 'oasis';
     const shortName = m.short_name || '';
-    const senderDisplay = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
-    if (senderDisplay === senderKey) return true;
+    const globalId = m.global_id || '';
+    // 新格式: tag#type#short_name#global_id
+    const senderDisplayNew = tag ? `${tag}#${mType}#${shortName}#${globalId}` : `#${mType}#${shortName}#${globalId}`;
+    if (senderDisplayNew === senderKey) return true;
+    // 旧格式: tag#type#short_name
+    const senderDisplayOld = tag ? `${tag}#${mType}#${shortName}` : `#${mType}#${shortName}`;
+    if (senderDisplayOld === senderKey) return true;
     if (m.global_id === senderKey) return true;
-    // 兼容旧格式
+    // 兼容旧格式 user_id#global_id
     const oldKey = `${m.user_id || ''}#${m.global_id || ''}`;
     return oldKey === senderKey;
   });
@@ -4576,7 +4590,7 @@ async function loadContactsForTeam() {
       // Public agents (no team) — load internal + external openclaw agents
       const [intData, extData] = await Promise.all([
         api('GET', '/internal_agents'),
-        api('GET', '/proxy_openclaw_sessions').catch(() => ({sessions: [], available: false}))
+        api('GET', '/proxy_openclaw_sessions').catch(() => ({agents: [], available: false}))
       ]);
       internalAgents = (intData.agents || []).map(a => ({
         name: (a.meta && a.meta.name) || a.session || t('unnamed'),
@@ -4584,7 +4598,7 @@ async function loadContactsForTeam() {
         tag: (a.meta && a.meta.tag) || '',
         global_name: a.session || ''
       }));
-      externalAgents = (extData.sessions || []).map(s => ({
+      externalAgents = (extData.agents || []).map(s => ({
         name: s.name || s.global_name || t('unnamed'),
         type: 'ext',
         tag: s.tag || 'openclaw',
