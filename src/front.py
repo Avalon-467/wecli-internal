@@ -35,9 +35,9 @@ from datetime import timedelta
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)
 app.config['SESSION_COOKIE_HTTPONLY'] = True      # 防止 XSS 读取 Session Cookie
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'     # 防止 CSRF 跨站请求携带 Cookie
-# 如果配置了公网域名（HTTPS），自动启用 Secure Cookie
-if os.getenv('PUBLIC_DOMAIN', ''):
-    app.config['SESSION_COOKIE_SECURE'] = True
+# 不硬编码 SESSION_COOKIE_SECURE：因为用户可能同时通过 HTTPS tunnel 和 HTTP localhost 访问。
+# ProxyFix 已让 request.is_secure 能正确识别反向代理转发的 HTTPS。
+# SameSite=Lax 对两种场景都已足够安全。
 
 PORT_AGENT = int(os.getenv("PORT_AGENT", "51200"))
 # [已弃用] 旧端点 URL，已被 /v1/chat/completions 替代
@@ -168,6 +168,8 @@ _PUBLIC_ROUTES = frozenset({
     'proxy_openai_completions', 'proxy_openai_models',
     'proxy_login', 'proxy_logout', 'proxy_check_session',
     'proxy_login_with_token', 'magic_login',
+    'group_chat_mobile', 'group_chat_mobile_alias', 'studio',
+    'llm_config_status',
 })
 
 
