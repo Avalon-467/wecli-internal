@@ -237,7 +237,11 @@ def _internal_auth_params(extra: dict | None = None):
 
 @app.route("/")
 def index():
+<<<<<<< Updated upstream
     """主页 - 默认跳转移动端群聊。有 redirect 参数时渲染登录页（避免循环）。支持通过 URL 参数携带 Token 自动登录。"""
+=======
+    """主页 - 默认跳转 Studio。支持通过 URL 参数携带 Token 自动登录。"""
+>>>>>>> Stashed changes
     token = request.args.get('token', '')
     user_id = request.args.get('user', '')
     
@@ -247,15 +251,19 @@ def index():
         if verified_user == user_id:
             session['user_id'] = user_id
             session.permanent = True
-            # 重定向到首页（去除 URL 中的 token）
-            return redirect('/')
+            # 重定向到 Studio（去除 URL 中的 token）
+            return redirect('/studio')
     
+<<<<<<< Updated upstream
     redirect_to = request.args.get('redirect', '')
     if redirect_to:
         # 登录页模式：渲染 index.html 供用户登录，登录后由前端跳转
         return render_template("index.html")
     
     return redirect('/mobile_group_chat')
+=======
+    return redirect('/studio')
+>>>>>>> Stashed changes
 
 
 @app.route("/api/llm_config_status")
@@ -1449,7 +1457,11 @@ def proxy_visual_experts():
             emoji = "🛠️"
         if e.get("source") == "team":
             emoji = "👥"
-        result.append({**e, "emoji": emoji})
+        result.append({
+            **e,
+            "emoji": emoji,
+            "deletable": e.get("deletable", e.get("source") not in {"public", "agency"}),
+        })
     return jsonify(result)
 
 

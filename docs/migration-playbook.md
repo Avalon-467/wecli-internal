@@ -93,6 +93,8 @@ bash selfskill/scripts/run.sh start
 sleep 5
 ```
 
+如果迁移是在受管终端、CI 或 agent runner 中执行，而该环境会在命令返回后清理子进程，请改用 `bash selfskill/scripts/run.sh start-foreground` 并保持该会话处于运行状态。
+
 ### Step 6: Smoke Test
 
 ```bash

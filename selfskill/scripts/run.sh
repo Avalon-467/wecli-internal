@@ -3,6 +3,7 @@
 #
 # 用法:
 #   bash selfskill/scripts/run.sh start                          # 后台启动服务
+#   bash selfskill/scripts/run.sh start-foreground               # 前台启动服务（适合受管终端 / CI / agent runner）
 #   bash selfskill/scripts/run.sh stop                           # 停止服务
 #   bash selfskill/scripts/run.sh status                         # 检查服务状态
 #   bash selfskill/scripts/run.sh start-tunnel                   # 启动公网隧道（自动下载+暴露前端）
@@ -68,6 +69,13 @@ if ! python -c "import fastapi" &>/dev/null; then
 fi
 
 PIDFILE="$PROJECT_ROOT/.mini_timebot.pid"
+TEAMCLAW_SERVICE_PATTERNS=(
+    "scripts/launcher.py"
+    "src/time.py"
+    "oasis/server.py"
+    "src/mainagent.py"
+    "src/front.py"
+)
 
 is_wsl() {
     [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/version 2>/dev/null
@@ -89,6 +97,114 @@ print_wsl_access_hint() {
     echo "   WSL host frontend: http://$wsl_ip:$frontend_port"
     echo "   WSL host agent API: http://$wsl_ip:$agent_port"
     echo "   If Windows localhost forwarding does not work, open these WSL IP URLs from Windows."
+}
+
+print_teamclaw_docs_hint() {
+    echo "📖 创建/管理 Team 前请先阅读以下文档:"
+    echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
+    echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
+    echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
+    echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
+    echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
+    echo ""
+    echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
+}
+
+get_listening_pid_for_port() {
+    local port="$1"
+    local line=""
+
+    if command -v lsof >/dev/null 2>&1; then
+        lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | head -n 1
+        return 0
+    fi
+
+    if command -v ss >/dev/null 2>&1; then
+        line=$(ss -tlnp 2>/dev/null | awk -v p=":$port" '$4 ~ p {print; exit}')
+        if [ -n "$line" ]; then
+            printf '%s\n' "$line" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | head -n 1
+        fi
+    fi
+}
+
+port_is_listening() {
+    local port="$1"
+
+    if command -v lsof >/dev/null 2>&1; then
+        lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+        return $?
+    fi
+
+    if command -v ss >/dev/null 2>&1; then
+        ss -tln 2>/dev/null | awk -v p=":$port" '$4 ~ p {found=1; exit} END {exit !found}'
+        return $?
+    fi
+
+    if command -v netstat >/dev/null 2>&1; then
+        netstat -an 2>/dev/null | awk -v port="$port" '$0 ~ /LISTEN/ && $0 ~ ("[.:]" port "[[:space:]]") {found=1; exit} END {exit !found}'
+        return $?
+    fi
+
+    return 1
+}
+
+get_teamclaw_service_pids() {
+    {
+        if [ -f "$PIDFILE" ]; then
+            local tracked_pid=""
+            tracked_pid=$(cat "$PIDFILE" 2>/dev/null || true)
+            if [ -n "$tracked_pid" ] && kill -0 "$tracked_pid" 2>/dev/null; then
+                printf '%s\n' "$tracked_pid"
+            fi
+        fi
+        for pattern in "${TEAMCLAW_SERVICE_PATTERNS[@]}"; do
+            pgrep -f "$pattern" 2>/dev/null || true
+        done
+    } | awk '$1 ~ /^[0-9]+$/ {print $1}' | sort -u
+}
+
+stop_teamclaw_service_processes() {
+    mapfile -t TEAMCLAW_PIDS < <(get_teamclaw_service_pids)
+    if [ "${#TEAMCLAW_PIDS[@]}" -eq 0 ]; then
+        return 1
+    fi
+
+    echo "🧹 发现已有 TeamClaw 进程，先停止..."
+    for pid in "${TEAMCLAW_PIDS[@]}"; do
+        local cmd=""
+        cmd=$(ps -p "$pid" -o command= 2>/dev/null | sed 's/^[[:space:]]*//')
+        if [ -n "$cmd" ]; then
+            echo "  PID $pid: $cmd"
+        else
+            echo "  PID $pid"
+        fi
+        kill "$pid" 2>/dev/null || true
+    done
+
+    for i in $(seq 1 30); do
+        local still_running=0
+        for pid in "${TEAMCLAW_PIDS[@]}"; do
+            if kill -0 "$pid" 2>/dev/null; then
+                still_running=1
+                break
+            fi
+        done
+        if [ "$still_running" -eq 0 ]; then
+            break
+        fi
+        sleep 0.5
+    done
+
+    for pid in "${TEAMCLAW_PIDS[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "⚠️  进程 $pid 未响应，强制终止..."
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+    done
+
+    sleep 1
+    echo "✅ 旧进程已停止"
+    return 0
 }
 
 resolve_openclaw_cli() {
@@ -158,27 +274,8 @@ case "${1:-help}" in
             exit 1
         fi
 
-        # 先停止旧实例（复用 stop 逻辑）
-        if [ -f "$PIDFILE" ]; then
-            OLD_PID=$(cat "$PIDFILE")
-            if kill -0 "$OLD_PID" 2>/dev/null; then
-                echo "🧹 发现旧实例 (PID: $OLD_PID)，先停止..."
-                kill "$OLD_PID"
-                for i in $(seq 1 30); do
-                    if ! kill -0 "$OLD_PID" 2>/dev/null; then
-                        break
-                    fi
-                    sleep 0.5
-                done
-                if kill -0 "$OLD_PID" 2>/dev/null; then
-                    echo "⚠️  强制终止..."
-                    kill -9 "$OLD_PID" 2>/dev/null || true
-                    sleep 1
-                fi
-                echo "✅ 旧实例已停止"
-            fi
-            rm -f "$PIDFILE"
-        fi
+        stop_teamclaw_service_processes || true
+        rm -f "$PIDFILE"
 
         echo "🚀 启动 TeamBot (headless)..."
         export TEAMBOT_HEADLESS=1
@@ -188,6 +285,7 @@ case "${1:-help}" in
         echo "$LAUNCHER_PID" > "$PIDFILE"
         echo "✅ TeamBot 已在后台启动 (PID: $LAUNCHER_PID)"
         echo "   日志: $PROJECT_ROOT/logs/launcher.log"
+        echo "   如果当前终端 / CI / agent runner 会在命令返回后清理子进程，请改用: bash selfskill/scripts/run.sh start-foreground"
 
         # 等待服务就绪
         source config/.env 2>/dev/null || true
@@ -201,14 +299,7 @@ case "${1:-help}" in
                 echo "═══════════════════════════════════════════════════"
                 python scripts/cli.py status
                 echo ""
-                echo "📖 创建/管理 Team 前请先阅读以下文档:"
-                echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
-                echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
-                echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
-                echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
-                echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
-                echo ""
-                echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
+                print_teamclaw_docs_hint
                 exit 0
             fi
             echo -n "."
@@ -220,70 +311,70 @@ case "${1:-help}" in
         echo "═══════════════════════════════════════════════════"
         python scripts/cli.py status
         echo ""
-        echo "📖 创建/管理 Team 前请先阅读以下文档:"
-        echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
-        echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
-        echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
-        echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
-        echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
-        echo ""
-        echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
+        print_teamclaw_docs_hint
         exit 0
         ;;
+
+    start-foreground|start-fg)
+        if [ ! -f config/.env ]; then
+            echo "❌ 未找到 config/.env，请先运行: $0 configure --init 并配置必要参数" >&2
+            exit 1
+        fi
+
+        stop_teamclaw_service_processes || true
+        rm -f "$PIDFILE"
+
+        echo "🚀 前台启动 TeamBot (headless)..."
+        echo "   当前终端会持续占用；按 Ctrl+C 可停止所有服务"
+        export TEAMBOT_HEADLESS=1
+        exec python scripts/launcher.py
+        ;;
     stop)
-        if [ -f "$PIDFILE" ]; then
-            PID=$(cat "$PIDFILE")
-            if kill -0 "$PID" 2>/dev/null; then
-                echo "正在停止 TeamBot (PID: $PID)..."
-                kill "$PID"
-                for i in $(seq 1 30); do
-                    if ! kill -0 "$PID" 2>/dev/null; then
-                        break
-                    fi
-                    sleep 0.5
-                done
-                if kill -0 "$PID" 2>/dev/null; then
-                    echo "⚠️  强制终止..."
-                    kill -9 "$PID" 2>/dev/null
-                fi
-                echo "✅ 已停止"
-            else
-                echo "进程已不存在"
-            fi
+        if stop_teamclaw_service_processes; then
             rm -f "$PIDFILE"
+            echo "✅ TeamBot 已停止"
         else
-            echo "未找到 PID 文件，服务可能未运行"
+            rm -f "$PIDFILE" 2>/dev/null || true
+            echo "未找到 TeamClaw 进程，服务可能未运行"
         fi
         exit 0
         ;;
 
     status)
+        source config/.env 2>/dev/null || true
+
+        TRACKED_PID=""
         if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-            PID=$(cat "$PIDFILE")
-            echo "✅ TeamBot 正在运行 (PID: $PID)"
-            source config/.env 2>/dev/null || true
-            for port in ${PORT_AGENT:-51200} ${PORT_SCHEDULER:-51201} ${PORT_OASIS:-51202} ${PORT_FRONTEND:-51209}; do
-                if ss -tlnp 2>/dev/null | grep -q ":${port} " || netstat -tlnp 2>/dev/null | grep -q ":${port} "; then
-                    echo "  ✅ 端口 $port 已监听"
-                else
-                    echo "  ⚠️  端口 $port 未监听"
-                fi
-            done
-            print_wsl_access_hint
-            echo ""
-            echo "📖 创建/管理 Team 前请先阅读以下文档:"
-            echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
-            echo "   docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
-            echo "   docs/cli.md              - 完整 CLI 命令参考和示例"
-            echo "   docs/example_team.md     - 示例 Team 文件结构和内容"
-            echo "   docs/openclaw-commands.md - OpenClaw agent 集成命令"
-            echo ""
-            echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看详细用法"
-            exit 0
+            TRACKED_PID=$(cat "$PIDFILE")
+        fi
+
+        mapfile -t SERVICE_PIDS < <(get_teamclaw_service_pids)
+        if [ -n "$TRACKED_PID" ]; then
+            echo "✅ TeamBot 正在运行 (launcher PID: $TRACKED_PID)"
+        elif [ "${#SERVICE_PIDS[@]}" -gt 0 ]; then
+            rm -f "$PIDFILE" 2>/dev/null || true
+            echo "⚠️  检测到 TeamClaw 服务仍在运行，但 launcher PID 文件已失效"
+            echo "   活跃进程: ${SERVICE_PIDS[*]}"
+            echo "   这通常发生在前台启动，或由外部进程管理器接管 launcher 的场景"
         else
             echo "❌ TeamBot 未运行"
             exit 1
         fi
+
+        for port in ${PORT_AGENT:-51200} ${PORT_SCHEDULER:-51201} ${PORT_OASIS:-51202} ${PORT_FRONTEND:-51209}; do
+            LISTEN_PID=$(get_listening_pid_for_port "$port")
+            if [ -n "$LISTEN_PID" ]; then
+                echo "  ✅ 端口 $port 已监听 (PID: $LISTEN_PID)"
+            elif port_is_listening "$port"; then
+                echo "  ✅ 端口 $port 已监听"
+            else
+                echo "  ⚠️  端口 $port 未监听"
+            fi
+        done
+        print_wsl_access_hint
+        echo ""
+        print_teamclaw_docs_hint
+        exit 0
         ;;
 
     setup)
@@ -625,6 +716,7 @@ case "${1:-help}" in
         echo ""
         echo "命令:"
         echo "  start                          后台启动服务"
+        echo "  start-foreground               前台启动服务（适合受管终端 / CI / agent runner）"
         echo "  stop                           停止服务"
         echo "  status                         检查服务状态"
         echo "  start-tunnel                   启动公网隧道（自动下载 cloudflared）"
@@ -643,14 +735,7 @@ case "${1:-help}" in
         echo "  cli <command> [args]           命令行控制工具（chat/sessions/settings 等）"
         echo "  help                           显示此帮助"
         echo ""
-        echo "📖 创建/管理 Team 前请先阅读以下文档:"
-        echo "  docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
-        echo "  docs/create_workflow.md  - 创建 OASIS 工作流 YAML (图格式、人设类型、示例)"
-        echo "  docs/cli.md              - 完整 CLI 命令参考和示例"
-        echo "  docs/example_team.md     - 示例 Team 文件结构和内容"
-        echo "  docs/openclaw-commands.md - OpenClaw agent 集成命令"
-        echo ""
-        echo "💡 提示: 使用 'uv run scripts/cli.py <command> --help' 查看各命令的详细用法和相关文档"
+        print_teamclaw_docs_hint
         exit 0
         ;;
 

@@ -955,11 +955,204 @@ Long-term memory for this workspace.
 """,
 }
 
+TEAMCLAW_WORKSPACE_SKILL = "TeamClaw"
+TEAMCLAW_BLOCK_START = "<!-- TEAMCLAW AUTO START -->"
+TEAMCLAW_BLOCK_END = "<!-- TEAMCLAW AUTO END -->"
+
+
+def _teamclaw_run_prefix():
+    """返回当前平台的 TeamClaw 运维脚本前缀。"""
+    if os.name == "nt":
+        return "powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1"
+    return "bash selfskill/scripts/run.sh"
+
+
+def _teamclaw_openclaw_cmd():
+    """返回当前平台更稳妥的 OpenClaw 命令。"""
+    if os.name == "nt":
+        return "openclaw.cmd"
+    return "openclaw"
+
+
+def _teamclaw_skill_templates():
+    """生成 TeamClaw workspace skill 文件。"""
+    run_prefix = _teamclaw_run_prefix()
+    openclaw_cmd = _teamclaw_openclaw_cmd()
+    skill_root = os.path.join("skills", TEAMCLAW_WORKSPACE_SKILL)
+
+    return {
+        os.path.join(skill_root, "SKILL.md"): f"""\
+---
+name: TeamClaw
+description: Operate the local TeamClaw repository and services from this OpenClaw workspace. Use when the user asks to install, configure, start, stop, debug, or modify TeamClaw, or to manage TeamClaw's OpenClaw integration, teams, workflows, channels, or CLI.
+metadata:
+  short-description: Control the local TeamClaw repo
+---
+
+# TeamClaw
+
+Use this skill when the user wants you to control TeamClaw in `{PROJECT_ROOT}`.
+
+## First Read
+
+1. Read the operator entrypoint: `{os.path.join(PROJECT_ROOT, "SKILL.md")}`
+2. Use the doc router: `{os.path.join(PROJECT_ROOT, "docs", "index.md")}`
+3. Before code changes, read: `{os.path.join(PROJECT_ROOT, "docs", "repo-index.md")}`
+4. For OpenClaw integration, read: `{os.path.join(PROJECT_ROOT, "docs", "openclaw-commands.md")}`
+5. For command details, read [CLI Cheat Sheet](./references/cli.md) first, then `{os.path.join(PROJECT_ROOT, "docs", "cli.md")}` when you need full flags.
+
+## Working Rules
+
+- Run TeamClaw commands from `{PROJECT_ROOT}`.
+- Prefer `run.sh` / `run.ps1` and `uv run scripts/cli.py` over ad-hoc edits.
+- If OpenClaw was installed or reconfigured, run `{run_prefix} check-openclaw`.
+- Do not enable optional integrations, public exposure, or password users unless the user explicitly asks.
+- Before touching code, inspect only the files routed by `{os.path.join(PROJECT_ROOT, "docs", "repo-index.md")}` instead of scanning the whole repo.
+- When the user asks to operate TeamClaw, assume they want action, not just documentation.
+
+## Quick Entry Points
+
+- Service lifecycle and environment: [CLI Cheat Sheet](./references/cli.md)
+- Full TeamClaw command reference: `{os.path.join(PROJECT_ROOT, "docs", "cli.md")}`
+- OpenClaw install / binding / repair notes: `{os.path.join(PROJECT_ROOT, "docs", "openclaw-commands.md")}`
+""",
+        os.path.join(skill_root, "references", "cli.md"): f"""\
+# TeamClaw CLI Cheat Sheet
+
+Repository root: `{PROJECT_ROOT}`
+
+Run these commands from the TeamClaw repo root.
+
+## Service lifecycle
+
+- `{run_prefix} status`
+- `{run_prefix} start`
+- `{run_prefix} start-foreground`
+- `{run_prefix} stop`
+- `{run_prefix} restart`
+
+## Configuration
+
+- `{run_prefix} configure --init`
+- `{run_prefix} configure KEY VALUE`
+- `{run_prefix} auto-model`
+
+## OpenClaw sync and checks
+
+- `{run_prefix} check-openclaw`
+- `{run_prefix} check-openclaw-weixin`
+- `{run_prefix} bind-openclaw-channel main openclaw-weixin:<account_id>`
+- `{openclaw_cmd} gateway status`
+- `{openclaw_cmd} channels list --json`
+- `{openclaw_cmd} skills list --json`
+
+## TeamClaw repo-local CLI
+
+- `uv run scripts/cli.py status`
+- `uv run scripts/cli.py openclaw`
+- `uv run scripts/cli.py openclaw detail --name main`
+- `uv run scripts/cli.py openclaw channels`
+- `uv run scripts/cli.py openclaw bindings --agent main`
+- `uv run scripts/cli.py teams`
+- `uv run scripts/cli.py visual`
+
+## Reading order
+
+1. `{os.path.join(PROJECT_ROOT, "SKILL.md")}`
+2. `{os.path.join(PROJECT_ROOT, "docs", "index.md")}`
+3. `{os.path.join(PROJECT_ROOT, "docs", "repo-index.md")}` before code
+4. `{os.path.join(PROJECT_ROOT, "docs", "cli.md")}` for full flag details
+""",
+    }
+
+
+def _teamclaw_workspace_blocks():
+    """生成注入到 OpenClaw 核心 workspace 文件中的 TeamClaw 引导块。"""
+    run_prefix = _teamclaw_run_prefix()
+    skill_path = os.path.join("skills", TEAMCLAW_WORKSPACE_SKILL, "SKILL.md")
+    repo_skill = os.path.join(PROJECT_ROOT, "SKILL.md")
+    repo_index = os.path.join(PROJECT_ROOT, "docs", "repo-index.md")
+    repo_cli = os.path.join(PROJECT_ROOT, "docs", "cli.md")
+
+    return {
+        "BOOTSTRAP.md": f"""\
+## TeamClaw Bootstrap
+
+This workspace is paired with TeamClaw at `{PROJECT_ROOT}`.
+
+If the user wants you to operate TeamClaw, read `{skill_path}` and `{repo_skill}` after the basic identity bootstrap. Use them to learn the TeamClaw command surface before taking action.
+""",
+        "AGENTS.md": f"""\
+## TeamClaw Control
+
+This OpenClaw workspace is connected to TeamClaw at `{PROJECT_ROOT}`.
+
+When the user asks about TeamClaw, load the workspace skill `{TEAMCLAW_WORKSPACE_SKILL}` first. Then use `{repo_skill}` as the repo's own task router and `{repo_index}` before code changes.
+""",
+        "TOOLS.md": f"""\
+## TeamClaw CLI
+
+For TeamClaw tasks, run commands from `{PROJECT_ROOT}` and prefer the project wrappers over ad-hoc operations.
+
+- `{run_prefix} status`
+- `{run_prefix} start`
+- `{run_prefix} stop`
+- `{run_prefix} check-openclaw`
+- `uv run scripts/cli.py openclaw channels`
+- `uv run scripts/cli.py openclaw bindings --agent main`
+- Read `{repo_cli}` when you need full CLI flags.
+""",
+    }
+
+
+def _upsert_managed_block(filepath: str, block: str):
+    """向 Markdown 文件中写入可重复更新的自动管理块。"""
+    managed = (
+        f"{TEAMCLAW_BLOCK_START}\n"
+        f"{block.strip()}\n"
+        f"{TEAMCLAW_BLOCK_END}"
+    )
+
+    if os.path.exists(filepath):
+        with open(filepath, "r", encoding="utf-8") as f:
+            current = f.read()
+    else:
+        current = ""
+
+    if TEAMCLAW_BLOCK_START in current and TEAMCLAW_BLOCK_END in current:
+        start = current.find(TEAMCLAW_BLOCK_START)
+        end = current.find(TEAMCLAW_BLOCK_END, start)
+        if end < 0:
+            updated = current.rstrip()
+            updated = f"{updated}\n\n{managed}\n" if updated else f"{managed}\n"
+        else:
+            end += len(TEAMCLAW_BLOCK_END)
+            prefix = current[:start].rstrip()
+            suffix = current[end:].lstrip("\n")
+            parts = []
+            if prefix:
+                parts.append(prefix)
+            parts.append(managed)
+            if suffix:
+                parts.append(suffix.rstrip())
+            updated = "\n\n".join(parts) + "\n"
+    else:
+        base = current.rstrip()
+        updated = f"{base}\n\n{managed}\n" if base else f"{managed}\n"
+
+    if updated == current:
+        return False
+
+    with open(filepath, "w", encoding="utf-8") as f:
+        f.write(updated)
+    return True
+
 
 def init_workspace_templates(workspace_path: str | None = None):
     """初始化 OpenClaw workspace 默认模板文件。
 
-    只在文件不存在时创建，不会覆盖已有文件。
+    默认模板和 TeamClaw skill 只在文件不存在时创建；
+    TeamClaw 引导块会以可重复更新的方式注入到核心 workspace 文件。
     """
     if workspace_path is None:
         workspace_path = detect_workspace_path()
@@ -972,6 +1165,7 @@ def init_workspace_templates(workspace_path: str | None = None):
 
     created = []
     skipped = []
+    updated = []
 
     for filename, content in _WORKSPACE_TEMPLATES.items():
         filepath = os.path.join(workspace_path, filename)
@@ -982,13 +1176,31 @@ def init_workspace_templates(workspace_path: str | None = None):
                 f.write(content)
             created.append(filename)
 
+    for relpath, content in _teamclaw_skill_templates().items():
+        filepath = os.path.join(workspace_path, relpath)
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        if os.path.exists(filepath):
+            skipped.append(relpath)
+        else:
+            with open(filepath, "w", encoding="utf-8") as f:
+                f.write(content)
+            created.append(relpath)
+
+    for filename, block in _teamclaw_workspace_blocks().items():
+        filepath = os.path.join(workspace_path, filename)
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        if _upsert_managed_block(filepath, block):
+            updated.append(filename)
+
     # 输出结果
     print(f"\n🏠 Workspace 模板初始化: {workspace_path}")
     if created:
         print(f"   ✅ 新建 {len(created)} 个文件: {', '.join(created)}")
+    if updated:
+        print(f"   ♻️  更新 {len(updated)} 个文件: {', '.join(updated)}")
     if skipped:
         print(f"   ⏭️  跳过 {len(skipped)} 个已存在文件: {', '.join(skipped)}")
-    if not created and not skipped:
+    if not created and not skipped and not updated:
         print("   ℹ️ 无需初始化")
 
     return workspace_path

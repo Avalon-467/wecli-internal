@@ -96,6 +96,8 @@ bash selfskill/scripts/run.sh configure LLM_MODEL <model>
 bash selfskill/scripts/run.sh start
 ```
 
+For managed terminals, CI, or agent runners that reap child processes after the command exits, use `bash selfskill/scripts/run.sh start-foreground` and keep that session open instead of `start`.
+
 **Windows PowerShell**
 
 ```powershell
@@ -113,6 +115,8 @@ powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure L
 
 powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start
 ```
+
+For managed terminals or automation that reap child processes when the command returns, use `powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start-foreground` and keep that session attached.
 
 Open the UI at `http://127.0.0.1:<PORT_FRONTEND>`.
 On Windows, ports may be auto-remapped; trust `config/.env` or `run.ps1 status`.
@@ -299,6 +303,8 @@ bash selfskill/scripts/run.sh configure LLM_MODEL <model>
 bash selfskill/scripts/run.sh start
 ```
 
+如果你所在的受管终端、CI 或 agent runner 会在命令返回后清理子进程，请改用 `bash selfskill/scripts/run.sh start-foreground`，并保持该会话处于打开状态。
+
 **Windows PowerShell**
 
 ```powershell
@@ -316,6 +322,8 @@ powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure L
 
 powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start
 ```
+
+如果当前终端或自动化平台会在命令返回后回收子进程，请改用 `powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start-foreground`，并保持该会话不断开。
 
 启动后访问 `http://127.0.0.1:<PORT_FRONTEND>`。
 Windows 上端口可能自动换位，请以 `config/.env` 或 `run.ps1 status` 为准。

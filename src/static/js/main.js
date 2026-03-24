@@ -247,6 +247,11 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_openclaw_exists: 'Agent "{name}" 已存在，请换一个名称',
         orch_openclaw_name_required: '请输入 Agent 名称',
         orch_openclaw_name_invalid: '名称只允许字母、数字、下划线、连字符',
+        orch_oc_delete: '删除 Agent',
+        orch_oc_delete_confirm: '确定删除 OpenClaw Agent "{name}"？此操作会删除真实 Agent。',
+        orch_oc_delete_success: '已删除 OpenClaw Agent "{name}"',
+        orch_oc_delete_failed: '删除 OpenClaw Agent "{name}" 失败',
+        orch_oc_delete_main_blocked: 'main Agent 不能被删除',
         orch_oc_edit_files: '编辑核心文件',
         orch_oc_config: '配置',
         orch_oc_select_file: '← 点击文件查看/编辑',
@@ -773,6 +778,11 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_openclaw_exists: 'Agent "{name}" already exists, please choose another name',
         orch_openclaw_name_required: 'Agent name is required',
         orch_openclaw_name_invalid: 'Name must be alphanumeric (a-z, 0-9, -, _)',
+        orch_oc_delete: 'Delete Agent',
+        orch_oc_delete_confirm: 'Delete OpenClaw agent "{name}"? This removes the real agent.',
+        orch_oc_delete_success: 'Deleted OpenClaw agent "{name}"',
+        orch_oc_delete_failed: 'Failed to delete OpenClaw agent "{name}"',
+        orch_oc_delete_main_blocked: 'The main agent cannot be deleted',
         orch_oc_edit_files: 'Edit Core Files',
         orch_oc_config: 'Config',
         orch_oc_select_file: '← Click a file to view/edit',
@@ -5630,6 +5640,9 @@ async function loadTeamMembers() {
             const apiKey = meta.api_key || '';
             const model = meta.model || '';
             const headers = meta.headers || {};
+            const deleteTitle = (m.tag === 'openclaw' && !canDeleteOpenClawAgent(m.global_name || ''))
+                ? '从团队移除（main 不会被真实删除）'
+                : '删除成员';
             
             // For openclaw type, use the full orchestration config modal (files/tools/channels)
             const configBtn = m.tag === 'openclaw'
@@ -5644,7 +5657,7 @@ async function loadTeamMembers() {
                     <td class="font-mono text-xs text-gray-500">${escapeHtml(m.global_name || '-')}</td>
                     <td style="text-align:right;">
                         ${configBtn}
-                        <button onclick="deleteTeamMember('${m.type}', '${escapeHtml(m.global_name)}', '${escapeHtml(m.name)}', '${escapeHtml(m.tag || '')}')" class="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded hover:bg-red-50" title="删除成员">🗑️</button>
+                        <button onclick="deleteTeamMember('${m.type}', '${escapeHtml(m.global_name)}', '${escapeHtml(m.name)}', '${escapeHtml(m.tag || '')}')" class="text-red-500 hover:text-red-700 text-xs px-2 py-1 rounded hover:bg-red-50" title="${deleteTitle}">🗑️</button>
                     </td>
                 </tr>`;
         }).join('');
@@ -6179,11 +6192,36 @@ async function importFromHub() {
 // Track ongoing deletion to prevent double-clicks
 let _deletingTeamMember = false;
 
+function canDeleteOpenClawAgent(agentName) {
+    return !!agentName && agentName.toLowerCase() !== 'main';
+}
+
+async function removeTeamExternalMember(teamName, globalName) {
+    const resp = await fetch(`/teams/${encodeURIComponent(teamName)}/members/external`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ global_name: globalName })
+    });
+    const result = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        throw new Error(result.error || '删除失败');
+    }
+    return result;
+}
+
 async function deleteTeamMember(type, globalName, name, tag) {
     if (!currentGroupId) return;
     if (_deletingTeamMember) return; // Prevent double-click
-    
-    if (!confirm(`确定要删除成员 "${name}"？`)) {
+
+    const isOpenClaw = tag === 'openclaw';
+    const canDeleteRealOpenClaw = isOpenClaw && canDeleteOpenClawAgent(globalName || '');
+    const confirmMsg = isOpenClaw
+        ? (canDeleteRealOpenClaw
+            ? `确定要删除成员 "${name}"？\n这会同时删除真实的 OpenClaw Agent "${globalName}"。`
+            : `确定要将成员 "${name}" 从团队移除？\nmain Agent 不会被真实删除，只会解除团队绑定。`)
+        : `确定要删除成员 "${name}"？`;
+
+    if (!confirm(confirmMsg)) {
         return;
     }
     
@@ -6209,33 +6247,33 @@ async function deleteTeamMember(type, globalName, name, tag) {
                 const err = await resp.json();
                 throw new Error(err.error || '删除失败');
             }
-        } else if (tag === 'openclaw') {
-            // OpenClaw agent: only remove from external_agents.json (do NOT delete the agent itself)
-            const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members/external`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ global_name: globalName })
-            });
-            if (!resp.ok) {
-                const err = await resp.json();
-                throw new Error(err.error || '删除失败');
+        } else if (isOpenClaw) {
+            if (canDeleteRealOpenClaw) {
+                const agentResp = await fetch('/proxy_openclaw_remove', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: globalName })
+                });
+                const agentResult = await agentResp.json().catch(() => ({}));
+                if (!agentResp.ok || !agentResult.ok) {
+                    throw new Error(agentResult.error || '删除 OpenClaw Agent 失败');
+                }
             }
+            await removeTeamExternalMember(currentGroupId, globalName);
         } else {
             // External agent: remove from external_agents.json
-            const resp = await fetch(`/teams/${encodeURIComponent(currentGroupId)}/members/external`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ global_name: globalName })
-            });
-            if (!resp.ok) {
-                const err = await resp.json();
-                throw new Error(err.error || '删除失败');
-            }
+            await removeTeamExternalMember(currentGroupId, globalName);
         }
         
         // Use non-blocking toast instead of alert
         if (typeof orchToast === 'function') {
-            orchToast(`成员 "${name}" 已删除`);
+            if (isOpenClaw && canDeleteRealOpenClaw) {
+                orchToast(`成员 "${name}" 和 OpenClaw Agent 已删除`);
+            } else if (isOpenClaw) {
+                orchToast(`成员 "${name}" 已从团队移除`);
+            } else {
+                orchToast(`成员 "${name}" 已删除`);
+            }
         }
         
         // Reload the list - this will clear and re-render the table
@@ -6254,7 +6292,7 @@ async function deleteTeamMember(type, globalName, name, tag) {
     } finally {
         _deletingTeamMember = false;
         // Restore button states
-        const tbody = document.getElementById('team-members-tbody');
+        const tbody = document.getElementById('team-members-table-body');
         if (tbody) {
             const deleteBtns = tbody.querySelectorAll('button[onclick*="deleteTeamMember"]');
             deleteBtns.forEach(btn => {

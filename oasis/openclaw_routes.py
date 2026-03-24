@@ -874,15 +874,20 @@ async def remove_openclaw_agent(name: str = Query(...)):
     """删除 OpenClaw agent。"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
+    agent_name = (name or "").strip()
+    if not agent_name:
+        return JSONResponse({"ok": False, "error": "Agent name is required"}, status_code=400)
+    if agent_name.lower() == "main":
+        return JSONResponse({"ok": False, "error": "The main agent cannot be deleted"}, status_code=400)
 
     try:
         result = subprocess.run(
-            [_openclaw_bin, "agents", "delete", name, "--force", "--json"],
+            [_openclaw_bin, "agents", "delete", agent_name, "--force", "--json"],
             capture_output=True, text=True, timeout=15,
         )
         if result.returncode != 0:
             err = result.stderr.strip() or result.stdout.strip()
             return JSONResponse({"ok": False, "error": err[:500]}, status_code=500)
-        return {"ok": True, "message": f"Agent '{name}' removed"}
+        return {"ok": True, "message": f"Agent '{agent_name}' removed"}
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)

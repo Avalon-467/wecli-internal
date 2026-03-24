@@ -960,6 +960,11 @@ header {
     max-width: none;
     border-left: 0;
 }
+.oasis-panel.collapsed-panel.oasis-town-mode,
+.oasis-panel.collapsed-panel.oasis-town-chat-mode {
+    width: 48px;
+    min-width: 48px;
+}
 .oasis-panel:not(.oasis-town-mode) {
     background: #ffffff;
     border-left: 1px solid #e5e7eb;

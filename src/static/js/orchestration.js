@@ -81,6 +81,59 @@ function _orchTeamQuery() {
     return orch.teamName ? '?team=' + encodeURIComponent(orch.teamName) : '';
 }
 
+function orchCanDeleteExpert(exp) {
+    return !!exp && (exp.deletable === true || exp.source === 'custom' || exp.source === 'team');
+}
+
+function orchCanDeleteOpenClawAgent(agentName) {
+    return !!agentName && agentName.toLowerCase() !== 'main';
+}
+
+async function orchDeleteOpenClawAgent(agentName, options = {}) {
+    if (!orchCanDeleteOpenClawAgent(agentName)) {
+        orchToast(t('orch_oc_delete_main_blocked'));
+        return false;
+    }
+
+    const displayName = options.displayName || agentName;
+    if (!confirm(t('orch_oc_delete_confirm', { name: displayName }))) return false;
+
+    try {
+        const resp = await fetch('/proxy_openclaw_remove', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: agentName }),
+        });
+        const result = await resp.json().catch(() => ({}));
+        if (!resp.ok || !result.ok) {
+            throw new Error(result.error || 'Delete failed');
+        }
+
+        const teamName = options.teamName || '';
+        if (teamName) {
+            const unlinkResp = await fetch(`/teams/${encodeURIComponent(teamName)}/members/external`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ global_name: agentName }),
+            });
+            const unlinkResult = await unlinkResp.json().catch(() => ({}));
+            if (!unlinkResp.ok) {
+                throw new Error(unlinkResult.error || 'Failed to remove team mapping');
+            }
+            if (options.reloadMembers && typeof loadTeamMembers === 'function') {
+                await loadTeamMembers();
+            }
+        }
+
+        orchToast(t('orch_oc_delete_success', { name: displayName }));
+        await orchLoadOpenClawSessions();
+        return true;
+    } catch (e) {
+        orchToast(t('orch_oc_delete_failed', { name: displayName }) + ': ' + e.message);
+        return false;
+    }
+}
+
 // ── Team management functions ──
 function orchShowTeamButtons(show) {
     const btns = ['orch-team-create-btn'];
@@ -365,7 +418,7 @@ function orchInit() {
     }
 }
 
-// ── Load experts (public + custom) ──
+// ── Load experts (preset + user/team managed) ──
 async function orchLoadExperts() {
     try {
         const teamQ = orch.teamName ? '?team=' + encodeURIComponent(orch.teamName) : '';
@@ -396,12 +449,12 @@ function orchRenderExpertSidebar() {
     };
     const isZh = (typeof currentLang !== 'undefined' && currentLang === 'zh-CN');
 
-    // 所有非自定义专家都按 category 分组（公共专家用 _public 分类）
+    // 所有预设专家都按 category 分组（公共专家用 _public 分类）
     const expertsByCategory = {};
 
     orch.experts.forEach(exp => {
-        const isCustom = exp.source === 'custom' || exp.source === 'team';
-        if (isCustom) {
+        const isUserManaged = orchCanDeleteExpert(exp);
+        if (isUserManaged) {
             const card = _orchCreateExpertCard(exp, true);
             custList.appendChild(card);
         } else {
@@ -463,7 +516,7 @@ function _orchCreateExpertCard(exp, isCustom) {
     // 根据当前语言选择显示名称
     const _isZh = (typeof currentLang !== 'undefined' && currentLang === 'zh-CN');
     const displayName = _isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
-    card.innerHTML = `<span class="orch-emoji">${exp.emoji}</span><div style="min-width:0;flex:1;"><div class="orch-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</div><div class="orch-tag">${escapeHtml(exp.tag)}</div></div><span class="orch-temp">${exp.temperature||''}</span>${isCustom ? '<button class="orch-expert-del-btn" title="' + t('orch_ctx_delete') + '" style="font-size:10px;background:none;border:none;cursor:pointer;color:#dc2626;padding:0 2px;margin-left:2px;">✕</button>' : ''}`;
+    card.innerHTML = `<span class="orch-emoji">${exp.emoji}</span><div style="min-width:0;flex:1;"><div class="orch-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</div><div class="orch-tag">${escapeHtml(exp.tag)}</div></div><span class="orch-temp">${exp.temperature||''}</span>${isCustom ? '<button class="orch-card-delete-btn orch-expert-del-btn" title="' + t('orch_ctx_delete') + '">×</button>' : ''}`;
     orchBindCardEvents(card, {type:'expert', ...exp});
     if (isCustom) {
         card.querySelector('.orch-expert-del-btn').addEventListener('click', async (ev) => {
@@ -471,10 +524,14 @@ function _orchCreateExpertCard(exp, isCustom) {
             if (!confirm(t('orch_confirm_del_expert', {name: exp.name}))) return;
             try {
                 const _delTeamQ = orch.teamName ? '?team=' + encodeURIComponent(orch.teamName) : '';
-                await fetch('/proxy_visual/experts/custom/' + encodeURIComponent(exp.tag) + _delTeamQ, { method: 'DELETE' });
+                const resp = await fetch('/proxy_visual/experts/custom/' + encodeURIComponent(exp.tag) + _delTeamQ, { method: 'DELETE' });
+                const res = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(res.detail || res.error || 'Delete failed');
+                }
                 orchToast(t('orch_toast_expert_deleted', {name: exp.name}));
                 orchLoadExperts();
-            } catch(e) { orchToast(t('orch_toast_expert_del_fail')); }
+            } catch(e) { orchToast(t('orch_toast_expert_del_fail') + ': ' + e.message); }
         });
     }
     return card;
@@ -740,7 +797,7 @@ async function orchLoadOpenClawSessions() {
             }
             const title = yamlName + (a.is_default ? ' ⭐' : '');
 
-            card.innerHTML = `<span class="orch-emoji">🦞</span><div style="min-width:0;flex:1;"><div class="orch-name" title="${escapeHtml(agentName)}">${escapeHtml(title)}</div>${mdl ? '<div class="orch-tag" style="color:#10b981;font-family:monospace;">' + escapeHtml(mdl) + '</div>' : ''}${metaLine ? '<div class="orch-tag" style="color:#6b7280;font-size:9px;">' + escapeHtml(metaLine) + '</div>' : ''}</div><div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0;">${(orch.teamEnabled && orch.teamName) ? '<button class="orch-oc-snap-btn" data-agent="' + escapeHtml(agentName) + '" data-short="' + escapeHtml(yamlName) + '" title="Export to team snapshot" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">📤</button>' : ''}${agentWs ? '<button class="orch-oc-edit-btn" data-ws="' + escapeHtml(agentWs) + '" data-agent="' + escapeHtml(agentName) + '" title="' + t('orch_oc_edit_files') + '" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">📝</button>' : ''}<button class="orch-oc-cfg-btn" data-agent="${escapeHtml(agentName)}" title="${t('orch_oc_config')}" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">⚙️</button></div>`;
+            card.innerHTML = `<span class="orch-emoji">🦞</span><div style="min-width:0;flex:1;"><div class="orch-name" title="${escapeHtml(agentName)}">${escapeHtml(title)}</div>${mdl ? '<div class="orch-tag" style="color:#10b981;font-family:monospace;">' + escapeHtml(mdl) + '</div>' : ''}${metaLine ? '<div class="orch-tag" style="color:#6b7280;font-size:9px;">' + escapeHtml(metaLine) + '</div>' : ''}</div><div style="display:flex;flex-direction:column;gap:2px;flex-shrink:0;">${(orch.teamEnabled && orch.teamName) ? '<button class="orch-oc-snap-btn" data-agent="' + escapeHtml(agentName) + '" data-short="' + escapeHtml(yamlName) + '" title="Export to team snapshot" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">📤</button>' : ''}${agentWs ? '<button class="orch-oc-edit-btn" data-ws="' + escapeHtml(agentWs) + '" data-agent="' + escapeHtml(agentName) + '" title="' + t('orch_oc_edit_files') + '" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">📝</button>' : ''}<button class="orch-oc-cfg-btn" data-agent="${escapeHtml(agentName)}" title="${t('orch_oc_config')}" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;opacity:0.5;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.5">⚙️</button>${orchCanDeleteOpenClawAgent(agentName) ? '<button class="orch-oc-del-btn" data-agent="' + escapeHtml(agentName) + '" title="' + t('orch_oc_delete') + '" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;color:#dc2626;opacity:0.65;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.65">🗑️</button>' : ''}</div>`;
             // model format: agent:<name> (CLI uses --agent <name>, no session-id)
             const modelStr = 'agent:' + yamlName;
             const nodeData = {
@@ -767,6 +824,18 @@ async function orchLoadOpenClawSessions() {
                     orchShowAgentConfigModal(cfgBtn.dataset.agent);
                 });
                 cfgBtn.addEventListener('dblclick', (e) => e.stopPropagation());
+            }
+            const delBtn = card.querySelector('.orch-oc-del-btn');
+            if (delBtn) {
+                delBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    await orchDeleteOpenClawAgent(delBtn.dataset.agent, {
+                        teamName: orch.teamEnabled ? orch.teamName : '',
+                        displayName: delBtn.dataset.agent,
+                        reloadMembers: !!(orch.teamEnabled && orch.teamName),
+                    });
+                });
+                delBtn.addEventListener('dblclick', (e) => e.stopPropagation());
             }
             // Bind snapshot export button (team mode only)
             const snapBtn = card.querySelector('.orch-oc-snap-btn');
@@ -966,6 +1035,7 @@ async function orchOpenClawQuickConfig() {
             const profile = (a.tools && a.tools.profile) ? a.tools.profile : '-';
             const skillCount = a.skills_all ? '∞' : (a.skills ? a.skills.length : 0);
             const row = document.createElement('div');
+            row.className = 'orch-oc-quick-row';
             row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e5e7eb;border-radius:8px;cursor:pointer;transition:all .15s;background:#fff;';
             row.addEventListener('mouseenter', () => { row.style.background = '#eff6ff'; row.style.borderColor = '#93c5fd'; });
             row.addEventListener('mouseleave', () => { row.style.background = '#fff'; row.style.borderColor = '#e5e7eb'; });
@@ -975,8 +1045,24 @@ async function orchOpenClawQuickConfig() {
                     <div style="font-size:12px;font-weight:600;color:#1f2937;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(name)}${a.is_default ? ' <span style="color:#f59e0b;">⭐</span>' : ''}</div>
                     <div style="font-size:10px;color:#6b7280;">🔧${escapeHtml(profile)} · 🧩${skillCount}</div>
                 </div>
-                <span style="font-size:14px;color:#9ca3af;">→</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                    ${orchCanDeleteOpenClawAgent(name) ? '<button class="orch-oc-quick-del" data-agent="' + escapeHtml(name) + '" title="' + t('orch_oc_delete') + '" style="background:none;border:none;cursor:pointer;font-size:12px;padding:1px 3px;color:#dc2626;opacity:0.65;line-height:1;" onmouseenter="this.style.opacity=1" onmouseleave="this.style.opacity=0.65">🗑️</button>' : ''}
+                    <span style="font-size:14px;color:#9ca3af;">→</span>
+                </div>
             `;
+            const delBtn = row.querySelector('.orch-oc-quick-del');
+            if (delBtn) {
+                delBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const deleted = await orchDeleteOpenClawAgent(delBtn.dataset.agent, { displayName: delBtn.dataset.agent });
+                    if (!deleted) return;
+                    row.remove();
+                    if (!listEl.querySelector('.orch-oc-quick-row')) {
+                        statusEl.textContent = t('orch_oc_quick_empty');
+                        statusEl.style.color = '#9ca3af';
+                    }
+                });
+            }
             row.addEventListener('click', () => {
                 overlay.remove();
                 orchShowAgentConfigModal(name);
@@ -991,6 +1077,7 @@ async function orchOpenClawQuickConfig() {
 
 // ── Unified OpenClaw Agent Config Modal (Tabs: Core Files | Skills & Tools | Channels) ──
 async function orchShowAgentConfigModal(agentName, initialTab) {
+    const canDelete = orchCanDeleteOpenClawAgent(agentName);
     const overlay = document.createElement('div');
     overlay.className = 'orch-modal-overlay';
     overlay.id = 'orch-agent-config-overlay';
@@ -998,7 +1085,10 @@ async function orchShowAgentConfigModal(agentName, initialTab) {
         <div class="orch-modal" style="min-width:420px;max-width:750px;width:92vw;max-height:88vh;display:flex;flex-direction:column;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
                 <h3 style="margin:0;font-size:14px;">🦞 ${escapeHtml(agentName)}</h3>
-                <button id="orch-ucfg-close" style="background:none;border:none;font-size:18px;cursor:pointer;padding:2px 6px;color:#6b7280;">✕</button>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    ${canDelete ? '<button id="orch-ucfg-delete" style="padding:4px 10px;border-radius:6px;border:1px solid #fecaca;background:#fff1f2;color:#dc2626;cursor:pointer;font-size:11px;font-weight:600;">🗑️ ' + t('orch_oc_delete') + '</button>' : ''}
+                    <button id="orch-ucfg-close" style="background:none;border:none;font-size:18px;cursor:pointer;padding:2px 6px;color:#6b7280;">✕</button>
+                </div>
             </div>
             <div id="orch-ucfg-tabs" style="display:flex;gap:0;margin-bottom:10px;border-bottom:2px solid #e5e7eb;">
                 <button class="orch-ucfg-tab" data-tab="files" style="padding:6px 14px;font-size:11px;font-weight:600;border:none;cursor:pointer;background:none;border-bottom:2px solid transparent;margin-bottom:-2px;color:#6b7280;transition:all .15s;">📝 ${t('orch_oc_tab_files')}</button>
@@ -1027,6 +1117,19 @@ async function orchShowAgentConfigModal(agentName, initialTab) {
 
     overlay.querySelector('#orch-ucfg-close').addEventListener('click', closeConfigModal);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) closeConfigModal(); });
+    if (canDelete) {
+        overlay.querySelector('#orch-ucfg-delete').addEventListener('click', async () => {
+            const teamName = (orch.teamEnabled && orch.teamName)
+                ? orch.teamName
+                : ((typeof currentGroupId !== 'undefined' && currentGroupId) ? currentGroupId : '');
+            const deleted = await orchDeleteOpenClawAgent(agentName, {
+                teamName,
+                displayName: agentName,
+                reloadMembers: !!teamName,
+            });
+            if (deleted) closeConfigModal();
+        });
+    }
 
     // Tab switching
     let activeTab = initialTab || 'config';

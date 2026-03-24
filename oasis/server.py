@@ -619,6 +619,7 @@ async def list_experts(user_id: str = "", team: str = ""):
             "tag": c["tag"],
             "persona": persona_preview,
             "source": c.get("source", "public"),
+            "deletable": c.get("source", "public") not in {"public", "agency"},
         }
         # 双语名称：公共专家有 name_en，agency 专家有 name_zh
         if c.get("name_zh"):

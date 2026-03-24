@@ -220,6 +220,7 @@ function Show-Help {
     Write-Host "Commands:"
     Write-Host "  setup                          Install or update Python dependencies"
     Write-Host "  start                          Start services in the background"
+    Write-Host "  start-foreground               Start services in the foreground (best for managed terminals / CI / agent runners)"
     Write-Host "  stop                           Stop services"
     Write-Host "  status                         Show current service status"
     Write-Host "  add-user <name> <password>     Create or update a password user"
@@ -461,6 +462,8 @@ switch ($Command) {
         Write-Host "Logs:"
         Write-Host "  stdout: $stdoutLog"
         Write-Host "  stderr: $stderrLog"
+        Write-Host "If your terminal / CI / agent runner reaps child processes after the command exits, use:"
+        Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start-foreground"
         Write-Host "Waiting for http://127.0.0.1:$agentPort/v1/models ..."
 
         if (Wait-HttpEndpoint -Url "http://127.0.0.1:$agentPort/v1/models") {
@@ -505,6 +508,35 @@ switch ($Command) {
         exit 0
     }
 
+    "start-foreground" {
+        if (-not (Test-Path $envPath)) {
+            Write-Host "config/.env is missing. Run:"
+            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure --init"
+            exit 1
+        }
+
+        Stop-TeamClawServiceProcesses | Out-Null
+        Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+
+        $ports = Prepare-TeamClawPorts
+        if (-not $ports) {
+            exit 1
+        }
+
+        $python = Ensure-VenvPython -ProjectRoot $projectRoot
+        $env:MINI_TIMEBOT_HEADLESS = "1"
+        Write-Host "Starting TeamClaw in the foreground (headless) ..."
+        Write-Host "This session stays attached. Press Ctrl+C to stop all services."
+
+        Push-Location $projectRoot
+        try {
+            & $python "scripts\launcher.py"
+            exit $LASTEXITCODE
+        } finally {
+            Pop-Location
+        }
+    }
+
     "stop" {
         $stoppedTracked = Stop-TrackedProcess -PidFile $pidFile
         $stoppedChildren = Stop-TeamClawServiceProcesses
@@ -519,8 +551,10 @@ switch ($Command) {
 
     "status" {
         $ports = Get-TeamClawPortMap -EnvPath $envPath
+        $trackedRunning = Test-TrackedProcessRunning -PidFile $pidFile
+        $serviceProcesses = @(Get-TeamClawServiceProcesses)
 
-        if (-not (Test-TrackedProcessRunning -PidFile $pidFile)) {
+        if (-not $trackedRunning -and $serviceProcesses.Count -eq 0) {
             Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
             Write-Host "Service is not running."
             if (Test-Path $envPath) {
@@ -533,8 +567,17 @@ switch ($Command) {
             exit 1
         }
 
-        $pidValue = Get-TrackedProcessId -PidFile $pidFile
-        Write-Host "Service is running. PID: $pidValue"
+        if ($trackedRunning) {
+            $pidValue = Get-TrackedProcessId -PidFile $pidFile
+            Write-Host "Service is running. PID: $pidValue"
+        } else {
+            Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+            Write-Host "Service processes are running, but the tracked launcher PID is unavailable."
+            Write-Host "This usually happens after a foreground launch or when an external process manager owns the launcher."
+            foreach ($proc in $serviceProcesses) {
+                Write-Host "  PID $($proc.ProcessId): $($proc.CommandLine)"
+            }
+        }
 
         foreach ($entry in $ports.GetEnumerator()) {
             $listener = Get-ListeningPortInfo -Port $entry.Value

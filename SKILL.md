@@ -201,6 +201,8 @@ bash selfskill/scripts/run.sh configure LLM_MODEL <model>
 bash selfskill/scripts/run.sh start
 ```
 
+For managed terminals, CI, or agent runners that clean up child processes after the command exits, use `bash selfskill/scripts/run.sh start-foreground` and keep that session open instead of `start`.
+
 ### Windows PowerShell
 
 ```powershell
@@ -219,6 +221,8 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM
 
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
 ```
+
+For managed terminals or automation that reap child processes when the command returns, use `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start-foreground` and keep that session attached.
 
 ### Windows WSL Fallback
 
