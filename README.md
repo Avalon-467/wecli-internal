@@ -10,46 +10,6 @@
 
 > **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town live mode, multimodal I/O, bots, scheduled tasks, and one-click public access.**
 
-TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, and **Cloudflare Tunnel**.
-
-It is designed for both:
-
-- people who want a powerful local AI control center
-- AI coding agents that can clone the repo, read `SKILL.md`, and install / operate it autonomously
-
-## Why TeamClaw
-
-- **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
-- **Beyond single-agent chat**: build Teams from built-in agents, OpenClaw agents, and external API agents
-- **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
-- **Live observability built in**: switch active discussions into OASIS Town and watch / nudge them in real time from the chat tab
-- **Real operator features**: settings UI, group chat, scheduled tasks, voice input, TTS, login tokens, and public tunnel support
-- **Agent-first operations**: `SKILL.md` + `docs/index.md` + `docs/repo-index.md` let other coding agents install and manage TeamClaw with progressive disclosure
-
-## What You Can Do Today
-
-| Capability | What It Gives You |
-|---|---|
-| **OpenAI-compatible API** | Local chat completions endpoint for apps, tools, and clients |
-| **Web UI** | Chat, settings, OASIS panel, group chat, tunnel control |
-| **OASIS workflows** | Sequential, parallel, branching, and DAG-style expert orchestration |
-| **OASIS Town** | Turn a live OASIS topic into a pixel-town view in chat, with live residents, nudges, and ambient audio |
-| **Team system** | Public/private agents, personas, workflows, and Team snapshots |
-| **OpenClaw + external agents** | Bring in external runtimes and API-based agents |
-| **Multimodal I/O** | Images, files, voice input, TTS, provider-aware audio defaults |
-| **Bots** | Telegram and QQ integrations |
-| **Automation** | Scheduled tasks and long-running workflow execution |
-| **Remote access** | Cloudflare Tunnel plus login-token / password flows |
-| **Import / export** | Share or restore Teams and related assets |
-
-## Typical Use Cases
-
-- **Local AI workspace**: run a private AI assistant with a browser UI and OpenAI-compatible API
-- **Team debate and execution**: let multiple experts challenge, refine, and conclude on the same task
-- **Live debate observability**: watch an OASIS discussion as a pixel town in the chat tab and inject nudges while it is running
-- **AI integration hub**: connect bots, external agent runtimes, and other OpenAI-compatible clients
-- **Operational cockpit**: manage settings, ports, audio, workflows, public access, and users from one place
-
 ## Quick Start
 
 ### Install via AI Code CLI
@@ -131,6 +91,46 @@ python scripts/tunnel.py
 
 Or start it via the TeamClaw run scripts / frontend settings panel.
 
+TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, and **Cloudflare Tunnel**.
+
+It is designed for both:
+
+- people who want a powerful local AI control center
+- AI coding agents that can clone the repo, read `SKILL.md`, and install / operate it autonomously
+
+## Why TeamClaw
+
+- **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
+- **Beyond single-agent chat**: build Teams from built-in agents, OpenClaw agents, and external API agents
+- **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
+- **Live observability built in**: switch active discussions into OASIS Town and watch / nudge them in real time from the chat tab
+- **Real operator features**: settings UI, group chat, scheduled tasks, voice input, TTS, login tokens, and public tunnel support
+- **Agent-first operations**: `SKILL.md` + `docs/index.md` + `docs/repo-index.md` let other coding agents install and manage TeamClaw with progressive disclosure
+
+## What You Can Do Today
+
+| Capability | What It Gives You |
+|---|---|
+| **OpenAI-compatible API** | Local chat completions endpoint for apps, tools, and clients |
+| **Web UI** | Chat, settings, OASIS panel, group chat, tunnel control |
+| **OASIS workflows** | Sequential, parallel, branching, and DAG-style expert orchestration |
+| **OASIS Town** | Turn a live OASIS topic into a pixel-town view in chat, with live residents, nudges, and ambient audio |
+| **Team system** | Public/private agents, personas, workflows, and Team snapshots |
+| **OpenClaw + external agents** | Bring in external runtimes and API-based agents |
+| **Multimodal I/O** | Images, files, voice input, TTS, provider-aware audio defaults |
+| **Bots** | Telegram and QQ integrations |
+| **Automation** | Scheduled tasks and long-running workflow execution |
+| **Remote access** | Cloudflare Tunnel plus login-token / password flows |
+| **Import / export** | Share or restore Teams and related assets |
+
+## Typical Use Cases
+
+- **Local AI workspace**: run a private AI assistant with a browser UI and OpenAI-compatible API
+- **Team debate and execution**: let multiple experts challenge, refine, and conclude on the same task
+- **Live debate observability**: watch an OASIS discussion as a pixel town in the chat tab and inject nudges while it is running
+- **AI integration hub**: connect bots, external agent runtimes, and other OpenAI-compatible clients
+- **Operational cockpit**: manage settings, ports, audio, workflows, public access, and users from one place
+
 ## Product Highlights
 
 ### OASIS Orchestration
@@ -202,56 +202,6 @@ MIT License
 # TeamClaw
 
 > **一个 OpenAI 兼容的本地 AI 工作台：带 Team、多专家可视化编排、OASIS Town 实时模式、多模态输入输出、Bot、定时任务，以及一键公网访问。**
-
-TeamClaw 把这些能力放进了同一个项目里：
-
-- 本地 `/v1/chat/completions` 接口
-- 内置多专家编排引擎 **OASIS**
-- 聊天页里的 **OASIS Town** 实时像素小镇视图
-- 完整 Web UI
-- **OpenClaw** / 外部 API Agent 接入
-- **Telegram / QQ Bot**
-- **图片 / 文件 / 语音 / TTS**
-- **定时任务**
-- **Cloudflare Tunnel 公网访问**
-
-它同时适合两类人：
-
-- 想要一个本地 AI 控制台的个人或团队
-- 能自己读 `SKILL.md` 并自动安装 / 运维 TeamClaw 的 AI 编码 Agent
-
-## 为什么是 TeamClaw
-
-- **开箱就是 OpenAI 兼容接口**：本地 endpoint 可直接接各种客户端和工具
-- **不止单 Agent 对话**：把内置 Agent、OpenClaw Agent、外部 API Agent 组装成 Team
-- **自带可视化编排**：在 OASIS 里设计工作流，也可以直接保存 / 运行 YAML
-- **自带实时观战模式**：把正在进行的讨论切到 OASIS Town，在 chat tab 里实时观察并继续插入 nudge
-- **运维能力完整**：设置页、群聊、定时任务、语音输入、TTS、登录 token、公网隧道都在同一套里
-- **对 Agent 友好**：`SKILL.md` + `docs/index.md` + `docs/repo-index.md` 形成渐进式披露路径
-
-## 现在已经能做什么
-
-| 能力 | 价值 |
-|---|---|
-| **OpenAI 兼容 API** | 给应用、脚本、客户端提供本地模型入口 |
-| **Web UI** | 聊天、设置、OASIS 面板、群聊、隧道控制 |
-| **OASIS 工作流** | 顺序、并行、分支、DAG 风格的专家编排 |
-| **OASIS Town** | 把进行中的 OASIS 话题切到聊天页里的像素小镇实时视图，可边看边继续插入 nudge |
-| **Team 系统** | 公共 / 私有 Agent、人设、Workflow、Team 快照 |
-| **OpenClaw / 外部 Agent** | 接入外部运行时和 API 型 Agent |
-| **多模态 I/O** | 图片、文件、语音输入、TTS、provider-aware 音频默认值 |
-| **Bot 集成** | Telegram / QQ |
-| **自动化** | 定时任务、长流程工作流执行 |
-| **远程访问** | Cloudflare Tunnel + token / 密码登录 |
-| **导入导出** | 分享和恢复 Team 及相关资源 |
-
-## 典型使用场景
-
-- **本地 AI 工作台**：浏览器里直接用，也能给其他工具当 OpenAI 兼容后端
-- **多专家讨论与执行**：让多个专家相互挑战、补充、汇总结论
-- **实时观战与插话**：在 chat tab 里用像素小镇观察 OASIS 讨论进展，并在中途继续加 prompt
-- **AI 集成中枢**：接 Bot、接 OpenClaw、接外部 API Agent、接已有 OpenAI 客户端
-- **运维控制面板**：统一管理设置、音频、端口、用户、工作流和公网访问
 
 ## 快速开始
 
@@ -333,6 +283,56 @@ python scripts/tunnel.py
 ```
 
 也可以通过 TeamClaw 的运行脚本或前端设置页启动。
+
+TeamClaw 把这些能力放进了同一个项目里：
+
+- 本地 `/v1/chat/completions` 接口
+- 内置多专家编排引擎 **OASIS**
+- 聊天页里的 **OASIS Town** 实时像素小镇视图
+- 完整 Web UI
+- **OpenClaw** / 外部 API Agent 接入
+- **Telegram / QQ Bot**
+- **图片 / 文件 / 语音 / TTS**
+- **定时任务**
+- **Cloudflare Tunnel 公网访问**
+
+它同时适合两类人：
+
+- 想要一个本地 AI 控制台的个人或团队
+- 能自己读 `SKILL.md` 并自动安装 / 运维 TeamClaw 的 AI 编码 Agent
+
+## 为什么是 TeamClaw
+
+- **开箱就是 OpenAI 兼容接口**：本地 endpoint 可直接接各种客户端和工具
+- **不止单 Agent 对话**：把内置 Agent、OpenClaw Agent、外部 API Agent 组装成 Team
+- **自带可视化编排**：在 OASIS 里设计工作流，也可以直接保存 / 运行 YAML
+- **自带实时观战模式**：把正在进行的讨论切到 OASIS Town，在 chat tab 里实时观察并继续插入 nudge
+- **运维能力完整**：设置页、群聊、定时任务、语音输入、TTS、登录 token、公网隧道都在同一套里
+- **对 Agent 友好**：`SKILL.md` + `docs/index.md` + `docs/repo-index.md` 形成渐进式披露路径
+
+## 现在已经能做什么
+
+| 能力 | 价值 |
+|---|---|
+| **OpenAI 兼容 API** | 给应用、脚本、客户端提供本地模型入口 |
+| **Web UI** | 聊天、设置、OASIS 面板、群聊、隧道控制 |
+| **OASIS 工作流** | 顺序、并行、分支、DAG 风格的专家编排 |
+| **OASIS Town** | 把进行中的 OASIS 话题切到聊天页里的像素小镇实时视图，可边看边继续插入 nudge |
+| **Team 系统** | 公共 / 私有 Agent、人设、Workflow、Team 快照 |
+| **OpenClaw / 外部 Agent** | 接入外部运行时和 API 型 Agent |
+| **多模态 I/O** | 图片、文件、语音输入、TTS、provider-aware 音频默认值 |
+| **Bot 集成** | Telegram / QQ |
+| **自动化** | 定时任务、长流程工作流执行 |
+| **远程访问** | Cloudflare Tunnel + token / 密码登录 |
+| **导入导出** | 分享和恢复 Team 及相关资源 |
+
+## 典型使用场景
+
+- **本地 AI 工作台**：浏览器里直接用，也能给其他工具当 OpenAI 兼容后端
+- **多专家讨论与执行**：让多个专家相互挑战、补充、汇总结论
+- **实时观战与插话**：在 chat tab 里用像素小镇观察 OASIS 讨论进展，并在中途继续加 prompt
+- **AI 集成中枢**：接 Bot、接 OpenClaw、接外部 API Agent、接已有 OpenAI 客户端
+- **运维控制面板**：统一管理设置、音频、端口、用户、工作流和公网访问
 
 ## 产品亮点
 
