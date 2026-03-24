@@ -237,7 +237,7 @@ def _internal_auth_params(extra: dict | None = None):
 
 @app.route("/")
 def index():
-    """主页 - 默认跳转移动端群聊。支持通过 URL 参数携带 Token 自动登录。"""
+    """主页 - 默认跳转移动端群聊。有 redirect 参数时渲染登录页（避免循环）。支持通过 URL 参数携带 Token 自动登录。"""
     token = request.args.get('token', '')
     user_id = request.args.get('user', '')
     
@@ -249,6 +249,11 @@ def index():
             session.permanent = True
             # 重定向到首页（去除 URL 中的 token）
             return redirect('/')
+    
+    redirect_to = request.args.get('redirect', '')
+    if redirect_to:
+        # 登录页模式：渲染 index.html 供用户登录，登录后由前端跳转
+        return render_template("index.html")
     
     return redirect('/mobile_group_chat')
 
