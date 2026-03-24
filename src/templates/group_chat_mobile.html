@@ -5290,7 +5290,7 @@ async function doLogout() {
   if (!confirm(t('confirm_logout'))) return;
   try {
     await api('POST', '/proxy_logout');
-    window.location.href = '/?redirect=group_chat';
+window.location.href = '/studio?redirect=group_chat';
   } catch (e) {
     toast(t('logout_failed') + ': ' + e.message);
   }
@@ -5307,16 +5307,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.__currentUser = data.user_id;
       } else {
         // Not logged in — redirect to main page for login, with redirect back
-        window.location.href = '/?redirect=group_chat';
+window.location.href = '/studio?redirect=group_chat';
         return;
       }
     } else {
-      window.location.href = '/?redirect=group_chat';
+window.location.href = '/studio?redirect=group_chat';
       return;
     }
   } catch (e) {
     // Network error — redirect to main page
-    window.location.href = '/?redirect=group_chat';
+window.location.href = '/studio?redirect=group_chat';
     return;
   }
 

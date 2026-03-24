@@ -779,13 +779,14 @@ class GroupService:
             content_lower = req.content.lower()
             # Build list sorted by name length desc so longer names match first
             # (e.g. "@Code Reviewer" before "@Code")
+            # Include ALL members (agents + humans) so that @human also
+            # populates mentions, preventing broadcast to unrelated agents.
             name_gid_pairs: list[tuple[str, str]] = []
             for m in members:
-                if m.get("is_agent"):
-                    sname = (m.get("short_name") or "").strip()
-                    gid = m.get("global_id") or ""
-                    if sname and gid:
-                        name_gid_pairs.append((sname, gid))
+                sname = (m.get("short_name") or "").strip()
+                gid = m.get("global_id") or ""
+                if sname and gid:
+                    name_gid_pairs.append((sname, gid))
             name_gid_pairs.sort(key=lambda x: len(x[0]), reverse=True)
             for sname, gid in name_gid_pairs:
                 if f"@{sname.lower()}" in content_lower and gid not in resolved_mentions:
