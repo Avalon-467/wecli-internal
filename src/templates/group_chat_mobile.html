@@ -331,6 +331,7 @@
 
   /* ── Input bar ── */
   .input-bar-wrap {
+    position: relative;
     flex-shrink: 0;
     background: #f7f7f7;
     border-top: 0.5px solid #d5d5d5;
@@ -477,7 +478,7 @@
     background: var(--bg-card);
     border-radius: 12px;
     box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
-    z-index: 150;
+    z-index: 999;
     display: flex; flex-direction: column;
     opacity: 0; transform: translateY(20px);
     pointer-events: none;
@@ -691,16 +692,17 @@
 
   /* ── Workflow selector popup ── */
   .workflow-popup {
-    position: relative;
+    position: absolute;
     left: 0; right: 0;
+    bottom: 100%;
     max-height: 0;
     overflow: hidden;
     background: var(--bg-card);
+    border-radius: 12px 12px 0 0;
     box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
     z-index: 160;
     display: flex; flex-direction: column;
     transition: max-height 0.25s ease;
-    flex-shrink: 0;
   }
   .workflow-popup.show {
     max-height: 320px;
@@ -1260,17 +1262,17 @@
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
-  <!-- Workflow selector popup (inside chat-page for correct positioning) -->
-  <div class="workflow-popup" id="workflow-popup">
-    <div class="workflow-popup-header">
-      <span data-i18n="select_workflow">选择工作流</span>
-      <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
-    </div>
-    <div class="workflow-popup-body" id="workflow-list">
-      <!-- Workflow items will be rendered here -->
-    </div>
-  </div>
   <div class="input-bar-wrap">
+    <!-- Workflow selector popup (absolute positioned above input-bar-wrap) -->
+    <div class="workflow-popup" id="workflow-popup">
+      <div class="workflow-popup-header">
+        <span data-i18n="select_workflow">选择工作流</span>
+        <button class="oasis-header-btn" onclick="closeWorkflowPopup()">✕</button>
+      </div>
+      <div class="workflow-popup-body" id="workflow-list">
+        <!-- Workflow items will be rendered here -->
+      </div>
+    </div>
     <div class="attach-preview" id="attach-preview"></div>
     <div class="input-bar">
       <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" data-i18n-title="tip_workflow" title="选择工作流">Workflow</button>
@@ -1317,12 +1319,46 @@
     <button class="header-btn" onclick="refreshContacts()" data-i18n-title="tip_refresh" title="刷新" style="font-size:16px;">↻</button>
   </div>
   <div class="contacts-area" id="contacts-area">
-    <!-- 快捷入口：导入团队 + Team Studio -->
+    <!-- 快捷入口：导入团队 (inline) + Team Studio -->
     <div style="padding:8px 16px;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
-      <button onclick="showCreateGroupModal();setTimeout(()=>toggleImportPanel(),150)" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 0;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:8px;">
-        <span style="font-size:16px;">📦</span>
-        <span data-i18n="import_team">导入团队</span>
-      </button>
+      <!-- 导入团队 - 可展开面板 -->
+      <div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-card);">
+        <div onclick="toggleContactsImportPanel()" style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;cursor:pointer;user-select:none;background:var(--primary);border-radius:8px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:16px;">📦</span>
+            <span style="font-size:14px;font-weight:600;color:#fff;" data-i18n="import_team">导入团队</span>
+          </div>
+          <span id="contacts-import-arrow" style="font-size:12px;color:#fff;transition:transform .2s;">▼</span>
+        </div>
+        <div id="contacts-import-panel" style="display:none;border-top:1px solid var(--border);padding:12px 14px;">
+          <!-- 选项1: TeamClaw Hub -->
+          <div onclick="showContactsHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+            <span style="font-size:20px;">🌐</span>
+            <div>
+              <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_from_hub">从 TeamClaw Hub 导入</div>
+              <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="hub_desc">浏览并下载社区团队配置</div>
+            </div>
+          </div>
+          <!-- Hub 导入展开区 -->
+          <div id="contacts-hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+            <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
+            <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+              <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
+            </div>
+          </div>
+          <!-- 选项2: 上传导入 -->
+          <div onclick="document.getElementById('contacts-import-upload-input').click()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+            <span style="font-size:20px;">📁</span>
+            <div>
+              <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="upload_zip">上传 .zip 文件导入</div>
+              <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="upload_zip_desc">从本地选择团队快照文件</div>
+            </div>
+          </div>
+          <input type="file" id="contacts-import-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
+        </div>
+      </div>
       <button onclick="openTeamStudio()" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 0;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">
         <span style="font-size:16px;">🎨</span>
         <span data-i18n="team_studio">Team Studio</span>
@@ -2408,6 +2444,62 @@ function toggleImportPanel() {
     arrow.style.transform = '';
     // 收起时也关闭 hub 子面板
     document.getElementById('hub-import-area').style.display = 'none';
+  }
+}
+
+// ── Contacts page inline import panel ──
+function toggleContactsImportPanel() {
+  const panel = document.getElementById('contacts-import-panel');
+  const arrow = document.getElementById('contacts-import-arrow');
+  if (panel.style.display === 'none') {
+    panel.style.display = 'block';
+    arrow.style.transform = 'rotate(180deg)';
+  } else {
+    panel.style.display = 'none';
+    arrow.style.transform = '';
+    document.getElementById('contacts-hub-import-area').style.display = 'none';
+  }
+}
+
+function showContactsHubImport() {
+  const area = document.getElementById('contacts-hub-import-area');
+  area.style.display = area.style.display === 'none' ? 'block' : 'none';
+}
+
+async function importFromHubContacts() {
+  const raw = document.getElementById('contacts-hub-curl-input').value;
+  if (!raw.trim()) {
+    toast(t('please_paste_cmd'));
+    return;
+  }
+  // Reuse the same hub import logic
+  const { url, teamName } = _parseHubInput(raw);
+  if (!url) {
+    toast(t('invalid_url'));
+    return;
+  }
+  let finalTeam = teamName;
+  if (!finalTeam) {
+    finalTeam = prompt(t('enter_team_name'));
+    if (!finalTeam || !finalTeam.trim()) return;
+    finalTeam = finalTeam.trim();
+  }
+  if (!confirm(t('confirm_hub_import', {name: finalTeam}))) return;
+  toast(t('downloading_hub'));
+  try {
+    const resp = await fetch(`/api/import_from_hub`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ url, team_name: finalTeam })
+    });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    toast(t('import_success_select'));
+    document.getElementById('contacts-hub-curl-input').value = '';
+    // Refresh contacts
+    refreshContacts();
+  } catch (e) {
+    toast('❌ ' + e.message);
   }
 }
 

@@ -769,25 +769,27 @@ class GroupService:
         )
 
         # ── Auto-resolve @mentions from message content ──
-        # Parse @name patterns in content and resolve to global_id list
-        # This works for all channels (frontend, CLI, MCP send_to_group)
+        # Instead of regex-parsing @name tokens (which breaks on spaces /
+        # special chars), we fetch the member list first and then check
+        # whether "@<short_name>" appears anywhere in the content.
+        # This works for all channels (frontend, CLI, MCP send_to_group).
         resolved_mentions = list(req.mentions) if req.mentions else []
-        at_names = re.findall(r'@(\S+)', req.content)
-        if at_names:
+        if "@" in req.content:
             members = await list_group_members(self.group_db_path, group_id)
-            name_to_gid: dict[str, str] = {}
+            content_lower = req.content.lower()
+            # Build list sorted by name length desc so longer names match first
+            # (e.g. "@Code Reviewer" before "@Code")
+            name_gid_pairs: list[tuple[str, str]] = []
             for m in members:
                 if m.get("is_agent"):
                     sname = (m.get("short_name") or "").strip()
                     gid = m.get("global_id") or ""
                     if sname and gid:
-                        name_to_gid[sname.lower()] = gid
-            for atn in at_names:
-                atn_lower = atn.lower()
-                if atn_lower in name_to_gid:
-                    gid = name_to_gid[atn_lower]
-                    if gid not in resolved_mentions:
-                        resolved_mentions.append(gid)
+                        name_gid_pairs.append((sname, gid))
+            name_gid_pairs.sort(key=lambda x: len(x[0]), reverse=True)
+            for sname, gid in name_gid_pairs:
+                if f"@{sname.lower()}" in content_lower and gid not in resolved_mentions:
+                    resolved_mentions.append(gid)
         final_mentions = resolved_mentions if resolved_mentions else None
 
         # 用 sender_display (tag#type#short_name) 排除发送者自己
