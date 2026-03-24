@@ -6,8 +6,6 @@
 
 # TeamClaw
 
-[GitHub Repository](https://github.com/Avalon-467/Teamclaw)
-
 ![TeamClaw Poster](docs/poster.png)
 
 > **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town live mode, multimodal I/O, bots, scheduled tasks, and one-click public access.**
@@ -202,10 +200,6 @@ MIT License
 <a id="中文"></a>
 
 # TeamClaw
-
-[GitHub 仓库](https://github.com/Avalon-467/Teamclaw)
-
-![TeamClaw Poster](docs/poster.png)
 
 > **一个 OpenAI 兼容的本地 AI 工作台：带 Team、多专家可视化编排、OASIS Town 实时模式、多模态输入输出、Bot、定时任务，以及一键公网访问。**
 
