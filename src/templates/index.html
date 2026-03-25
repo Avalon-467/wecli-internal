@@ -167,6 +167,9 @@
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
+                        <div id="public-url-row" class="hamburger-panel-item uid-item" style="display:none;padding-top:0;padding-bottom:8px;">
+                            <input id="public-url-input" type="text" readonly onclick="this.select();document.execCommand('copy')" style="flex:1;font-size:11px;font-family:monospace;padding:5px 8px;border:1px solid #e5e7eb;border-radius:6px;background:#f3f4f6;color:#2563eb;cursor:pointer;outline:none;" title="Click to copy" />
+                        </div>
                         <div class="hamburger-panel-divider"></div>
                         <button class="hamburger-panel-item hamburger-logout" onclick="handleLogout(); closeHamburgerMenu();">
                             <span class="hamburger-item-icon">🚪</span>

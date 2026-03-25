@@ -576,6 +576,16 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tunnel_running: '✅ 隧道运行中',
         tunnel_stopped: '❌ 隧道未运行',
         tunnel_url_hint: '点击复制公网地址',
+
+        // OpenClaw 对话切换
+        oc_tab_internal: '🤖 TeamBot',
+        oc_tab_openclaw: '🦞 OpenClaw',
+        oc_select_agent: '-- 选择 Agent --',
+        oc_no_agents: '没有可用的 OpenClaw Agent',
+        oc_chatting_with: '正在与 {name} 对话',
+        oc_load_failed: '加载 OpenClaw Agent 失败',
+        oc_not_configured: 'OpenClaw 未配置',
+        oc_select_agent_hint: '请先选择一个 OpenClaw Agent',
     },
     'en': {
         // General
@@ -2566,18 +2576,21 @@ async function restartServices() {
 async function _syncPublicToggle() {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
+    const urlRow = document.getElementById('public-url-row');
+    const urlInput = document.getElementById('public-url-input');
     if (!toggle) return;
     try {
         const r = await fetch('/proxy_tunnel/status');
         const data = await r.json();
         toggle.checked = !!data.running;
         toggle.disabled = false;
-        if (data.running && data.public_domain) {
-            label.textContent = '🌐 ' + data.public_domain.replace(/^https?:\/\//, '').slice(0, 28);
-            label.title = data.public_domain;
-        } else {
-            label.textContent = '🌐';
-            label.title = '';
+        label.textContent = '🌐';
+        if (data.running && data.public_domain && urlRow && urlInput) {
+            urlRow.style.display = '';
+            urlInput.value = data.public_domain;
+            urlInput.title = t('tunnel_url_hint');
+        } else if (urlRow) {
+            urlRow.style.display = 'none';
         }
     } catch (e) {
         toggle.disabled = true;
@@ -2586,9 +2599,9 @@ async function _syncPublicToggle() {
 
 async function handlePublicToggle(checked) {
     const toggle = document.getElementById('public-toggle');
-    const label = document.getElementById('public-toggle-label');
+    const urlRow = document.getElementById('public-url-row');
     toggle.disabled = true;
-    label.textContent = checked ? '🌐 ' + t('public_starting') : '🌐 ' + t('public_stopping');
+    if (urlRow) urlRow.style.display = 'none';
     try {
         const endpoint = checked ? '/proxy_tunnel/start' : '/proxy_tunnel/stop';
         await fetch(endpoint, { method: 'POST' });
