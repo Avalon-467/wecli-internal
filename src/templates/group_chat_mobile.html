@@ -2423,6 +2423,7 @@ const I18N = {
     no_workflows: '暂无工作流',
     no_workflows_hint: '请在可视化编排中创建',
     wf_public: '公共',
+    wf_team_no_layouts: '该团队暂无已保存工作流',
     wf_selected: '✓ 已选择',
     wf_click_select: '点击选择作为上下文',
     team_task_label: 'Team Task',
@@ -2829,6 +2830,7 @@ const I18N = {
     no_workflows: 'No workflows',
     no_workflows_hint: 'Create one in Visual Orchestrator',
     wf_public: 'Public',
+    wf_team_no_layouts: 'No saved workflows for this team',
     wf_selected: '✓ Selected',
     wf_click_select: 'Click to select as context',
     team_task_label: 'Team Task',
@@ -4609,11 +4611,16 @@ async function loadWorkflows() {
     workflowGroups = [];
     if (globalLayouts.length) workflowGroups.push({ group: t('wf_public'), team: '', layouts: globalLayouts });
     teamResults.forEach(tr => {
-      if (tr.layouts.length) workflowGroups.push({ group: tr.team, team: tr.team, layouts: tr.layouts });
+      workflowGroups.push({ group: tr.team, team: tr.team, layouts: tr.layouts });
     });
+    // 与桌面端一致：默认展开全部分组，否则列表项全部被 CSS 隐藏，看起来像「只有 team 标题没有工作流」
+    workflowExpandedGroups = new Set(
+      workflowGroups.map((g) => (g.team || '__public__'))
+    );
   } catch (e) {
     console.error('Failed to load workflows:', e);
     workflowGroups = [];
+    workflowExpandedGroups = new Set();
   }
 }
 
@@ -4657,11 +4664,19 @@ function renderWorkflowList() {
         <span class="workflow-group-arrow">▶</span>
       </div>
       <div class="workflow-group-list${expanded ? ' expanded' : ''}">`;
-    for (const name of grp.layouts) {
-      const isSelected = selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === grp.team;
-      const teamVal = grp.team;
-      const dataTeam = teamVal ? esc(teamVal) : '';
-      html += `
+    if (!grp.layouts.length) {
+      html += `<div class="workflow-item" style="opacity:0.65;cursor:default;" onclick="event.stopPropagation();">
+          <div class="workflow-icon">📭</div>
+          <div class="workflow-info">
+            <div class="workflow-name workflow-desc">${t('wf_team_no_layouts')}</div>
+          </div>
+        </div>`;
+    } else {
+      for (const name of grp.layouts) {
+        const isSelected = selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === grp.team;
+        const teamVal = grp.team;
+        const dataTeam = teamVal ? esc(teamVal) : '';
+        html += `
         <div class="workflow-item ${isSelected ? 'selected' : ''}" onclick="selectWorkflow('${esc(name)}', '${dataTeam}')">
           <div class="workflow-icon">📋</div>
           <div class="workflow-info">
@@ -4669,6 +4684,7 @@ function renderWorkflowList() {
             <div class="workflow-desc">${isSelected ? t('wf_selected') : t('wf_click_select')}</div>
           </div>
         </div>`;
+      }
     }
     html += `</div></div>`;
   }

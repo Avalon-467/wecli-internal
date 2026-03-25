@@ -515,6 +515,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         wf_btn_label: '+ 工作流',
         wf_popup_title: '📋 选择工作流',
         wf_no_workflows: '暂无已保存的工作流',
+        wf_team_no_layouts: '该团队暂无已保存工作流',
         wf_cancel: '取消',
         wf_confirm: '添加',
         wf_context_prefix: '[工作流: {name}] ',
@@ -1068,6 +1069,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         wf_btn_label: '+ Workflow',
         wf_popup_title: '📋 Select Workflow',
         wf_no_workflows: 'No saved workflows',
+        wf_team_no_layouts: 'No saved workflows for this team',
         wf_cancel: 'Cancel',
         wf_confirm: 'Add',
         wf_context_prefix: '[Workflow: {name}] ',
@@ -3512,7 +3514,9 @@ async function showWorkflowPopup() {
         // Build grouped data: [{group, team, layouts}]
         const groups = [];
         if (globalLayouts.length) groups.push({ group: '(公共)', team: '', layouts: globalLayouts });
-        teamResults.forEach(tr => { if (tr.layouts.length) groups.push({ group: tr.team, team: tr.team, layouts: tr.layouts }); });
+        teamResults.forEach((tr) => {
+            groups.push({ group: tr.team, team: tr.team, layouts: tr.layouts });
+        });
 
         if (!groups.length) { alert(t('wf_no_workflows')); return; }
 
@@ -3544,6 +3548,14 @@ async function showWorkflowPopup() {
             header.innerHTML = `<span style="font-size:14px;">${grp.team ? '👥' : '🌐'}</span>${escapeHtml(grp.group)}`;
             listEl.appendChild(header);
 
+            if (!grp.layouts.length) {
+                const emptyRow = document.createElement('div');
+                emptyRow.className = 'orch-session-item';
+                emptyRow.style.cssText = 'padding:8px 12px 8px 24px;border-radius:8px;cursor:default;opacity:0.65;margin-bottom:2px;display:flex;align-items:center;gap:8px;font-size:12px;color:#6b7280;';
+                emptyRow.innerHTML = `<span style="font-size:14px;">📭</span><span style="flex:1;">${escapeHtml(t('wf_team_no_layouts'))}</span>`;
+                listEl.appendChild(emptyRow);
+                continue;
+            }
             for (const name of grp.layouts) {
                 const item = document.createElement('div');
                 item.className = 'orch-session-item';
