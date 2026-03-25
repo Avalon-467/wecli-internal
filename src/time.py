@@ -25,11 +25,11 @@ load_dotenv(dotenv_path=os.path.join(root_dir, "config", ".env"))
 
 
 def _server_host() -> str:
-    """Expose services to the Windows host when running inside WSL."""
+    """Bind address for the scheduler. Default localhost; set TEAMCLAW_SERVER_HOST=0.0.0.0 to expose on all interfaces."""
     explicit_host = os.getenv("TEAMCLAW_SERVER_HOST", "").strip()
     if explicit_host:
         return explicit_host
-    return "0.0.0.0" if os.getenv("WSL_DISTRO_NAME") else "127.0.0.1"
+    return "127.0.0.1"
 
 # 确保目录存在
 os.makedirs(os.path.dirname(TASKS_FILE), exist_ok=True)
