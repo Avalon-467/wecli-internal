@@ -92,6 +92,16 @@
     border-radius: 6px; padding: 0 6px; white-space: nowrap; flex-shrink: 0;
   }
   .header-btn:active { background: rgba(0,0,0,0.06); }
+  .header-btn.with-label {
+    gap: 4px;
+    min-width: auto;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .header-btn.with-label .btn-label {
+    font-size: 12px;
+    font-weight: 600;
+  }
   .header-back-btn {
     display: flex; align-items: center; justify-content: center;
     min-width: 40px; height: 36px; padding: 0 8px; border: none; background: none;
@@ -450,6 +460,44 @@
     font-size: 12px; line-height: 18px; text-align: center;
     cursor: pointer; border: none;
   }
+  .context-preview {
+    display: none;
+    padding: 6px 10px 2px;
+    gap: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .context-preview.show { display: flex; }
+  .context-preview-item {
+    display: inline-flex;
+    align-items: center;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    border-radius: 999px;
+    padding: 5px 10px;
+    gap: 6px;
+    max-width: 260px;
+    color: #9a3412;
+    flex-shrink: 0;
+  }
+  .context-preview-item .context-icon { font-size: 14px; }
+  .context-preview-item .context-name {
+    font-size: 12px;
+    max-width: 190px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .context-preview-item .context-remove {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: none;
+    background: rgba(154,52,18,0.12);
+    color: #9a3412;
+    font-size: 11px; line-height: 16px; text-align: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
   .input-bar {
     height: var(--input-h);
     display: flex; align-items: center;
@@ -508,10 +556,10 @@
     object-fit: contain; border-radius: 4px;
   }
 
-  /* ── Chat Actions Sheet (WeChat style) ── */
+  /* ── Chat Actions Menu (inline popup) ── */
   .chat-actions-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.4);
+    background: transparent;
     z-index: 250;
     opacity: 0; pointer-events: none;
     transition: opacity 0.2s;
@@ -521,19 +569,33 @@
   }
   .chat-actions-sheet {
     position: fixed;
-    bottom: -400px; left: 0; right: 0;
+    top: calc(env(safe-area-inset-top, 0px) + 52px);
+    right: calc(50% - min(50vw, 240px) + 12px);
+    left: auto;
+    bottom: auto;
+    width: min(220px, calc(100vw - 24px));
     background: var(--bg-card);
-    border-radius: 12px 12px 0 0;
+    border-radius: 14px;
+    border: 1px solid rgba(0,0,0,0.06);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
     z-index: 251;
-    transition: bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    transform: translateY(-8px) scale(0.98);
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
   }
-  .chat-actions-sheet.show { bottom: 0; }
+  .chat-actions-sheet.show {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
   .chat-action-item {
     display: flex; align-items: center;
-    padding: 14px 20px;
+    padding: 13px 16px;
     border-bottom: 0.5px solid var(--border);
     cursor: pointer; font-size: 16px;
+    background: var(--bg-card);
   }
   .chat-action-item:last-child { border-bottom: none; }
   .chat-action-item:active { background: #f0f0f0; }
@@ -666,8 +728,8 @@
     cursor: pointer; display: flex;
     align-items: center; justify-content: center;
     flex-shrink: 0; border-radius: 50%;
-    color: #666; font-size: 26px; line-height: 1;
-    transition: background 0.15s;
+    color: #666; font-size: 20px; line-height: 1;
+    transition: background 0.15s, color 0.15s, transform 0.15s;
   }
   .workflow-btn:active { background: rgba(0,0,0,0.06); }
   .workflow-btn.active { color: var(--primary); }
@@ -788,6 +850,147 @@
   .create-menu-item .menu-icon { font-size: 18px; flex-shrink: 0; }
   .create-menu-item .menu-label { flex: 1; }
 
+  .side-panel-overlay.drawer-overlay {
+    background: rgba(0,0,0,0.2);
+    z-index: 229;
+  }
+  .side-drawer.drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: min(320px, calc(100vw - 24px));
+    max-width: calc(100vw - 12px);
+    min-width: min(280px, calc(100vw - 12px));
+    background: var(--bg);
+    box-shadow: -8px 0 24px rgba(0,0,0,0.12);
+    border-left: 0.5px solid var(--border);
+    z-index: 230;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  }
+  .side-drawer.drawer.show { opacity: 1; pointer-events: auto; }
+  .side-panel-form {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .side-panel-section {
+    padding: 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .side-panel-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .side-panel-field + .side-panel-field { margin-top: 14px; }
+  .side-panel-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .side-panel-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 15px;
+    background: var(--bg-card);
+    color: var(--text);
+  }
+  .side-panel-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(7,193,96,0.08);
+  }
+  .side-panel-tag-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .side-panel-tag-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  }
+  .side-panel-tag-option:active {
+    background: #f4f4f4;
+  }
+  .side-panel-tag-option.selected {
+    border-color: rgba(7,193,96,0.55);
+    background: rgba(7,193,96,0.08);
+    box-shadow: 0 0 0 2px rgba(7,193,96,0.08);
+  }
+  .side-panel-tag-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #dbeafe, #dcfce7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .side-panel-tag-info {
+    min-width: 0;
+    flex: 1;
+  }
+  .side-panel-tag-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .side-panel-tag-meta {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .side-panel-tag-empty {
+    padding: 14px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    background: rgba(0,0,0,0.02);
+  }
+  .side-panel-hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .side-panel-primary-btn {
+    width: 100%;
+    padding: 12px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .side-panel-primary-btn:active { opacity: 0.88; }
+
   /* ── Agent Detail (WeChat style full-screen sub-page) ── */
   .agent-detail-overlay {
     position: fixed; inset: 0; z-index: 10000;
@@ -861,20 +1064,6 @@
   .msg-avatar.clickable:hover { opacity: .8; }
   .member-avatar.clickable:hover { opacity: .8; }
 
-  /* ── Add Agent Modal (centered overlay) ── */
-  .add-agent-modal-overlay {
-    position: fixed; inset: 0; z-index: 10000;
-    background: rgba(0,0,0,.45);
-    display: flex; align-items: center; justify-content: center;
-  }
-  .add-agent-modal-dialog {
-    background: var(--bg-card); border-radius: 14px;
-    width: 92vw; max-width: 400px; max-height: 85vh;
-    display: flex; flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0,0,0,.2);
-    overflow: hidden;
-  }
-
   /* ── Workflow selector popup ── */
   .workflow-popup {
     position: absolute;
@@ -928,15 +1117,79 @@
     text-align: center; padding: 30px;
     color: var(--text-hint); font-size: 14px;
   }
+  .workflow-group {
+    border-bottom: 1px solid var(--border);
+  }
+  .workflow-group-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #fafafa;
+    cursor: pointer;
+    user-select: none;
+  }
+  .workflow-group-header:active {
+    background: #f0f0f0;
+  }
+  .workflow-group-icon {
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .workflow-group-name {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .workflow-group-count {
+    font-size: 11px;
+    color: var(--text-hint);
+  }
+  .workflow-group-arrow {
+    font-size: 11px;
+    color: var(--text-hint);
+    transition: transform 0.2s ease;
+  }
+  .workflow-group-header.expanded .workflow-group-arrow {
+    transform: rotate(90deg);
+  }
+  .workflow-group-list {
+    display: none;
+  }
+  .workflow-group-list.expanded {
+    display: block;
+  }
 
-  /* ── OASIS Sidebar (WeChat full-screen sub-page) ── */
+  /* ── OASIS Sidebar (right-side overlay drawer) ── */
+  .oasis-sidebar-overlay {
+    position: absolute; inset: 0;
+    background: rgba(0,0,0,0.2);
+    z-index: 299;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .oasis-sidebar-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
   .oasis-sidebar {
-    position: fixed; inset: 0;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: min(var(--oasis-width), calc(100% - 44px));
+    max-width: calc(100% - 20px);
+    min-width: min(280px, calc(100% - 20px));
     background: var(--bg);
     z-index: 300;
     display: flex; flex-direction: column;
     transform: translateX(100%);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border-left: 0.5px solid var(--border);
+    box-shadow: -8px 0 24px rgba(0,0,0,0.12);
   }
   .oasis-sidebar.show { transform: translateX(0); }
 
@@ -1259,6 +1512,12 @@
     border: 1px solid var(--border); border-radius: 6px;
     font-size: 14px; background: var(--bg-card);
   }
+  .contacts-team-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
   .contact-section-title {
     padding: 6px 16px;
     font-size: 12px; font-weight: 600; color: var(--text-secondary);
@@ -1278,11 +1537,30 @@
   .contact-avatar.oasis { background: #409eff; }
   .contact-avatar.ext { background: #e6a23c; }
   .contact-avatar.expert { background: #67c23a; }
-  .contact-avatar.preset { background: #67c23a; }
+  .contact-avatar.custom { background: linear-gradient(135deg, #8b5cf6, #ec4899); }
+  .contact-avatar.preset { background: linear-gradient(135deg, #0ea5e9, #14b8a6); }
+  .contact-item.expert-item {
+    background: linear-gradient(90deg, rgba(139,92,246,0.08), rgba(236,72,153,0.03));
+  }
+  .contact-item.expert-item:active {
+    background: linear-gradient(90deg, rgba(139,92,246,0.14), rgba(236,72,153,0.08));
+  }
   .contact-name { margin-left: 12px; font-size: 16px; flex: 1; }
   .contact-tag {
     font-size: 11px; padding: 2px 6px; border-radius: 3px;
     color: var(--text-secondary); background: #f0f0f0;
+  }
+  .contact-type-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 999px;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+  .contact-type-pill.prompt {
+    color: #7c3aed;
+    background: rgba(124,58,237,0.12);
   }
   .contacts-empty {
     display: flex; flex-direction: column;
@@ -1570,7 +1848,7 @@
           <span class="menu-label" data-i18n="create_new_group">创建新群聊</span>
         </button>
       </div>
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <button class="header-btn with-label" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span><span class="btn-label" data-i18n="team_task_label">Team Task</span></button>
     </div>
   </div>
   <div class="chat-search-bar">
@@ -1590,7 +1868,7 @@
     </button>
     <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;margin-left:auto;">
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <button class="header-btn with-label" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span><span class="btn-label" data-i18n="team_task_label">Team Task</span></button>
       <button class="header-btn" id="chat-more-btn" onclick="toggleChatActions()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
@@ -1606,10 +1884,11 @@
         <!-- Workflow items will be rendered here -->
       </div>
     </div>
+    <div class="context-preview" id="context-preview"></div>
     <div class="attach-preview" id="attach-preview"></div>
     <div class="mc-audio-preview" id="mc-audio-preview"></div>
     <div class="input-bar">
-      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" data-i18n-title="tip_workflow" title="选择工作流">⊕</button>
+      <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" data-i18n-title="tip_workflow" title="选择工作流">🏛️</button>
       <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" data-i18n-title="tip_attach" title="添加附件">📎</button>
       <input type="file" id="attach-file-input" multiple accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.json,.zip" style="display:none" onchange="handleAttachFiles(this.files)">
       <textarea id="msg-input" data-i18n="input_placeholder" placeholder="输入消息…" rows="1"
@@ -1621,7 +1900,7 @@
   </div>
 </div>
 
-<!-- ═══════════════ Chat Actions Sheet (WeChat style bottom popup) ═══════════════ -->
+<!-- ═══════════════ Chat Actions Menu (inline popup) ═══════════════ -->
 <div class="chat-actions-overlay" id="chat-actions-overlay" onclick="closeChatActions()"></div>
 <div class="chat-actions-sheet" id="chat-actions-sheet">
   <div class="chat-action-item" onclick="closeChatActions(); toggleDrawer();">
@@ -1698,11 +1977,12 @@
       <input type="file" id="contacts-import-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
     </div>
     <!-- 添加 Agent -->
-    <div onclick="showContactsExpertsModal()" style="display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;user-select:none;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
+    <div onclick="showCreateAgentModal(document.getElementById('contacts-team-select').value)" style="display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;user-select:none;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
       <span style="font-size:18px;">🤖</span>
       <span style="font-size:15px;font-weight:500;color:var(--text);" data-i18n="contacts_experts_btn">添加 Agent</span>
     </div>
     <div class="contacts-team-switcher">
+      <span class="contacts-team-label" data-i18n="select_team_label">选择team</span>
       <select id="contacts-team-select" onchange="loadContactsForTeam()">
         <option value="" data-i18n="public_agent">公共 Agent</option>
       </select>
@@ -1823,41 +2103,46 @@
 </div>
 
 <!-- ═══════════════ Create Agent Modal ═══════════════ -->
-<div class="drawer-overlay" id="create-agent-overlay" onclick="if(event.target===this)closeCreateAgentModal()"></div>
-<div class="drawer" id="create-agent-modal">
+<div class="drawer-overlay side-panel-overlay" id="create-agent-overlay" onclick="if(event.target===this)closeCreateAgentModal()"></div>
+<div class="drawer side-drawer" id="create-agent-modal">
   <div class="drawer-header">
     <button class="drawer-header-back" onclick="closeCreateAgentModal()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
     </button>
     <span class="drawer-header-title" data-i18n="create_new_agent">创建新Agent</span>
   </div>
-  <div class="drawer-body" style="padding:16px;">
-    <div style="margin-bottom:16px;">
-      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_name_label">Agent 名称</label>
-      <input type="text" id="create-agent-name" placeholder="my_agent" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateAgent()">
+  <div class="drawer-body">
+    <div class="side-panel-form">
+      <div class="side-panel-section">
+        <div class="side-panel-field">
+          <label class="side-panel-label" data-i18n="agent_tag_label">Tag 标签（人设prompt） <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
+          <input type="hidden" id="create-agent-tag" value="">
+          <div id="create-agent-tag-list" class="side-panel-tag-list">
+            <div class="side-panel-tag-empty" data-i18n="loading">加载中...</div>
+          </div>
+        </div>
+        <div class="side-panel-field">
+          <label class="side-panel-label" data-i18n="agent_name_label">Agent 名称</label>
+          <input type="text" id="create-agent-name" class="side-panel-input" placeholder="my_agent" onkeydown="if(event.key==='Enter')submitCreateAgent()">
+        </div>
+        <div class="side-panel-field">
+          <label class="side-panel-label" data-i18n="agent_team_label">所属团队 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
+          <select id="create-agent-team" class="side-panel-input" onchange="onCreateAgentTeamChange()">
+            <option value="" data-i18n="public_agent">公共 Agent</option>
+          </select>
+        </div>
+      </div>
+      <div class="side-panel-section">
+        <div class="side-panel-hint" data-i18n="create_agent_hint">💡 创建后将自动开启与该 Agent 的私聊对话</div>
+      </div>
+      <button onclick="submitCreateAgent()" class="side-panel-primary-btn" data-i18n="create_agent_btn">🤖 创建 Agent</button>
     </div>
-    <div style="margin-bottom:16px;">
-      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_tag_label">Tag 标签 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
-      <select id="create-agent-tag" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);">
-        <option value="" data-i18n="tag_none">(无)</option>
-      </select>
-    </div>
-    <div style="margin-bottom:16px;">
-      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_team_label">所属团队 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
-      <select id="create-agent-team" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);">
-        <option value="" data-i18n="public_agent">公共 Agent</option>
-      </select>
-    </div>
-    <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:8px;border:1px solid var(--border);">
-      <div style="font-size:12px;color:var(--text-hint);" data-i18n="create_agent_hint">💡 创建后将自动开启与该 Agent 的私聊对话</div>
-    </div>
-    <button onclick="submitCreateAgent()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_agent_btn">🤖 创建 Agent</button>
   </div>
 </div>
 
 <!-- ═══════════════ Create Group Modal ═══════════════ -->
-<div class="drawer-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
-<div class="drawer" id="create-modal">
+<div class="drawer-overlay side-panel-overlay" id="create-modal-overlay" onclick="if(event.target===this)closeCreateModal()"></div>
+<div class="drawer side-drawer" id="create-modal">
   <div class="drawer-header">
     <button class="drawer-header-back" onclick="closeCreateModal()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -1936,21 +2221,23 @@
   <div class="drawer-body" id="member-list"></div>
 </div>
 
-<!-- Add Agent Modal -->
-<div id="add-agent-overlay" class="add-agent-modal-overlay" style="display:none;" onclick="if(event.target===this)closeAddAgentModal()">
-  <div class="add-agent-modal-dialog">
-    <div class="agent-detail-header" style="background:var(--bg-card);">
-      <button class="agent-detail-close" onclick="closeAddAgentModal()">
+<!-- Add Agent Sidebar -->
+<div class="drawer-overlay side-panel-overlay" id="add-agent-overlay" onclick="if(event.target===this)closeAddAgentModal()"></div>
+<div class="drawer side-drawer" id="add-agent-modal">
+  <div class="drawer-header">
+      <button class="drawer-header-back" onclick="closeAddAgentModal()">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <h3 data-i18n="add_members_title">➕ 添加成员</h3>
+      <span class="drawer-header-title" data-i18n="add_members_title">➕ 添加成员</span>
     </div>
-    <div id="add-agent-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
+    <div class="drawer-body" style="padding:0;display:flex;flex-direction:column;">
+      <div id="add-agent-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <span class="contacts-team-label" data-i18n="select_team_label">选择team</span>
       <select id="add-agent-team-select" onchange="loadAddAgentMembers()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-size:14px;">
         <option value="" data-i18n="loading">加载中...</option>
       </select>
-    </div>
-    <div class="agent-detail-body" id="add-agent-body" style="max-height:50vh;overflow-y:auto;">
+      </div>
+    <div class="agent-detail-body" id="add-agent-body" style="flex:1;overflow-y:auto;">
       <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
     <div id="add-agent-footer" style="padding:12px;border-top:1px solid var(--border);display:none;">
@@ -1960,19 +2247,23 @@
   </div>
 </div>
 
-<!-- Contacts Experts Modal (browse custom & public experts) -->
-<div id="contacts-experts-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeContactsExpertsModal()">
-  <div class="agent-detail-dialog" style="max-width:420px;max-height:85vh;">
-    <div class="agent-detail-header">
-      <h3 data-i18n="contacts_experts_title">🤖 自定义专家 & 公共专家</h3>
-      <button class="agent-detail-close" onclick="closeContactsExpertsModal()">&times;</button>
+<!-- Contacts Experts Sidebar -->
+<div class="drawer-overlay side-panel-overlay" id="contacts-experts-overlay" onclick="if(event.target===this)closeContactsExpertsModal()"></div>
+<div class="drawer side-drawer" id="contacts-experts-modal">
+  <div class="drawer-header">
+      <button class="drawer-header-back" onclick="closeContactsExpertsModal()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <span class="drawer-header-title" data-i18n="contacts_experts_title">🤖 添加 Agent</span>
     </div>
+    <div class="drawer-body" style="padding:0;display:flex;flex-direction:column;">
     <div id="contacts-experts-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <span class="contacts-team-label" data-i18n="select_team_label">选择team</span>
       <select id="contacts-experts-team-select" onchange="loadContactsExperts()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-size:14px;">
         <option value="" data-i18n="public_agent">公共 Agent</option>
       </select>
     </div>
-    <div class="agent-detail-body" id="contacts-experts-body" style="max-height:65vh;overflow-y:auto;">
+    <div class="agent-detail-body" id="contacts-experts-body" style="flex:1;overflow-y:auto;">
       <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
   </div>
@@ -2000,6 +2291,7 @@
 </div>
 
 <!-- OASIS Sidebar -->
+<div class="oasis-sidebar-overlay" id="oasis-sidebar-overlay" onclick="closeOasisSidebar()"></div>
 <div class="oasis-sidebar" id="oasis-sidebar">
   <div class="oasis-header">
     <button class="oasis-header-back" onclick="toggleOasisSidebar()">
@@ -2007,7 +2299,7 @@
     </button>
     <div class="oasis-header-title">
       <span>🏛️</span>
-      <span id="oasis-header-label">TeamsWork</span>
+      <span id="oasis-header-label" data-i18n="team_task_label">Team Task</span>
     </div>
     <div class="oasis-header-actions">
       <button class="oasis-header-btn" id="oasis-back-btn" onclick="showOasisTopicList()" data-i18n-title="tip_back_list" title="返回列表" style="display:none;">←</button>
@@ -2112,6 +2404,13 @@ const I18N = {
     wf_public: '公共',
     wf_selected: '✓ 已选择',
     wf_click_select: '点击选择作为上下文',
+    team_task_label: 'Team Task',
+    oasis_add_context: '加入上下文',
+    oasis_context_added: '已加入群聊上下文',
+    oasis_context_removed: '已移除上下文',
+    oasis_context_loading: '正在加载任务列表...',
+    oasis_context_marker: '任务上下文',
+    oasis_context_summary_fallback: '暂无总结，使用任务问题作为上下文',
     wf_input_hint: '输入问题启动工作流「{name}」…',
     wf_started: '✅ 工作流已启动',
     wf_start_failed: '启动工作流失败',
@@ -2201,7 +2500,10 @@ const I18N = {
     create_new_agent: '创建新Agent',
     create_new_group: '创建新群聊',
     agent_name_label: 'Agent 名称',
-    agent_tag_label: 'Tag 标签',
+    agent_tag_label: 'Tag 标签（人设prompt）',
+    create_agent_no_tags: '当前 team 下没有可选 tag，可直接输入名字创建普通 Agent',
+    create_agent_public_tags: '公共 Prompt',
+    create_agent_team_tags: '团队 Prompt',
     agent_tag_placeholder: '例如：assistant, coder, analyst',
     agent_team_label: '所属团队',
     create_agent_hint: '💡 创建后将自动开启与该 Agent 的私聊对话',
@@ -2238,7 +2540,7 @@ const I18N = {
     search_contacts: '搜索联系人...',
     no_contacts_result: '未找到匹配的联系人',
     preset_experts: '预设专家',
-    custom_experts: '自定义专家',
+    custom_experts: 'Prompt：自定义专家',
     expert_type: '专家',
     expert_persona: '人设',
     cat_public: '公共专家',
@@ -2439,9 +2741,10 @@ const I18N = {
     restarting_teamclaw: '🔄 正在重启 Teamclaw...',
 
     // ── Contacts Experts Modal ──
-    contacts_experts_title: '自定义专家 & 公共专家',
+    contacts_experts_title: '添加 Agent',
     contacts_experts_btn: '添加 Agent',
     no_experts: '暂无专家',
+    select_team_label: '选择team',
 
     // ── Chat search & pin ──
     search_placeholder: '搜索对话...',
@@ -2502,6 +2805,13 @@ const I18N = {
     wf_public: 'Public',
     wf_selected: '✓ Selected',
     wf_click_select: 'Click to select as context',
+    team_task_label: 'Team Task',
+    oasis_add_context: 'Add to Context',
+    oasis_context_added: 'Added to chat context',
+    oasis_context_removed: 'Removed from context',
+    oasis_context_loading: 'Loading task list...',
+    oasis_context_marker: 'Task Context',
+    oasis_context_summary_fallback: 'No conclusion yet, using the task question as context',
     wf_input_hint: 'Ask a question to start workflow "{name}"…',
     wf_started: '✅ Workflow started',
     wf_start_failed: 'Failed to start workflow',
@@ -2585,7 +2895,10 @@ const I18N = {
     create_new_agent: 'Create New Agent',
     create_new_group: 'Create New Group',
     agent_name_label: 'Agent Name',
-    agent_tag_label: 'Tag',
+    agent_tag_label: 'Tag (persona prompt)',
+    create_agent_no_tags: 'No tags available for this team. You can still create a plain Agent by name.',
+    create_agent_public_tags: 'Public Prompt',
+    create_agent_team_tags: 'Team Prompt',
     agent_tag_placeholder: 'e.g. assistant, coder, analyst',
     agent_team_label: 'Team',
     create_agent_hint: '💡 A private chat will be opened automatically after creation',
@@ -2619,7 +2932,7 @@ const I18N = {
     search_contacts: 'Search contacts...',
     no_contacts_result: 'No matching contacts found',
     preset_experts: 'Preset Experts',
-    custom_experts: 'Custom Experts',
+    custom_experts: 'Prompt: Custom Experts',
     expert_type: 'Expert',
     expert_persona: 'Persona',
     cat_public: 'Public Experts',
@@ -2810,9 +3123,10 @@ const I18N = {
     restarting_teamclaw: '🔄 Restarting Teamclaw...',
 
     // ── Contacts Experts Modal ──
-    contacts_experts_title: 'Custom & Public Experts',
+    contacts_experts_title: 'Add Agent',
     contacts_experts_btn: 'Add Agent',
     no_experts: 'No experts available',
+    select_team_label: 'Select team',
 
     // ── Chat search & pin ──
     search_placeholder: 'Search chats...',
@@ -2906,7 +3220,9 @@ let mentionState = {
   filteredMembers: []
 };
 let selectedWorkflow = null;  // Selected workflow: {name, team, displayName} or null
+let selectedOasisContexts = []; // [{topicId, label}]
 let workflowGroups = [];  // [{group, team, layouts}] — 公共 + 各 team
+let workflowExpandedGroups = new Set();
 let contactsTeamList = [];  // teams for contacts
 let contactsLoaded = false;
 
@@ -3480,11 +3796,13 @@ async function _afterImportSelectTeam(teamName) {
 function toggleCreateMenu(e) {
   e && e.stopPropagation();
   const popup = document.getElementById('create-menu-popup');
-  popup.classList.toggle('show');
-  if (popup.classList.contains('show')) {
-    // Close on outside click
-    setTimeout(() => document.addEventListener('click', _hideCreateMenuOnOutside, { once: true }), 0);
+  const isOpen = popup.classList.contains('show');
+  if (isOpen) {
+    hideCreateMenu();
+    return;
   }
+  popup.classList.add('show');
+  setTimeout(() => document.addEventListener('click', _hideCreateMenuOnOutside, { once: true }), 0);
 }
 function hideCreateMenu() {
   document.getElementById('create-menu-popup').classList.remove('show');
@@ -3495,10 +3813,104 @@ function _hideCreateMenuOnOutside(e) {
 }
 
 // ── Create Agent Modal ──
-async function showCreateAgentModal() {
+let createAgentTagOptions = [];
+
+function getCreateAgentPromptLabel(team) {
+  return team ? t('create_agent_team_tags') : t('create_agent_public_tags');
+}
+
+function renderCreateAgentTagOptions(selectedTag = '') {
+  const list = document.getElementById('create-agent-tag-list');
+  const hiddenInput = document.getElementById('create-agent-tag');
+  if (!list || !hiddenInput) return;
+
+  if (!createAgentTagOptions.length) {
+    hiddenInput.value = '';
+    list.innerHTML = `<div class="side-panel-tag-empty">${t('create_agent_no_tags')}</div>`;
+    return;
+  }
+
+  const activeTag = createAgentTagOptions.some(opt => opt.tag === selectedTag)
+    ? selectedTag
+    : hiddenInput.value;
+  hiddenInput.value = activeTag || '';
+
+  list.innerHTML = createAgentTagOptions.map(opt => {
+    const isSelected = (activeTag || '') === opt.tag;
+    const safeTag = (opt.tag || '').replace(/'/g, "\\'");
+    return `
+      <div class="side-panel-tag-option${isSelected ? ' selected' : ''}" onclick="selectCreateAgentTag('${safeTag}')">
+        <div class="side-panel-tag-avatar">${esc(opt.avatar)}</div>
+        <div class="side-panel-tag-info">
+          <div class="side-panel-tag-name">${esc(opt.title)}</div>
+          <div class="side-panel-tag-meta">${esc(opt.meta)}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function loadCreateAgentTags(team = '', selectedTag = '') {
+  const list = document.getElementById('create-agent-tag-list');
+  const hiddenInput = document.getElementById('create-agent-tag');
+  if (list) {
+    list.innerHTML = `<div class="side-panel-tag-empty">${t('loading')}</div>`;
+  }
+  if (hiddenInput) hiddenInput.value = selectedTag || '';
+
+  try {
+    const url = team
+      ? `/proxy_visual/experts?team=${encodeURIComponent(team)}`
+      : '/proxy_visual/experts';
+    const experts = await api('GET', url).catch(() => []);
+    const isZh = (_currentLang === 'zh');
+    const seen = new Set();
+
+    createAgentTagOptions = (Array.isArray(experts) ? experts : [])
+      .filter(exp => exp && exp.tag)
+      .filter(exp => {
+        if (seen.has(exp.tag)) return false;
+        seen.add(exp.tag);
+        return true;
+      })
+      .map(exp => {
+        const promptName = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const avatar = exp.emoji || getExpertAvatar(promptName || exp.tag).icon || '🤖';
+        return {
+          tag: exp.tag,
+          avatar,
+          title: exp.tag,
+          meta: `${getCreateAgentPromptLabel(team)} · ${promptName || exp.tag}`
+        };
+      });
+
+    renderCreateAgentTagOptions(selectedTag);
+  } catch (e) {
+    createAgentTagOptions = [];
+    if (list) {
+      list.innerHTML = `<div class="side-panel-tag-empty">${t('load_failed')}: ${esc(e.message)}</div>`;
+    }
+  }
+}
+
+function selectCreateAgentTag(tag) {
+  const hiddenInput = document.getElementById('create-agent-tag');
+  if (!hiddenInput) return;
+  hiddenInput.value = hiddenInput.value === tag ? '' : tag;
+  renderCreateAgentTagOptions(hiddenInput.value);
+}
+
+async function onCreateAgentTeamChange() {
+  const select = document.getElementById('create-agent-team');
+  const currentTag = (document.getElementById('create-agent-tag') || {}).value || '';
+  await loadCreateAgentTags(select ? select.value : '', currentTag);
+}
+
+async function showCreateAgentModal(preferredTeam = '') {
+  hideCreateMenu();
   document.getElementById('create-agent-modal').classList.add('show');
   document.getElementById('create-agent-overlay').classList.add('show');
-  // Load teams and tags in parallel
+  createAgentTagOptions = [];
+  // Load teams first, then tags based on selected team
   const loadTeams = async () => {
     try {
       const data = await api('GET', '/teams');
@@ -3510,18 +3922,12 @@ async function showCreateAgentModal() {
       console.error('Load teams for agent failed:', e);
     }
   };
-  const loadTags = async () => {
-    try {
-      const experts = await api('GET', '/proxy_visual/experts');
-      const tags = [...new Set((Array.isArray(experts) ? experts : []).map(e => e.tag).filter(Boolean))];
-      const tagSelect = document.getElementById('create-agent-tag');
-      tagSelect.innerHTML = `<option value="">${t('tag_none')}</option>` +
-        tags.map(tg => `<option value="${esc(tg)}">${esc(tg)}</option>`).join('');
-    } catch (e) {
-      console.error('Load tags for agent failed:', e);
-    }
-  };
-  await Promise.all([loadTeams(), loadTags()]);
+  await loadTeams();
+  if (preferredTeam) {
+    const select = document.getElementById('create-agent-team');
+    if (select) select.value = preferredTeam;
+  }
+  await loadCreateAgentTags(preferredTeam || '');
 }
 
 function closeCreateAgentModal() {
@@ -3530,6 +3936,9 @@ function closeCreateAgentModal() {
   document.getElementById('create-agent-name').value = '';
   document.getElementById('create-agent-tag').value = '';
   document.getElementById('create-agent-team').value = '';
+  const list = document.getElementById('create-agent-tag-list');
+  if (list) list.innerHTML = `<div class="side-panel-tag-empty">${t('loading')}</div>`;
+  createAgentTagOptions = [];
 }
 
 async function submitCreateAgent() {
@@ -3568,6 +3977,7 @@ async function submitCreateAgent() {
 }
 
 async function showCreateGroupModal() {
+  hideCreateMenu();
   // Show modal first, then load teams
   document.getElementById('create-modal').classList.add('show');
   document.getElementById('create-modal-overlay').classList.add('show');
@@ -3994,11 +4404,63 @@ function mcRenderAudioPreviews() {
     </div>`).join('');
 }
 
+function renderOasisContextPreview() {
+  const area = document.getElementById('context-preview');
+  if (!area) return;
+  if (!selectedOasisContexts.length) {
+    area.classList.remove('show');
+    area.innerHTML = '';
+    return;
+  }
+  area.classList.add('show');
+  area.innerHTML = selectedOasisContexts.map((ctx, i) => `
+    <div class="context-preview-item">
+      <span class="context-icon">🏛️</span>
+      <span class="context-name" title="${esc(ctx.label)}">${esc(ctx.label)}</span>
+      <button class="context-remove" onclick="removeOasisContext(${i})">&times;</button>
+    </div>`).join('');
+}
+
+function addOasisTopicContext(topicId, label) {
+  if (!topicId) return;
+  if (selectedOasisContexts.some(ctx => ctx.topicId === topicId)) return;
+  selectedOasisContexts.push({ topicId, label: label || topicId });
+  renderOasisContextPreview();
+  toast(t('oasis_context_added'));
+}
+
+function removeOasisContext(idx) {
+  if (idx < 0 || idx >= selectedOasisContexts.length) return;
+  selectedOasisContexts.splice(idx, 1);
+  renderOasisContextPreview();
+  toast(t('oasis_context_removed'));
+}
+
+function truncateOasisContextText(text, maxLen = 1200) {
+  const raw = (text || '').trim();
+  if (!raw) return '';
+  return raw.length > maxLen ? raw.slice(0, maxLen) + '...' : raw;
+}
+
+async function buildOasisContextPrefix(contexts) {
+  if (!contexts || !contexts.length) return '';
+  const details = await Promise.all(contexts.map(async ctx => {
+    try {
+      const detail = await api('GET', `/proxy_oasis/topics/${encodeURIComponent(ctx.topicId)}`);
+      const summary = truncateOasisContextText(detail.conclusion || detail.question || t('oasis_context_summary_fallback'));
+      return `- ${ctx.label}\n  topic_id: ${ctx.topicId}\n  summary: ${summary}`;
+    } catch (_) {
+      return `- ${ctx.label}\n  topic_id: ${ctx.topicId}`;
+    }
+  }));
+  return `[${t('oasis_context_marker')}]\n${details.join('\n')}`;
+}
+
 // ── Send message ──
 async function sendMessage() {
   const input = document.getElementById('msg-input');
   const text = input.value.trim();
-  if (!text && !pendingAttachments.length && !mcPendingAudios.length) return;  // need text, attachments, or audios
+  if (!text && !pendingAttachments.length && !mcPendingAudios.length && !selectedOasisContexts.length) return;  // need text, attachments, audios, or task context
   if (!currentGroupId) return;
 
   const btn = document.getElementById('send-btn');
@@ -4010,13 +4472,18 @@ async function sendMessage() {
   const audiosToSend = mcPendingAudios.length ? [...mcPendingAudios] : null;
   mcPendingAudios = [];
   mcRenderAudioPreviews();
+  const contextsToSend = selectedOasisContexts.length ? [...selectedOasisContexts] : [];
+  selectedOasisContexts = [];
+  renderOasisContextPreview();
 
   try {
+    const contextPrefix = await buildOasisContextPrefix(contextsToSend);
+    const finalText = contextPrefix ? `${contextPrefix}${text ? `\n\n${text}` : ''}` : text;
     // If workflow is selected, start the workflow with text as question
     if (selectedWorkflow) {
-      await startWorkflow(text, selectedWorkflow.name, selectedWorkflow.team);
+      await startWorkflow(finalText, selectedWorkflow.name, selectedWorkflow.team);
     } else {
-      const body = { content: text || '(attachment)' };
+      const body = { content: finalText || '(attachment)' };
       if (attachToSend) body.attachments = attachToSend;
       // Append audio recordings as audio-type attachments
       if (audiosToSend) {
@@ -4041,6 +4508,7 @@ async function sendMessage() {
     input.value = text;
     if (attachToSend) { pendingAttachments = attachToSend; renderAttachPreview(); }
     if (audiosToSend) { mcPendingAudios = audiosToSend; mcRenderAudioPreviews(); }
+    if (contextsToSend.length) { selectedOasisContexts = contextsToSend; renderOasisContextPreview(); }
   } finally {
     btn.disabled = false;
     input.focus();
@@ -4145,11 +4613,18 @@ function renderWorkflowList() {
 
   let html = '';
   for (const grp of workflowGroups) {
-    // 分组标题
+    const groupKey = grp.team || '__public__';
+    const safeGroupKey = groupKey.replace(/'/g, "\\'");
+    const expanded = workflowExpandedGroups.has(groupKey);
     const icon = grp.team ? '👥' : '🌐';
-    html += `<div style="padding:8px 14px;font-size:12px;font-weight:600;color:var(--text-hint);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:4px;">
-      <span>${icon}</span>${esc(grp.group)}
-    </div>`;
+    html += `<div class="workflow-group">
+      <div class="workflow-group-header${expanded ? ' expanded' : ''}" onclick="toggleWorkflowGroup(event, '${safeGroupKey}')">
+        <span class="workflow-group-icon">${icon}</span>
+        <span class="workflow-group-name">${esc(grp.group)}</span>
+        <span class="workflow-group-count">${grp.layouts.length}</span>
+        <span class="workflow-group-arrow">▶</span>
+      </div>
+      <div class="workflow-group-list${expanded ? ' expanded' : ''}">`;
     for (const name of grp.layouts) {
       const isSelected = selectedWorkflow && selectedWorkflow.name === name && selectedWorkflow.team === grp.team;
       const teamVal = grp.team;
@@ -4163,8 +4638,19 @@ function renderWorkflowList() {
           </div>
         </div>`;
     }
+    html += `</div></div>`;
   }
   container.innerHTML = html;
+}
+
+function toggleWorkflowGroup(event, groupKey) {
+  if (event) event.stopPropagation();
+  if (workflowExpandedGroups.has(groupKey)) {
+    workflowExpandedGroups.delete(groupKey);
+  } else {
+    workflowExpandedGroups.add(groupKey);
+  }
+  renderWorkflowList();
 }
 
 function selectWorkflow(name, team) {
@@ -4186,10 +4672,12 @@ function updateWorkflowBtn() {
   const btn = document.getElementById('workflow-btn');
   if (selectedWorkflow) {
     btn.style.background = 'linear-gradient(135deg, #52c41a 0%, #389e0d 100%)';
-    btn.textContent = '✓ ' + (selectedWorkflow.displayName || 'Workflow');
+    btn.textContent = '🏛️';
+    btn.title = selectedWorkflow.displayName || t('tip_workflow');
   } else {
     btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-    btn.textContent = 'Workflow';
+    btn.textContent = '🏛️';
+    btn.title = t('tip_workflow');
   }
 }
 
@@ -4293,22 +4781,33 @@ if (oasisBroadcast) {
 function toggleOasisSidebar() {
   const sidebar = document.getElementById('oasis-sidebar');
   if (sidebar.classList.contains('show')) {
-    sidebar.classList.remove('show');
-    stopOasisDetailPolling();
-    oasisCurrentTopicId = null;
-  } else {
-    sidebar.classList.add('show');
-    showOasisTopicList();
-    oasisHasReceivedData = false;
-    if (oasisBroadcast) {
-      oasisBroadcast.postMessage({ type: 'request-refresh' });
-    }
-    setTimeout(() => {
-      if (!oasisHasReceivedData) {
-        refreshOasisTopicsDirect();
-      }
-    }, 2000);
+    closeOasisSidebar();
+    return;
   }
+  openOasisSidebar();
+}
+
+function openOasisSidebar() {
+  const sidebar = document.getElementById('oasis-sidebar');
+  const overlay = document.getElementById('oasis-sidebar-overlay');
+  sidebar.classList.add('show');
+  overlay.classList.add('show');
+  showOasisTopicList();
+  renderOasisTopicListLoading();
+  if (oasisBroadcast) {
+    oasisBroadcast.postMessage({ type: 'request-refresh' });
+  }
+  oasisHasReceivedData = false;
+  refreshOasisTopicsDirect();
+}
+
+function closeOasisSidebar() {
+  const sidebar = document.getElementById('oasis-sidebar');
+  const overlay = document.getElementById('oasis-sidebar-overlay');
+  sidebar.classList.remove('show');
+  overlay.classList.remove('show');
+  stopOasisDetailPolling();
+  oasisCurrentTopicId = null;
 }
 
 // Direct fetch — fallback when main page is not open
@@ -4342,7 +4841,20 @@ function showOasisTopicList() {
   document.getElementById('oasis-topic-list-header').style.display = '';
   document.getElementById('oasis-detail-view').classList.remove('show');
   document.getElementById('oasis-back-btn').style.display = 'none';
-  document.getElementById('oasis-header-label').textContent = 'TeamsWork';
+  document.getElementById('oasis-header-label').textContent = t('team_task_label');
+}
+
+function renderOasisTopicListLoading() {
+  const container = document.getElementById('oasis-topic-list');
+  const countEl = document.getElementById('oasis-topic-count');
+  if (countEl) countEl.textContent = '...';
+  if (container) {
+    container.innerHTML = `
+      <div class="oasis-detail-loading" style="padding:28px 16px;">
+        <span style="font-size:24px;">⏳</span>
+        <span>${t('oasis_context_loading')}</span>
+      </div>`;
+  }
 }
 
 function renderOasisTopics(topics) {
@@ -4373,13 +4885,16 @@ function renderOasisTopics(topics) {
     const si = getOasisStatusInfo(tp.status);
     const isActive = tp.topic_id === oasisCurrentTopicId;
     const isRunning = tp.status === 'discussing' || tp.status === 'pending';
+    const safeTopicId = String(tp.topic_id || '').replace(/'/g, "\\'");
+    const topicLabel = String(tp.question || tp.topic_id || '').replace(/'/g, "\\'");
     return `
-      <div class="oasis-topic-item${isActive ? ' active' : ''}" onclick="openOasisTopic('${tp.topic_id}')">
+      <div class="oasis-topic-item${isActive ? ' active' : ''}" onclick="openOasisTopic('${safeTopicId}')">
         <div class="oasis-topic-header">
           <span class="oasis-status-badge ${si.cls}">${si.text}</span>
           <div style="display:flex;align-items:center;gap:4px;">
-            ${isRunning ? `<button onclick="event.stopPropagation();cancelOasisTopic('${tp.topic_id}')" class="oasis-action-btn oasis-btn-cancel" title="${t('oasis_cancel')}" style="opacity:0.7;">⏹</button>` : ''}
-            <button onclick="event.stopPropagation();deleteOasisTopic('${tp.topic_id}')" class="oasis-action-btn oasis-btn-delete" title="${t('oasis_delete')}" style="opacity:0.7;">🗑</button>
+            ${isRunning ? `<button onclick="event.stopPropagation();cancelOasisTopic('${safeTopicId}')" class="oasis-action-btn oasis-btn-cancel" title="${t('oasis_cancel')}" style="opacity:0.7;">⏹</button>` : ''}
+            <button onclick="event.stopPropagation();addOasisTopicContext('${safeTopicId}', '${topicLabel}')" class="oasis-action-btn" title="${t('oasis_add_context')}" style="opacity:0.85;">➕</button>
+            <button onclick="event.stopPropagation();deleteOasisTopic('${safeTopicId}')" class="oasis-action-btn oasis-btn-delete" title="${t('oasis_delete')}" style="opacity:0.7;">🗑</button>
             <span style="font-size:10px;color:var(--text-hint);">${tp.created_at ? oasisFormatTime(tp.created_at) : ''}</span>
           </div>
         </div>
@@ -4937,10 +5452,17 @@ function toggleDrawer() {
   }
 }
 
-// ── Chat Actions Sheet ──
+// ── Chat Actions Menu ──
 function toggleChatActions() {
-  document.getElementById('chat-actions-overlay').classList.toggle('show');
-  document.getElementById('chat-actions-sheet').classList.toggle('show');
+  const overlay = document.getElementById('chat-actions-overlay');
+  const sheet = document.getElementById('chat-actions-sheet');
+  const isOpen = sheet.classList.contains('show');
+  if (isOpen) {
+    closeChatActions();
+    return;
+  }
+  overlay.classList.add('show');
+  sheet.classList.add('show');
   // Update mute label
   const muteIcon = document.getElementById('mute-action-icon');
   const muteLabel = document.getElementById('mute-action-label');
@@ -5388,7 +5910,8 @@ async function startExpertChat(expertInfo) {
 
 async function showAddAgentModal() {
   if (!currentGroupId) return;
-  document.getElementById('add-agent-overlay').style.display = 'flex';
+  document.getElementById('add-agent-overlay').classList.add('show');
+  document.getElementById('add-agent-modal').classList.add('show');
   const body = document.getElementById('add-agent-body');
   const select = document.getElementById('add-agent-team-select');
   const footer = document.getElementById('add-agent-footer');
@@ -5455,7 +5978,7 @@ async function loadAddAgentMembers() {
     const internalAgents = available.filter(a => a.type === 'oasis' || !a.type);
     const externalAgents = available.filter(a => a.type === 'ext');
     const customExperts = experts.filter(e => e.source === 'custom' || e.source === 'team');
-    const presetExperts = experts.filter(e => e.source !== 'custom' && e.source !== 'team');
+    const presetExperts = team ? [] : experts.filter(e => e.source !== 'custom' && e.source !== 'team');
 
     if (!available.length && !experts.length) {
       body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_addable_members')}</div>`;
@@ -5505,10 +6028,11 @@ async function loadAddAgentMembers() {
         const key = 'expert_' + (exp.tag || exp.name || dname);
         const checked = addAgentSelected.has(key) ? 'checked' : '';
         return `
-          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+          <label class="contact-item expert-item" style="cursor:pointer;display:flex;align-items:center;">
             <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
             <div class="contact-avatar custom">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
+            <span class="contact-type-pill prompt">Prompt</span>
             ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
           </label>`;
       }).join('');
@@ -5524,10 +6048,11 @@ async function loadAddAgentMembers() {
         const key = 'expert_' + (exp.tag || exp.name || dname);
         const checked = addAgentSelected.has(key) ? 'checked' : '';
         return `
-          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+          <label class="contact-item expert-item" style="cursor:pointer;display:flex;align-items:center;">
             <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
             <div class="contact-avatar preset">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
+            <span class="contact-type-pill prompt">Prompt</span>
             ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
           </label>`;
       }).join('');
@@ -5619,7 +6144,8 @@ async function confirmAddAgents() {
 }
 
 function closeAddAgentModal() {
-  document.getElementById('add-agent-overlay').style.display = 'none';
+  document.getElementById('add-agent-overlay').classList.remove('show');
+  document.getElementById('add-agent-modal').classList.remove('show');
 }
 
 async function addAgentToGroup(globalId, shortName, memberType, tag) {
@@ -6160,9 +6686,10 @@ async function filterContactsList() {
         tag: exp.tag || '', emoji: emoji,
         persona: exp.persona || '', temperature: exp.temperature || ''
       }).replace(/"/g, '&quot;');
-      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+      html += `<div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
         <div class="contact-avatar expert" style="background:linear-gradient(135deg,#667eea,#764ba2);">${emoji}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
+        <span class="contact-type-pill prompt">Prompt</span>
         ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
       </div>`;
     });
@@ -6180,9 +6707,10 @@ async function filterContactsList() {
         tag: exp.tag || '', emoji: emoji,
         persona: exp.persona || '', temperature: exp.temperature || ''
       }).replace(/"/g, '&quot;');
-      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+      html += `<div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
         <div class="contact-avatar expert">${emoji}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
+        <span class="contact-type-pill prompt">Prompt</span>
         ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
       </div>`;
     });
@@ -6239,10 +6767,6 @@ async function loadContactsForTeam() {
         experts.forEach(exp => {
           if (exp.source === 'custom' || exp.source === 'team') {
             customExperts.push(exp);
-          } else {
-            const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
-            exp._cat = cat;
-            presetExperts.push(exp);
           }
         });
       } catch(e) { /* experts load failed, not critical */ }
@@ -6326,9 +6850,10 @@ async function loadContactsForTeam() {
           persona: exp.persona || '', temperature: exp.temperature || ''
         }).replace(/"/g, '&quot;');
         return `
-          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+          <div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
             <div class="contact-avatar custom">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
+            <span class="contact-type-pill prompt">Prompt</span>
             ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
           </div>`;
       }).join('');
@@ -6376,6 +6901,7 @@ async function loadContactsForTeam() {
             <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
               <div class="contact-avatar preset">${emoji}</div>
               <div class="contact-name">${esc(dname)}</div>
+              <span class="contact-type-pill prompt">Prompt</span>
               ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
             </div>`;
         });
@@ -6398,10 +6924,11 @@ async function loadContactsForTeam() {
 // ══════════════════════════════════════════════════════════
 async function showContactsExpertsModal() {
   const overlay = document.getElementById('contacts-experts-overlay');
+  const modal = document.getElementById('contacts-experts-modal');
   const body = document.getElementById('contacts-experts-body');
   const select = document.getElementById('contacts-experts-team-select');
-  overlay.style.display = 'flex';
-  requestAnimationFrame(() => { overlay.classList.add('open'); });
+  overlay.classList.add('show');
+  modal.classList.add('show');
   body.innerHTML = `<div class="agent-detail-loading">${t('loading')}</div>`;
 
   // Populate team selector (reuse contacts team list)
@@ -6423,8 +6950,9 @@ async function showContactsExpertsModal() {
 
 function closeContactsExpertsModal() {
   const overlay = document.getElementById('contacts-experts-overlay');
-  overlay.classList.remove('open');
-  setTimeout(() => { overlay.style.display = 'none'; }, 300);
+  const modal = document.getElementById('contacts-experts-modal');
+  overlay.classList.remove('show');
+  modal.classList.remove('show');
 }
 
 async function loadContactsExperts() {
@@ -6458,7 +6986,7 @@ async function loadContactsExperts() {
     experts.forEach(exp => {
       if (exp.source === 'custom' || exp.source === 'team') {
         customExperts.push(exp);
-      } else {
+      } else if (!team) {
         const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
         exp._cat = cat;
         presetExperts.push(exp);
@@ -6481,9 +7009,10 @@ async function loadContactsExperts() {
           persona: exp.persona || '', temperature: exp.temperature || ''
         }).replace(/"/g, '&quot;');
         return `
-          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
+          <div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
             <div class="contact-avatar custom">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
+            <span class="contact-type-pill prompt">Prompt</span>
             ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
           </div>`;
       }).join('');
@@ -6528,9 +7057,10 @@ async function loadContactsExperts() {
             persona: exp.persona || '', temperature: exp.temperature || ''
           }).replace(/"/g, '&quot;');
           html += `
-            <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
+            <div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
               <div class="contact-avatar preset">${emoji}</div>
               <div class="contact-name">${esc(dname)}</div>
+              <span class="contact-type-pill prompt">Prompt</span>
               ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
             </div>`;
         });
