@@ -5160,7 +5160,12 @@ function scrollMentionIntoView() {
 
 // ── Mute / Delete ──
 function updateMuteBtn() {
-  document.getElementById('mute-btn').textContent = isMuted ? t('unmute_btn') : t('mute_btn');
+  const muteIcon = document.getElementById('mute-action-icon');
+  const muteLabel = document.getElementById('mute-action-label');
+  if (muteIcon && muteLabel) {
+    muteIcon.textContent = isMuted ? '🔔' : '🔇';
+    muteLabel.textContent = isMuted ? t('unmute') : t('mute');
+  }
 }
 
 async function toggleMute() {
