@@ -2576,18 +2576,25 @@ async function restartServices() {
 async function _syncPublicToggle() {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
+    const pubLabel = document.querySelector('#public-toggle-wrap .hamburger-item-label');
     if (!toggle) return;
     try {
         const r = await fetch('/proxy_tunnel/status');
         const data = await r.json();
         toggle.checked = !!data.running;
         toggle.disabled = false;
-        if (data.running && data.public_domain) {
-            label.textContent = '🌐 ' + data.public_domain.replace(/^https?:\/\//, '').slice(0, 28);
-            label.title = data.public_domain;
-        } else {
-            label.textContent = '🌐';
-            label.title = '';
+        label.textContent = '🌐';
+        if (data.running && data.public_domain && pubLabel) {
+            const shortUrl = data.public_domain.replace(/^https?:\/\//, '');
+            pubLabel.textContent = shortUrl.length > 22 ? shortUrl.slice(0, 22) + '…' : shortUrl;
+            pubLabel.title = data.public_domain;
+            pubLabel.style.fontSize = '11px';
+            pubLabel.style.color = '#16a34a';
+        } else if (pubLabel) {
+            pubLabel.textContent = t('hmenu_public');
+            pubLabel.title = '';
+            pubLabel.style.fontSize = '';
+            pubLabel.style.color = '';
         }
     } catch (e) {
         toggle.disabled = true;
@@ -2597,8 +2604,14 @@ async function _syncPublicToggle() {
 async function handlePublicToggle(checked) {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
+    const pubLabel = document.querySelector('#public-toggle-wrap .hamburger-item-label');
     toggle.disabled = true;
-    label.textContent = checked ? '🌐 ' + t('public_starting') : '🌐 ' + t('public_stopping');
+    label.textContent = '🌐';
+    if (pubLabel) {
+        pubLabel.textContent = checked ? t('public_starting') : t('public_stopping');
+        pubLabel.style.fontSize = '11px';
+        pubLabel.style.color = '#888';
+    }
     try {
         const endpoint = checked ? '/proxy_tunnel/start' : '/proxy_tunnel/stop';
         await fetch(endpoint, { method: 'POST' });
