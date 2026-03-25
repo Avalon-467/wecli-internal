@@ -396,4 +396,4 @@ TeamClaw 的一些设计也受到了这些开源项目的启发：
 
 ## 许可证
 
-MIT License
+Apache License 2.0 — 详见 [LICENSE](./LICENSE)。
