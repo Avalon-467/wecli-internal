@@ -1115,6 +1115,16 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tunnel_running: '✅ Tunnel Running',
         tunnel_stopped: '❌ Tunnel Not Running',
         tunnel_url_hint: 'Click to copy public URL',
+
+        // OpenClaw Chat Switcher
+        oc_tab_internal: '🤖 TeamBot',
+        oc_tab_openclaw: '🦞 OpenClaw',
+        oc_select_agent: '-- Select Agent --',
+        oc_no_agents: 'No OpenClaw agents available',
+        oc_chatting_with: 'Chatting with {name}',
+        oc_load_failed: 'Failed to load OpenClaw agents',
+        oc_not_configured: 'OpenClaw not configured',
+        oc_select_agent_hint: 'Please select an OpenClaw Agent first',
     }
 };
 
@@ -3118,6 +3128,12 @@ async function handleSend() {
     if (!text && pendingImages.length === 0 && pendingFiles.length === 0 && pendingAudios.length === 0 && pendingWorkflows.length === 0) return;
     if (sendBtn.disabled) return;
 
+    // Guard: if in OpenClaw mode but no agent selected, prompt user
+    if (_ocChatMode === 'openclaw' && !_ocSelectedAgent) {
+        alert(t('oc_select_agent_hint'));
+        return;
+    }
+
     // Stop recording if active
     if (isRecording) stopRecording();
 
@@ -3206,15 +3222,23 @@ async function handleSend() {
             personaInjectedSession = currentSessionId;
         }
         messages.push({ role: 'user', content: msgContent });
-        const openaiPayload = {
+
+        // ── OpenClaw chat mode: route to /proxy_openclaw_chat with agent:<name> model ──
+        const isOpenClawChat = (_ocChatMode === 'openclaw' && _ocSelectedAgent);
+        const openaiPayload = isOpenClawChat ? {
+            model: 'agent:' + _ocSelectedAgent.name,
+            messages: messages,
+            stream: true,
+        } : {
             model: 'teambot',
             messages: messages,
             stream: true,
             session_id: currentSessionId,
             enabled_tools: getEnabledTools(),
         };
+        const chatEndpoint = isOpenClawChat ? '/proxy_openclaw_chat' : '/v1/chat/completions';
 
-        const response = await fetch("/v1/chat/completions", {
+        const response = await fetch(chatEndpoint, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
@@ -3523,6 +3547,12 @@ async function addWorkflowToContext(name, team) {
 // ================================================================
 var selectedPersona = null;  // { name, tag, persona, source }
 var personaInjectedSession = null;  // session ID where persona was already injected (avoid repeated prompt)
+
+// ── OpenClaw Chat Mode State ──
+var _ocChatMode = 'internal';       // 'internal' | 'openclaw'
+var _ocSelectedAgent = null;        // { name: string } — currently selected OpenClaw agent
+var _ocAgentsCache = [];            // cached list of OpenClaw agents from /proxy_openclaw_sessions
+var _ocAvailable = false;           // whether OpenClaw is available (detected at init)
 
 function getLocalizedExpertName(expert) {
     if (!expert) return '';
@@ -5118,6 +5148,11 @@ async function switchPage(page) {
             if (orchPage) orchPage.classList.remove('active');
             stopGroupPolling();
             stopGroupListPolling();
+            // Lazy-init OpenClaw chat switcher on first visit to Chat tab
+            if (!window._ocSwitcherInitialized && typeof ocInitSwitcher === 'function') {
+                window._ocSwitcherInitialized = true;
+                ocInitSwitcher();
+            }
         } else if (page === 'group') {
             chatPage.classList.add('hidden-page');
             chatPage.style.display = 'none';
@@ -7812,5 +7847,160 @@ async function _doImportOpenClaw() {
     } catch (e) {
         console.error('Failed to import openclaw agent:', e);
         alert('导入失败: ' + e.message);
+    }
+}
+
+// ================================================================
+// ===== OpenClaw Chat Switcher Logic =====
+// ================================================================
+
+/**
+ * Load available OpenClaw agents from /proxy_openclaw_sessions
+ * and populate the <select> dropdown.
+ */
+async function ocLoadAgents() {
+    const select = document.getElementById('oc-agent-select');
+    if (!select) return;
+
+    // Show loading state
+    select.innerHTML = '<option value="">⏳ ' + t('loading') + '</option>';
+    select.disabled = true;
+
+    try {
+        const resp = await fetch('/proxy_openclaw_sessions');
+        const data = await resp.json();
+
+        if (!data.available) {
+            select.innerHTML = '<option value="">🚫 ' + t('oc_not_configured') + '</option>';
+            _ocAvailable = false;
+            return;
+        }
+        _ocAvailable = true;
+        _ocAgentsCache = data.agents || [];
+
+        select.innerHTML = '<option value="">' + t('oc_select_agent') + '</option>';
+        for (const agent of _ocAgentsCache) {
+            const opt = document.createElement('option');
+            opt.value = agent.name;
+            opt.textContent = '🦞 ' + agent.name;
+            select.appendChild(opt);
+        }
+
+        // Restore previous selection if still available
+        if (_ocSelectedAgent) {
+            const found = _ocAgentsCache.find(a => a.name === _ocSelectedAgent.name);
+            if (found) {
+                select.value = found.name;
+            } else {
+                _ocSelectedAgent = null;
+            }
+        }
+    } catch (e) {
+        console.error('ocLoadAgents failed:', e);
+        select.innerHTML = '<option value="">❌ ' + t('oc_load_failed') + '</option>';
+    } finally {
+        select.disabled = false;
+    }
+}
+
+/**
+ * Switch between 'internal' (TeamBot) and 'openclaw' chat modes.
+ */
+function ocSwitchTo(mode) {
+    _ocChatMode = mode;
+
+    const tabInternal = document.getElementById('oc-tab-internal');
+    const tabOpenclaw = document.getElementById('oc-tab-openclaw');
+    const agentSelector = document.getElementById('oc-agent-selector');
+
+    if (tabInternal) tabInternal.classList.toggle('active', mode === 'internal');
+    if (tabOpenclaw) tabOpenclaw.classList.toggle('active', mode === 'openclaw');
+
+    if (mode === 'openclaw') {
+        if (agentSelector) agentSelector.style.display = 'flex';
+        // Load agents if cache is empty
+        if (_ocAgentsCache.length === 0) {
+            ocLoadAgents();
+        }
+    } else {
+        if (agentSelector) agentSelector.style.display = 'none';
+        _ocSelectedAgent = null;
+    }
+
+    // Update chat box hint
+    ocUpdateChatHint();
+}
+
+/**
+ * Handle agent selection change from the dropdown.
+ */
+function ocOnAgentChange() {
+    const select = document.getElementById('oc-agent-select');
+    if (!select) return;
+
+    const agentName = select.value;
+    if (agentName) {
+        _ocSelectedAgent = { name: agentName };
+    } else {
+        _ocSelectedAgent = null;
+    }
+
+    ocUpdateChatHint();
+}
+
+/**
+ * Update the welcome/hint message in chat box based on current OpenClaw state.
+ */
+function ocUpdateChatHint() {
+    const chatBox = document.getElementById('chat-box');
+    if (!chatBox) return;
+
+    // Only show hint when switching modes (don't clear ongoing conversations)
+    if (_ocChatMode === 'openclaw' && _ocSelectedAgent) {
+        // If chat box only has the welcome message, update it
+        const firstMsg = chatBox.querySelector('.message-agent');
+        if (firstMsg && chatBox.children.length <= 1) {
+            firstMsg.innerHTML = t('oc_chatting_with', { name: _ocSelectedAgent.name }) +
+                '<br><span style="font-size:0.85em;color:#6b7280;">OpenClaw Agent — ' + escapeHtml(_ocSelectedAgent.name) + '</span>';
+        }
+    }
+}
+
+/**
+ * Initialize the OpenClaw Chat Switcher on page load.
+ * Detects if OpenClaw is available; if yes, shows the switcher bar.
+ */
+async function ocInitSwitcher() {
+    const switcher = document.getElementById('openclaw-chat-switcher');
+    if (!switcher) return;
+
+    try {
+        const resp = await fetch('/proxy_openclaw_sessions');
+        const data = await resp.json();
+
+        if (data.available && data.agents && data.agents.length > 0) {
+            _ocAvailable = true;
+            _ocAgentsCache = data.agents;
+            switcher.style.display = '';
+            // Pre-populate agent dropdown
+            const select = document.getElementById('oc-agent-select');
+            if (select) {
+                select.innerHTML = '<option value="">' + t('oc_select_agent') + '</option>';
+                for (const agent of _ocAgentsCache) {
+                    const opt = document.createElement('option');
+                    opt.value = agent.name;
+                    opt.textContent = '🦞 ' + agent.name;
+                    select.appendChild(opt);
+                }
+            }
+        } else {
+            _ocAvailable = false;
+            switcher.style.display = 'none';
+        }
+    } catch (e) {
+        // OpenClaw not available, hide switcher
+        _ocAvailable = false;
+        switcher.style.display = 'none';
+        console.log('OpenClaw not available for chat switcher:', e.message);
     }
 }

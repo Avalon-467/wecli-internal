@@ -971,6 +971,64 @@ def proxy_openclaw_remove():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.route("/proxy_openclaw_chat", methods=["POST", "OPTIONS"])
+def proxy_openclaw_chat():
+    """Proxy chat completions to OpenClaw gateway.
+    
+    Forwards OpenAI-compatible chat requests to the OpenClaw gateway,
+    allowing the frontend to chat directly with OpenClaw agents.
+    The model field should be 'agent:<agent_name>'.
+    """
+    if request.method == "OPTIONS":
+        resp = Response("", status=204)
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        return resp
+
+    openclaw_api_url = os.getenv("OPENCLAW_API_URL", "")
+    openclaw_api_key = os.getenv("OPENCLAW_GATEWAY_TOKEN", "") or os.getenv("OPENCLAW_API_KEY", "")
+
+    if not openclaw_api_url:
+        return jsonify({"error": "OPENCLAW_API_URL not configured"}), 503
+
+    try:
+        headers = {"Content-Type": "application/json"}
+        if openclaw_api_key:
+            headers["Authorization"] = f"Bearer {openclaw_api_key}"
+
+        r = requests.post(
+            openclaw_api_url,
+            json=request.get_json(silent=True),
+            headers=headers,
+            stream=True,
+            timeout=120,
+        )
+        if r.status_code != 200:
+            return Response(r.content, status=r.status_code,
+                            content_type=r.headers.get("content-type", "application/json"))
+
+        content_type = r.headers.get("content-type", "")
+        if "text/event-stream" in content_type:
+            def generate():
+                for chunk in r.iter_content(chunk_size=None):
+                    if chunk:
+                        yield chunk
+            return Response(
+                generate(),
+                mimetype="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+        else:
+            return Response(r.content, status=r.status_code, content_type=content_type)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 # ------------------------------------------------------------------
 # Team OpenClaw Snapshot — export/restore agent configs in team folder
 # ------------------------------------------------------------------
