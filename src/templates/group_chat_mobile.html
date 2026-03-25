@@ -225,18 +225,23 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     flex: 1; min-width: 0;
   }
-  .group-mute-icon {
-    font-size: 12px; color: var(--text-hint);
-    flex-shrink: 0; margin-left: 4px;
-  }
   .group-time {
     font-size: 11px; color: var(--text-hint);
     flex-shrink: 0; margin-left: 8px;
     white-space: nowrap;
   }
+  .group-meta-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 3px;
+  }
   .group-meta {
     font-size: 13px; color: var(--text-secondary);
-    margin-top: 3px;
+    flex: 1; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .group-mute-icon {
+    font-size: 12px; color: var(--text-hint);
+    flex-shrink: 0; margin-left: 8px;
   }
   .group-badge {
     width: 22px; height: 22px; border-radius: 50%;
@@ -3085,10 +3090,12 @@ function renderGroupList(list) {
           <div class="group-info">
             <div class="group-name-row">
               <div class="group-name">${esc(displayName)}</div>
-              ${isMutedGroup ? '<span class="group-mute-icon">🔇</span>' : ''}
               ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
             </div>
-            <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
+            <div class="group-meta-row">
+              <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
+              ${isMutedGroup ? '<span class="group-mute-icon">🔇</span>' : ''}
+            </div>
           </div>
         </div>
         <div class="swipe-actions">
