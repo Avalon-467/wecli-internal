@@ -46,6 +46,8 @@ def _is_vision_model() -> bool:
         "o1", "o3", "o4",
         "gemini",
         "claude",
+        # Antigravity reverse-proxy may use original model names (gemini-*, claude-*)
+        # which are already covered above; no extra patterns needed
     )
     for pat in vision_patterns:
         if pat in model:

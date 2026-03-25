@@ -59,6 +59,7 @@ _PROVIDER_ALIASES: dict[str, str] = {
     "openai": "openai",
     "anthropic": "anthropic",
     "deepseek": "deepseek",
+    "antigravity": "openai",  # Antigravity reverse-proxy → OpenAI-compatible
 }
 
 _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -67,6 +68,8 @@ _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("generativelanguage.googleapis.com", "google"),
     ("ai.google.dev", "google"),
     ("googleapis.com", "google"),
+    ("127.0.0.1:8045", "openai"),  # Antigravity-Manager default endpoint
+    ("localhost:8045", "openai"),   # Antigravity-Manager default endpoint
 )
 
 _AUDIO_DEFAULTS: dict[str, dict[str, str]] = {

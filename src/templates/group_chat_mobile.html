@@ -2327,6 +2327,11 @@ const I18N = {
     tunnel_starting: '⏳ 启动中...',
     tunnel_stopping: '⏳ 停止中...',
 
+    sg_antigravity: '🚀 Antigravity 反代预设',
+    sg_antigravity_hint: '一键填入 Antigravity-Manager 反代配置。确保 Antigravity-Manager 已在本机运行。',
+    sg_antigravity_apply: '应用预设',
+    sg_antigravity_applied: '✅ 已应用 Antigravity 预设，请选择模型后保存',
+
     // ── Settings groups ──
     sg_llm: 'LLM 模型',
     sg_tts: '音频配置',
@@ -2704,6 +2709,11 @@ const I18N = {
     tunnel_stop: 'Stop Tunnel',
     tunnel_starting: '⏳ Starting...',
     tunnel_stopping: '⏳ Stopping...',
+
+    sg_antigravity: '🚀 Antigravity Proxy Preset',
+    sg_antigravity_hint: 'Auto-fill Antigravity-Manager config. Make sure it is running locally.',
+    sg_antigravity_apply: 'Apply Preset',
+    sg_antigravity_applied: '✅ Antigravity preset applied. Select a model and save.',
 
     sg_llm: 'LLM Model',
     sg_tts: 'Audio Config',
@@ -6803,6 +6813,25 @@ function renderSettings(settings) {
     html += '</div>';
     html += '</div></div>';
 
+    // Antigravity preset section
+    html += '<div class="settings-group">';
+    html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('sg_antigravity')) + ' <span class="settings-chevron">▼</span></div>';
+    html += '<div class="settings-group-body">';
+    html += '<div style="margin-bottom:10px;font-size:12px;line-height:1.5;color:#6b7280;">' + escapeHtml(t('sg_antigravity_hint')) + '</div>';
+    html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">';
+    html += '<select id="antigravity-model-select" style="flex:1;min-width:140px;padding:10px 12px;border:0.5px solid var(--border);border-radius:8px;font-size:14px;background:var(--bg);color:var(--text);">';
+    html += '<option value="gemini-2.5-pro">gemini-2.5-pro</option>';
+    html += '<option value="gemini-2.5-flash">gemini-2.5-flash</option>';
+    html += '<option value="claude-sonnet-4-20250514">claude-sonnet-4-20250514</option>';
+    html += '<option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>';
+    html += '<option value="gpt-4o">gpt-4o</option>';
+    html += '<option value="gpt-4.1">gpt-4.1</option>';
+    html += '<option value="">-- ' + escapeHtml(t('sg_other')) + ' --</option>';
+    html += '</select>';
+    html += '<button onclick="applyAntigravityPreset()" style="padding:10px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;">' + escapeHtml(t('sg_antigravity_apply')) + '</button>';
+    html += '</div>';
+    html += '</div></div>';
+
     // Collect all keys
     const allKeys = Object.keys(settings);
     const usedKeys = new Set();
@@ -6858,6 +6887,30 @@ function closeSettings() {
     const modal = document.getElementById('settings-modal');
     modal.classList.remove('open');
     setTimeout(() => { modal.style.display = 'none'; }, 300);
+}
+
+function applyAntigravityPreset() {
+    const modelSelect = document.getElementById('antigravity-model-select');
+    const selectedModel = modelSelect ? modelSelect.value : 'gemini-2.5-pro';
+
+    const fields = {
+        'LLM_BASE_URL': 'http://127.0.0.1:8045',
+        'LLM_API_KEY': 'sk-antigravity',
+        'LLM_PROVIDER': 'antigravity',
+    };
+    if (selectedModel) {
+        fields['LLM_MODEL'] = selectedModel;
+    }
+
+    for (const [key, val] of Object.entries(fields)) {
+        const inp = document.querySelector('#settings-body .settings-input[data-key="' + key + '"]');
+        if (inp) {
+            inp.value = val;
+            inp.type = 'text';  // reveal so user can see what was filled
+        }
+    }
+
+    toast(t('sg_antigravity_applied'));
 }
 
 async function saveSettings() {
