@@ -1530,7 +1530,9 @@
     </div>
     <div style="margin-bottom:16px;">
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_tag_label">Tag 标签 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
-      <input type="text" id="create-agent-tag" data-i18n="agent_tag_placeholder" placeholder="例如：assistant, coder, analyst" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateAgent()">
+      <select id="create-agent-tag" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);">
+        <option value="" data-i18n="tag_none">(无)</option>
+      </select>
     </div>
     <div style="margin-bottom:16px;">
       <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_team_label">所属团队 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
@@ -1867,6 +1869,7 @@ const I18N = {
     agent_name_required: '请输入 Agent 名称',
     agent_created: '✅ Agent 创建成功',
     agent_create_failed: 'Agent 创建失败',
+    tag_none: '(无)',
     tip_new: '新建',
 
     // ── Private chat ──
@@ -1874,6 +1877,7 @@ const I18N = {
     private_chat_opened: '已打开私聊',
     private_chat_created: '已创建私聊',
     private_chat_failed: '创建私聊失败',
+    private_chat_label: '私聊',
     start_private_chat: '💬 发起私聊',
     delete_agent: '🗑️ 删除此 Agent',
     delete_agent_confirm: '确认删除 Agent「{name}」？此操作不可撤销。',
@@ -2204,12 +2208,14 @@ const I18N = {
     agent_name_required: 'Please enter an Agent name',
     agent_created: '✅ Agent created',
     agent_create_failed: 'Failed to create Agent',
+    tag_none: '(None)',
     tip_new: 'New',
 
     not_logged_in: 'Not logged in',
     private_chat_opened: 'Private chat opened',
     private_chat_created: 'Private chat created',
     private_chat_failed: 'Failed to create private chat',
+    private_chat_label: 'Private',
     start_private_chat: '💬 Start Private Chat',
     delete_agent: '🗑️ Delete Agent',
     delete_agent_confirm: 'Are you sure you want to delete Agent "{name}"? This action cannot be undone.',
@@ -2537,7 +2543,10 @@ function renderGroupList(list) {
   }
   container.innerHTML = list.map(g => {
     const gid = g.group_id || g.id || '';
-    const name = g.name || gid;
+    const rawName = g.name || gid;
+    // For private chats (custom_name starts with 'private_'), show "short_name#global_id" format
+    const isPrivate = (g.custom_name || '').startsWith('private_');
+    const name = rawName;
     const members = g.member_count || 0;
     const msgs = g.message_count || 0;
     const memberNames = g.member_names || [];
@@ -2570,15 +2579,18 @@ function renderGroupList(list) {
       avatarHtml = `<div class="group-avatar" style="background:${bg}">${esc(initial)}</div>`;
     }
 
+    // Display name: for private chats show "🤖 short_name#global_id"
+    const displayName = isPrivate ? `🤖 ${name}` : name;
+
     return `
       <div class="group-item" onclick="openChat('${gid}', '${name.replace(/'/g, "\\'")}')">
         ${avatarHtml}
         <div class="group-info">
           <div class="group-name-row">
-            <div class="group-name">${esc(name)}</div>
+            <div class="group-name">${esc(displayName)}</div>
             ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
           </div>
-          <div class="group-meta">${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
+          <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
         </div>
       </div>`;
   }).join('');
@@ -2822,16 +2834,30 @@ function _hideCreateMenuOnOutside(e) {
 async function showCreateAgentModal() {
   document.getElementById('create-agent-modal').style.right = '0';
   document.getElementById('create-agent-overlay').classList.add('show');
-  // Load teams into the team select
-  try {
-    const data = await api('GET', '/teams');
-    const teams = data.teams || data || [];
-    const select = document.getElementById('create-agent-team');
-    select.innerHTML = `<option value="">${t('public_agent')}</option>` +
-      teams.map(tm => `<option value="${tm}">${tm}</option>`).join('');
-  } catch (e) {
-    console.error('Load teams for agent failed:', e);
-  }
+  // Load teams and tags in parallel
+  const loadTeams = async () => {
+    try {
+      const data = await api('GET', '/teams');
+      const teams = data.teams || data || [];
+      const select = document.getElementById('create-agent-team');
+      select.innerHTML = `<option value="">${t('public_agent')}</option>` +
+        teams.map(tm => `<option value="${tm}">${tm}</option>`).join('');
+    } catch (e) {
+      console.error('Load teams for agent failed:', e);
+    }
+  };
+  const loadTags = async () => {
+    try {
+      const experts = await api('GET', '/proxy_visual/experts');
+      const tags = [...new Set((Array.isArray(experts) ? experts : []).map(e => e.tag).filter(Boolean))];
+      const tagSelect = document.getElementById('create-agent-tag');
+      tagSelect.innerHTML = `<option value="">${t('tag_none')}</option>` +
+        tags.map(tg => `<option value="${esc(tg)}">${esc(tg)}</option>`).join('');
+    } catch (e) {
+      console.error('Load tags for agent failed:', e);
+    }
+  };
+  await Promise.all([loadTeams(), loadTags()]);
 }
 
 function closeCreateAgentModal() {
@@ -4421,8 +4447,8 @@ async function startPrivateChat(agentInfo) {
   const globalId = agentInfo.global_id || '';
   const tag = agentInfo.tag || '';
 
-  // group name 用 global_id 标识，确保唯一且跨 team 可区分
-  const groupName = globalId || `DM_${agentName}`;
+  // group name: short_name#global_id for display, custom_name for uniqueness
+  const groupName = globalId ? `${agentName}#${globalId}` : `DM_${agentName}`;
   const customName = `private_${(globalId || agentName).replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '_').substring(0, 40)}`;
 
   console.log('[DEBUG startPrivateChat]', { agentInfo, groupName, customName });
