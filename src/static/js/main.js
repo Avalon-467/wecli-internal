@@ -568,6 +568,10 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_help_tts_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
         settings_help_tts_voice: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
         settings_help_stt_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
+        settings_antigravity_preset: '🚀 Antigravity 反代预设',
+        settings_antigravity_hint: '一键填入 Antigravity-Manager 反代配置。确保 Antigravity-Manager 已在本机运行。',
+        settings_antigravity_apply: '应用 Antigravity 预设',
+        settings_antigravity_applied: '✅ 已应用 Antigravity 预设，请选择模型后保存',
         settings_group_tunnel: '🌐 公网隧道',
         tunnel_start: '启动隧道',
         tunnel_stop: '停止隧道',
@@ -1117,6 +1121,10 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_help_tts_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to gpt-4o-mini-tts, Gemini defaults to gemini-2.5-flash-preview-tts.',
         settings_help_tts_voice: 'Leave blank to follow the current LLM provider automatically. OpenAI uses alloy by default, Gemini uses charon.',
         settings_help_stt_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to whisper-1; Gemini does not currently have a built-in STT default.',
+        settings_antigravity_preset: '🚀 Antigravity Reverse Proxy Preset',
+        settings_antigravity_hint: 'Auto-fill Antigravity-Manager config. Make sure Antigravity-Manager is running locally.',
+        settings_antigravity_apply: 'Apply Antigravity Preset',
+        settings_antigravity_applied: '✅ Antigravity preset applied. Select a model and save.',
         settings_group_tunnel: '🌐 Public Tunnel',
         tunnel_start: 'Start Tunnel',
         tunnel_stop: 'Stop Tunnel',
@@ -2438,6 +2446,25 @@ function renderSettings(settings) {
     html += `</div>`;
     html += `</div></div>`;
 
+    // Antigravity preset section
+    html += `<div class="settings-group">`;
+    html += `<div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${t('settings_antigravity_preset')} <span class="settings-chevron">▼</span></div>`;
+    html += `<div class="settings-group-body">`;
+    html += `<div style="margin-bottom:10px;font-size:12px;line-height:1.5;color:#9ca3af;">${escapeHtml(t('settings_antigravity_hint'))}</div>`;
+    html += `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">`;
+    html += `<select id="antigravity-model-select" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;background:#fff;color:#1f2937;">`;
+    html += `<option value="gemini-2.5-pro">gemini-2.5-pro</option>`;
+    html += `<option value="gemini-2.5-flash">gemini-2.5-flash</option>`;
+    html += `<option value="claude-sonnet-4-20250514">claude-sonnet-4-20250514</option>`;
+    html += `<option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>`;
+    html += `<option value="gpt-4o">gpt-4o</option>`;
+    html += `<option value="gpt-4.1">gpt-4.1</option>`;
+    html += `<option value="">-- ${t('settings_group_other')} --</option>`;
+    html += `</select>`;
+    html += `<button onclick="applyAntigravityPreset()" style="padding:7px 16px;border-radius:7px;border:none;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">${t('settings_antigravity_apply')}</button>`;
+    html += `</div>`;
+    html += `</div></div>`;
+
     // Collect all keys from settings
     const allKeys = Object.keys(settings);
     const usedKeys = new Set();
@@ -2499,6 +2526,30 @@ function escapeHtml(str) {
 
 function closeSettings() {
     document.getElementById('settings-modal').style.display = 'none';
+}
+
+function applyAntigravityPreset() {
+    const modelSelect = document.getElementById('antigravity-model-select');
+    const selectedModel = modelSelect ? modelSelect.value : 'gemini-2.5-pro';
+
+    const fields = {
+        'LLM_BASE_URL': 'http://127.0.0.1:8045',
+        'LLM_API_KEY': 'sk-antigravity',
+        'LLM_PROVIDER': 'antigravity',
+    };
+    if (selectedModel) {
+        fields['LLM_MODEL'] = selectedModel;
+    }
+
+    for (const [key, val] of Object.entries(fields)) {
+        const inp = document.querySelector(`#settings-body .settings-input[data-key="${key}"]`);
+        if (inp) {
+            inp.value = val;
+            inp.type = 'text';  // reveal so user can see what was filled
+        }
+    }
+
+    appendMessage(t('settings_antigravity_applied'), false);
 }
 
 async function saveSettings() {
