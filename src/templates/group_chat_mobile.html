@@ -225,6 +225,10 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     flex: 1; min-width: 0;
   }
+  .group-mute-icon {
+    font-size: 12px; color: var(--text-hint);
+    flex-shrink: 0; margin-left: 4px;
+  }
   .group-time {
     font-size: 11px; color: var(--text-hint);
     flex-shrink: 0; margin-left: 8px;
@@ -2886,6 +2890,7 @@ const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
     : null;
 let oasisHasReceivedData = false;  // track if main page responded
 let isMuted = false;
+let mutedGroupIds = new Set();  // Track muted groups for list display
 let groups = [];
 let currentMembers = [];  // Store members for @ mention
 let senderNameMap = {};   // sender key -> display name 映射
@@ -2977,9 +2982,27 @@ async function refreshGroups() {
   try {
     const data = await api('GET', '/proxy_groups');
     groups = Array.isArray(data) ? data : (data.groups || []);
+    // Batch fetch mute status for all groups
+    await refreshMuteStatuses(groups);
     renderGroupList(groups);
   } catch (e) {
     container.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="text">${e.message}</div></div>`;
+  }
+}
+
+async function refreshMuteStatuses(groupList) {
+  const results = await Promise.allSettled(
+    groupList.map(g => {
+      const gid = g.group_id || g.id || '';
+      return api('GET', `/proxy_groups/${encodeURIComponent(gid)}/mute_status`)
+        .then(d => ({ gid, muted: d.muted }));
+    })
+  );
+  mutedGroupIds.clear();
+  for (const r of results) {
+    if (r.status === 'fulfilled' && r.value.muted) {
+      mutedGroupIds.add(r.value.gid);
+    }
   }
 }
 
@@ -3051,6 +3074,7 @@ function renderGroupList(list) {
     }
 
     const displayName = isPrivate ? `🤖 ${name}` : name;
+    const isMutedGroup = mutedGroupIds.has(gid);
     const escapedGid = gid.replace(/'/g, "\\'");
     const escapedName = name.replace(/'/g, "\\'");
 
@@ -3061,6 +3085,7 @@ function renderGroupList(list) {
           <div class="group-info">
             <div class="group-name-row">
               <div class="group-name">${esc(displayName)}</div>
+              ${isMutedGroup ? '<span class="group-mute-icon">🔇</span>' : ''}
               ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
             </div>
             <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
@@ -3643,6 +3668,7 @@ async function openChat(groupId, name) {
     // Check mute status
     const muteData = await api('GET', `/proxy_groups/${encodeURIComponent(groupId)}/mute_status`);
     isMuted = muteData.muted;
+    if (isMuted) { mutedGroupIds.add(groupId); } else { mutedGroupIds.delete(groupId); }
     updateMuteBtn();
     // Load workflows for this team
     await loadWorkflows();
@@ -5174,6 +5200,12 @@ async function toggleMute() {
     const endpoint = isMuted ? 'unmute' : 'mute';
     await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/${endpoint}`);
     isMuted = !isMuted;
+    // Sync muted set for group list display
+    if (isMuted) {
+      mutedGroupIds.add(currentGroupId);
+    } else {
+      mutedGroupIds.delete(currentGroupId);
+    }
     updateMuteBtn();
     toast(isMuted ? t('muted') : t('unmuted'));
   } catch (e) {
