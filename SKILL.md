@@ -76,7 +76,8 @@ If the task is narrow, inspect only the indexed files for that area instead of s
 1. Before every TeamClaw install, check whether `openclaw` is already installed.
 2. If `openclaw` is missing, tell the user TeamClaw still works without it; only OpenClaw agents / visual OpenClaw integration depend on it.
 3. Install and configure TeamClaw first. Do not drift into optional features unless the user asks.
-4. Ask for `LLM_API_KEY` and `LLM_BASE_URL` before starting services if they are not already configured.
+4. If OpenClaw is already installed and configured, run `check-openclaw` before asking the user for `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`. The command auto-syncs LLM settings from OpenClaw when TeamClaw values are blank or still placeholders.
+5. Ask for `LLM_API_KEY` and `LLM_BASE_URL` before starting services if they are not already configured (and could not be synced from OpenClaw).
 5. Do not create a password user unless the user explicitly wants password login or non-localhost access.
 6. Do not install or configure OpenClaw unless the user explicitly asks for it.
 7. Do not start Cloudflare Tunnel unless the user explicitly asks for public access.
@@ -178,6 +179,41 @@ uv run scripts/cli.py openclaw bind --data '{"agent":"main","channel":"openclaw-
 
 6. After binding, refresh the TeamClaw OpenClaw Channels tab or re-run:
    - `uv run scripts/cli.py openclaw bindings --agent main`
+
+### LLM Configuration From OpenClaw
+
+If OpenClaw is already installed and configured with a model provider (e.g. DeepSeek, OpenAI), `check-openclaw` will automatically detect and sync the following to TeamClaw's `config/.env`:
+
+| OpenClaw Source | TeamClaw Key |
+|---|---|
+| `models.providers.<id>.apiKey` or `env.OPENAI_API_KEY` | `LLM_API_KEY` |
+| `models.providers.<id>.baseUrl` (stripped of `/v1`) | `LLM_BASE_URL` |
+| `agents.defaults.model.primary` (model part after `/`) | `LLM_MODEL` |
+| `agents.defaults.model.primary` (provider part before `/`) | `LLM_PROVIDER` |
+
+Rules:
+
+- Only blank or placeholder values are overwritten. If the user has already set a value explicitly, it is preserved.
+- The sync runs automatically as part of `check-openclaw`. No separate command is needed.
+- After sync, verify with `configure --show`.
+
+This means that if OpenClaw is already set up, the install flow simplifies to:
+
+```bash
+# Linux / macOS
+bash selfskill/scripts/run.sh setup
+bash selfskill/scripts/run.sh configure --init
+bash selfskill/scripts/run.sh check-openclaw   # auto-syncs LLM + OpenClaw config
+bash selfskill/scripts/run.sh start
+```
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw   # auto-syncs LLM + OpenClaw config
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
+```
 
 ### Linux / macOS
 

@@ -573,6 +573,103 @@ def print_health_status(sessions_file=None, repair=False):
     print(f"   openclaw sessions cleanup --store {sessions_file} --enforce --fix-missing")
 
 
+def detect_llm_config_from_openclaw():
+    """从 OpenClaw 配置中探测 LLM 相关参数（API Key / Base URL / Model / Provider）。
+
+    读取 openclaw.json 中的 models.providers 和 agents.defaults.model，
+    返回 dict 形如:
+        {"LLM_API_KEY": "...", "LLM_BASE_URL": "...", "LLM_MODEL": "...", "LLM_PROVIDER": "..."}
+    仅包含成功探测到的字段。
+    """
+    result = {}
+    config = load_openclaw_config()
+    if not config:
+        return result
+
+    # 1. 从 agents.defaults.model.primary 获取默认模型（格式: provider/model）
+    default_model = get_config_value("agents", "defaults", "model", "primary")
+    provider_id = None
+    model_id = None
+    if isinstance(default_model, str) and "/" in default_model:
+        provider_id, model_id = default_model.split("/", 1)
+
+    # 2. 如果没有从 defaults 获取到，尝试直接从 env.OPENAI_API_KEY 推断
+    providers = get_config_value("models", "providers") or {}
+
+    # 3. 从 provider 配置中获取 apiKey 和 baseUrl
+    if provider_id and provider_id in providers:
+        provider_cfg = providers[provider_id]
+    elif providers:
+        # 选第一个非 openai 的 provider（openai 通常是 env fallback）
+        provider_id = next(
+            (k for k in providers if k != "openai"),
+            next(iter(providers), None),
+        )
+        provider_cfg = providers.get(provider_id, {}) if provider_id else {}
+    else:
+        provider_cfg = {}
+
+    api_key = provider_cfg.get("apiKey") or ""
+    if not api_key:
+        # fallback: 从 openclaw.json env 段取 OPENAI_API_KEY
+        api_key = (config.get("env") or {}).get("OPENAI_API_KEY", "")
+
+    base_url = provider_cfg.get("baseUrl") or ""
+    # OpenClaw baseUrl 通常带 /v1，TeamClaw 的 LLM_BASE_URL 不带
+    if base_url:
+        stripped = base_url.rstrip("/")
+        if stripped.endswith("/v1"):
+            stripped = stripped[:-3]
+        result["LLM_BASE_URL"] = stripped
+
+    if api_key:
+        result["LLM_API_KEY"] = api_key
+
+    if model_id:
+        result["LLM_MODEL"] = model_id
+
+    if provider_id:
+        result["LLM_PROVIDER"] = provider_id
+
+    return result
+
+
+def sync_llm_config_from_openclaw():
+    """从 OpenClaw 同步 LLM 配置到 TeamClaw .env。
+
+    仅同步未设置或仍为占位符的字段，不覆盖用户已显式设置的值。
+    返回成功同步的字段数量。
+    """
+    detected = detect_llm_config_from_openclaw()
+    if not detected:
+        return 0
+
+    _, kvs = read_env()
+    synced = 0
+    placeholder_values = {"your_api_key_here", ""}
+
+    print("\n🔍 从 OpenClaw 同步 LLM 配置...")
+    for key in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_PROVIDER"):
+        new_val = detected.get(key)
+        if not new_val:
+            continue
+        existing = kvs.get(key, "").strip()
+        if existing and existing not in placeholder_values:
+            # 用户已显式设置且不是占位符，跳过
+            display = mask_secret(existing) if key in {"LLM_API_KEY"} else existing
+            print(f"   ⏭️  {key} 已设置 ({display})，保留不变")
+            continue
+        set_env_with_validation(key, new_val)
+        synced += 1
+
+    if synced > 0:
+        print(f"   ✅ 从 OpenClaw 同步了 {synced} 项 LLM 配置")
+    else:
+        print("   ℹ️ LLM 配置已是最新，无需同步")
+
+    return synced
+
+
 def auto_detect_and_configure():
     """自动探测 OpenClaw 配置并写入 .env"""
     oc_bin = detect_openclaw_bin()
@@ -592,6 +689,10 @@ def auto_detect_and_configure():
         print(f"📁 配置: {OPENCLAW_CONFIG_PATH}")
 
     changes = 0
+
+    # 0. 从 OpenClaw 同步 LLM 配置（API Key / Base URL / Model / Provider）
+    llm_synced = sync_llm_config_from_openclaw()
+    changes += llm_synced
 
     print("\n🔍 检查 OpenAI Chat Completions 兼容端点...")
     enabled, changed = enable_chat_completions_endpoint()
