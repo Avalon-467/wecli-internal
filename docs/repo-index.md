@@ -160,7 +160,7 @@ For tool execution or tool exposure:
 |---|---|
 | `chatbot/telegrambot.py` | Telegram bot runtime |
 | `chatbot/QQbot.py` | QQ bot runtime |
-| `chatbot/setup.py` | bot setup helper |
+| `chatbot/setup.py` | bot setup helper (interactive menu; requires `stdin.isatty()` — skipped automatically by `launcher.py` in non-interactive / headless mode) |
 
 ## Team and User Data
 

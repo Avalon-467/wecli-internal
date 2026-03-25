@@ -1105,6 +1105,30 @@
     align-items: center; justify-content: center;
     height: 200px; color: var(--text-hint); font-size: 14px;
   }
+  /* ── Contacts: category fold groups ── */
+  .contacts-cat-group { border-bottom: 0.5px solid var(--border); }
+  .contacts-cat-header {
+    display: flex; align-items: center; gap: 6px;
+    padding: 10px 16px; cursor: pointer; user-select: none;
+    background: var(--bg); font-size: 13px; font-weight: 600;
+    color: var(--text-secondary); position: sticky; top: 0; z-index: 1;
+  }
+  .contacts-cat-header:active { opacity: 0.7; }
+  .contacts-cat-header .cat-icon { font-size: 15px; }
+  .contacts-cat-header .cat-name { flex: 1; }
+  .contacts-cat-header .cat-count {
+    font-size: 11px; color: var(--text-hint);
+    background: #f0f0f0; border-radius: 8px; padding: 1px 6px;
+  }
+  .contacts-cat-header .cat-arrow {
+    font-size: 9px; color: var(--text-hint);
+    transition: transform .2s; display: inline-block;
+  }
+  .contacts-cat-header.expanded .cat-arrow { transform: rotate(90deg); }
+  .contacts-cat-list { display: none; }
+  .contacts-cat-list.expanded { display: block; }
+  .contact-avatar.preset { background: #67c23a; }
+  .contact-avatar.custom { background: #e040fb; }
 
   /* ── Discover Tab ── */
   .discover-area {
@@ -1895,6 +1919,24 @@ const I18N = {
 
     // ── Contacts ──
     no_agents: '暂无 Agent',
+    preset_experts: '预设专家',
+    custom_experts: '自定义专家',
+    expert_type: '专家',
+    expert_persona: '人设',
+    cat_public: '公共专家',
+    cat_design: '设计',
+    cat_engineering: '工程',
+    cat_marketing: '营销',
+    cat_product: '产品',
+    cat_project_mgmt: '项目管理',
+    cat_spatial: '空间计算',
+    cat_specialized: '专项',
+    cat_support: '支持',
+    cat_testing: '测试',
+    start_expert_chat: '💬 创建专家 Agent 并私聊',
+    expert_chat_creating: '正在创建专家 Agent...',
+    expert_agent_created: '✅ 已创建专家 Agent',
+    expert_chat_failed: '创建专家 Agent 失败',
 
     // ── Profile ──
     team_studio: 'Team Studio',
@@ -2231,6 +2273,24 @@ const I18N = {
     agent_detail_title: '🤖 Agent Details',
 
     no_agents: 'No Agents',
+    preset_experts: 'Preset Experts',
+    custom_experts: 'Custom Experts',
+    expert_type: 'Expert',
+    expert_persona: 'Persona',
+    cat_public: 'Public Experts',
+    cat_design: 'Design',
+    cat_engineering: 'Engineering',
+    cat_marketing: 'Marketing',
+    cat_product: 'Product',
+    cat_project_mgmt: 'Project Mgmt',
+    cat_spatial: 'Spatial Computing',
+    cat_specialized: 'Specialized',
+    cat_support: 'Support',
+    cat_testing: 'Testing',
+    start_expert_chat: '💬 Create Expert Agent & Chat',
+    expert_chat_creating: 'Creating expert Agent...',
+    expert_agent_created: '✅ Expert Agent created',
+    expert_chat_failed: 'Failed to create expert Agent',
 
     team_studio: 'Team Studio',
     user_profile_title: 'User Profile',
@@ -4483,6 +4543,77 @@ async function startPrivateChat(agentInfo) {
   }
 }
 
+// ── Start chat from expert: create Internal Agent with persona, then private chat ──
+async function startExpertChat(expertInfo) {
+  closeAgentDetail();
+  const userId = window.__currentUser;
+  if (!userId) { toast(t('not_logged_in')); return; }
+
+  const expertName = expertInfo.short_name || expertInfo.name;
+  const expertTag = expertInfo.tag || '';
+  const persona = expertInfo.persona || '';
+  const temperature = expertInfo.temperature || '';
+  const team = window.__currentAgentTeam || '';
+
+  toast(t('expert_chat_creating'));
+
+  try {
+    // Generate a unique session id based on expert tag to avoid duplicates
+    const tagSlug = (expertTag || expertName).replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
+    const newSid = 'exp_' + tagSlug + '_' + Date.now().toString(36);
+
+    // Create internal agent with persona in meta
+    const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
+    await api('POST', '/internal_agents' + teamQuery, {
+      session: newSid,
+      meta: {
+        name: expertName,
+        tag: expertTag,
+        persona: persona,
+        temperature: temperature,
+        source: 'expert'
+      }
+    });
+
+    toast(t('expert_agent_created') + ': ' + expertName);
+
+    // Start private chat with the newly created internal agent
+    await startPrivateChat({
+      name: expertName,
+      short_name: expertName,
+      type: 'oasis',
+      global_id: newSid,
+      tag: expertTag
+    });
+
+    // Refresh contacts in background
+    if (typeof loadContactsForTeam === 'function') loadContactsForTeam();
+  } catch (e) {
+    // If 409 (duplicate session), the agent already exists — just open private chat
+    if (e.message && e.message.includes('already exists')) {
+      toast(t('private_chat_opened') + ': ' + expertName);
+      // Find existing agent by tag pattern
+      try {
+        const intData = await api('GET', '/internal_agents' + (team ? `?team=${encodeURIComponent(team)}` : ''));
+        const existing = (intData.agents || []).find(a =>
+          a.meta && a.meta.tag === expertTag && a.meta.source === 'expert'
+        );
+        if (existing) {
+          await startPrivateChat({
+            name: existing.meta.name || expertName,
+            short_name: existing.meta.name || expertName,
+            type: 'oasis',
+            global_id: existing.session,
+            tag: expertTag
+          });
+          return;
+        }
+      } catch(_) { /* fall through */ }
+    }
+    toast(t('expert_chat_failed') + ': ' + e.message);
+  }
+}
+
 async function showAddAgentModal() {
   if (!currentGroupId) return;
   document.getElementById('add-agent-overlay').style.display = 'flex';
@@ -4748,7 +4879,8 @@ function showAgentDetail(agentInfo) {
 
   const memberType = agentInfo.type;
   const memberTitle = agentInfo.name;
-  title.textContent = `🤖 ${memberTitle}`;
+  const titleEmoji = memberType === 'expert' ? (agentInfo.emoji || '🌟') : '🤖';
+  title.textContent = `${titleEmoji} ${memberTitle}`;
 
   // 直接渲染基本信息，无需网络请求
   body.innerHTML = renderAgentBasicInfo(memberTitle, memberType, agentInfo);
@@ -4772,8 +4904,20 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   let html = '';
 
   // Basic info
-  const typeLabel = memberType === 'ext' ? t('external_agent') : memberType === 'owner' ? t('owner') : t('internal_agent');
-  const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
+  let typeLabel, typeColor;
+  if (memberType === 'expert') {
+    typeLabel = t('expert_type');
+    typeColor = 'green';
+  } else if (memberType === 'ext') {
+    typeLabel = t('external_agent');
+    typeColor = 'orange';
+  } else if (memberType === 'owner') {
+    typeLabel = t('owner');
+    typeColor = 'green';
+  } else {
+    typeLabel = t('internal_agent');
+    typeColor = 'blue';
+  }
   html += `<div class="agent-detail-section">
     <div class="agent-detail-label">${t('basic_info')}</div>
     <div class="agent-detail-value">
@@ -4848,8 +4992,22 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
 }
 
 function renderAgentBasicInfo(name, memberType, agentInfo) {
-  const typeLabel = memberType === 'ext' ? t('external_agent') : memberType === 'owner' ? t('owner') : t('internal_agent');
-  const typeColor = memberType === 'ext' ? 'orange' : memberType === 'owner' ? 'green' : 'blue';
+  // Determine type label and color
+  let typeLabel, typeColor;
+  if (memberType === 'expert') {
+    const sub = agentInfo.subtype || 'preset';
+    typeLabel = sub === 'custom' ? t('custom_experts') : t('preset_experts');
+    typeColor = sub === 'custom' ? 'orange' : 'green';
+  } else if (memberType === 'ext') {
+    typeLabel = t('external_agent');
+    typeColor = 'orange';
+  } else if (memberType === 'owner') {
+    typeLabel = t('owner');
+    typeColor = 'green';
+  } else {
+    typeLabel = t('internal_agent');
+    typeColor = 'blue';
+  }
   const shortName = agentInfo.short_name || agentInfo.name || '';
   const globalId = agentInfo.global_id || '';
   const tag = agentInfo.tag || '';
@@ -4863,10 +5021,30 @@ function renderAgentBasicInfo(name, memberType, agentInfo) {
       </div>
     </div>
   </div>`;
-  html += `<div class="agent-detail-section">
-    <div class="agent-detail-label">Global ID</div>
-    <div class="agent-detail-value" style="font-family:monospace;font-size:13px;">${esc(globalId)}</div>
-  </div>`;
+
+  // Show Global ID only for non-expert types
+  if (memberType !== 'expert') {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">Global ID</div>
+      <div class="agent-detail-value" style="font-family:monospace;font-size:13px;">${esc(globalId)}</div>
+    </div>`;
+  }
+
+  // Show persona for experts
+  if (memberType === 'expert' && agentInfo.persona) {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">${t('expert_persona')}</div>
+      <div class="agent-detail-value" style="font-size:13px;line-height:1.5;white-space:pre-wrap;max-height:200px;overflow-y:auto;">${esc(agentInfo.persona)}</div>
+    </div>`;
+  }
+  // Show temperature for experts
+  if (memberType === 'expert' && agentInfo.temperature) {
+    html += `<div class="agent-detail-section">
+      <div class="agent-detail-label">Temperature</div>
+      <div class="agent-detail-value"><code>${esc(String(agentInfo.temperature))}</code></div>
+    </div>`;
+  }
+
   if (memberType === 'ext') {
     html += `<div class="agent-detail-section">
       <div class="agent-detail-label">${t('about')}</div>
@@ -4874,19 +5052,27 @@ function renderAgentBasicInfo(name, memberType, agentInfo) {
     </div>`;
   }
 
-  // Add private chat button
-  const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
-  html += `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;">
-    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>`;
+  // Add private chat button for agents, or expert chat button for experts
+  if (memberType === 'expert') {
+    // Expert: create internal agent with persona, then start private chat
+    const ecInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    html += `<div style="padding:16px;">
+      <button onclick="startExpertChat(JSON.parse(this.dataset.info))" data-info="${ecInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_expert_chat')}</button>
+    </div>`;
+  } else {
+    const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    html += `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+      <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>`;
 
-  // Add delete button for internal agents only
-  if (memberType === 'oasis' || memberType === 'internal') {
-    const delInfo = JSON.stringify({global_id: globalId, name: shortName}).replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    html += `
-    <button onclick="deleteInternalAgent(JSON.parse(this.dataset.info))" data-info="${delInfo}" style="width:100%;padding:14px;background:transparent;color:#e74c3c;border:2px solid #e74c3c;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('delete_agent')}</button>`;
+    // Add delete button for internal agents only
+    if (memberType === 'oasis' || memberType === 'internal') {
+      const delInfo = JSON.stringify({global_id: globalId, name: shortName}).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      html += `
+      <button onclick="deleteInternalAgent(JSON.parse(this.dataset.info))" data-info="${delInfo}" style="width:100%;padding:14px;background:transparent;color:#e74c3c;border:2px solid #e74c3c;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('delete_agent')}</button>`;
+    }
+    html += `</div>`;
   }
 
-  html += `</div>`;
   return html;
 }
 
@@ -4950,9 +5136,25 @@ async function loadContactsForTeam() {
   const container = document.getElementById('contacts-list');
   container.innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
 
+  // Category label mapping (same as orchestration.js)
+  const _catLabels = {
+    '_public':            {icon: '🌟', key: 'cat_public'},
+    'design':             {icon: '🎨', key: 'cat_design'},
+    'engineering':        {icon: '⚙️', key: 'cat_engineering'},
+    'marketing':          {icon: '📢', key: 'cat_marketing'},
+    'product':            {icon: '📦', key: 'cat_product'},
+    'project-management': {icon: '📋', key: 'cat_project_mgmt'},
+    'spatial-computing':  {icon: '🥽', key: 'cat_spatial'},
+    'specialized':        {icon: '🔬', key: 'cat_specialized'},
+    'support':            {icon: '🛡️', key: 'cat_support'},
+    'testing':            {icon: '🧪', key: 'cat_testing'},
+  };
+
   try {
     let internalAgents = [];
     let externalAgents = [];
+    let presetExperts = [];    // preset experts grouped by category
+    let customExperts = [];
 
     if (team) {
       // Load team members (both internal + external)
@@ -4960,11 +5162,26 @@ async function loadContactsForTeam() {
       const members = data.members || [];
       internalAgents = members.filter(m => m.type === 'oasis');
       externalAgents = members.filter(m => m.type === 'ext');
+      // Also load experts for this team
+      try {
+        const expertData = await api('GET', `/proxy_visual/experts?team=${encodeURIComponent(team)}`);
+        const experts = Array.isArray(expertData) ? expertData : [];
+        experts.forEach(exp => {
+          if (exp.source === 'custom' || exp.source === 'team') {
+            customExperts.push(exp);
+          } else {
+            const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
+            exp._cat = cat;
+            presetExperts.push(exp);
+          }
+        });
+      } catch(e) { /* experts load failed, not critical */ }
     } else {
-      // Public agents (no team) — load internal + external openclaw agents
-      const [intData, extData] = await Promise.all([
+      // Public agents (no team) — load internal + external + experts in parallel
+      const [intData, extData, expertData] = await Promise.all([
         api('GET', '/internal_agents'),
-        api('GET', '/proxy_openclaw_sessions').catch(() => ({agents: [], available: false}))
+        api('GET', '/proxy_openclaw_sessions').catch(() => ({agents: [], available: false})),
+        api('GET', '/proxy_visual/experts').catch(() => [])
       ]);
       internalAgents = (intData.agents || []).map(a => ({
         name: (a.meta && a.meta.name) || a.session || t('unnamed'),
@@ -4978,12 +5195,24 @@ async function loadContactsForTeam() {
         tag: s.tag || 'openclaw',
         global_name: s.global_name || s.name || ''
       }));
+      // Separate experts into preset vs custom
+      const experts = Array.isArray(expertData) ? expertData : [];
+      experts.forEach(exp => {
+        if (exp.source === 'custom' || exp.source === 'team') {
+          customExperts.push(exp);
+        } else {
+          const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
+          exp._cat = cat;
+          presetExperts.push(exp);
+        }
+      });
     }
 
     let html = '';
 
+    // ── 1. Internal Agent ──
     if (internalAgents.length > 0) {
-      html += '<div class="contact-section-title">' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">🤖 ' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
       html += internalAgents.map(a => {
         const name = a.name || a.global_name || t('unnamed');
         const initial = (name[0] || '?').toUpperCase();
@@ -4997,8 +5226,31 @@ async function loadContactsForTeam() {
       }).join('');
     }
 
+    // ── 2. Custom Experts ──
+    if (customExperts.length > 0) {
+      html += '<div class="contact-section-title">🛠️ ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
+      html += customExperts.map(exp => {
+        const isZh = (_currentLang === 'zh');
+        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const emoji = exp.emoji || '🛠️';
+        const expertInfo = JSON.stringify({
+          name: dname, type: 'expert', subtype: 'custom',
+          global_id: exp.tag || exp.name || '', short_name: dname,
+          tag: exp.tag || '', emoji: emoji,
+          persona: exp.persona || '', temperature: exp.temperature || ''
+        }).replace(/"/g, '&quot;');
+        return `
+          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+            <div class="contact-avatar custom">${emoji}</div>
+            <div class="contact-name">${esc(dname)}</div>
+            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    // ── 3. OpenClaw Agent ──
     if (externalAgents.length > 0) {
-      html += '<div class="contact-section-title">' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
+      html += '<div class="contact-section-title">🦞 ' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
         const name = a.name || a.global_name || t('unnamed');
         const initial = (name[0] || '?').toUpperCase();
@@ -5010,6 +5262,57 @@ async function loadContactsForTeam() {
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </div>`;
       }).join('');
+    }
+
+    // ── 4. Preset Experts (by category, collapsible) — at the bottom ──
+    if (presetExperts.length > 0) {
+      html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
+      // Group by category
+      const byCat = {};
+      presetExperts.forEach(exp => {
+        const cat = exp._cat || '_public';
+        if (!byCat[cat]) byCat[cat] = [];
+        byCat[cat].push(exp);
+      });
+      // Sort: _public first, then alphabetical
+      const sortedCats = Object.keys(byCat).sort((a, b) => {
+        if (a === '_public') return -1;
+        if (b === '_public') return 1;
+        return a.localeCompare(b);
+      });
+      sortedCats.forEach(cat => {
+        const items = byCat[cat];
+        const info = _catLabels[cat] || {icon: '📂', key: null};
+        const catName = info.key ? t(info.key) : cat;
+        const isPublic = (cat === '_public');
+        const uid = 'contacts-cat-' + cat.replace(/[^a-zA-Z0-9]/g, '_');
+        html += `<div class="contacts-cat-group">
+          <div class="contacts-cat-header${isPublic ? ' expanded' : ''}" onclick="(function(h){var l=document.getElementById('${uid}');h.classList.toggle('expanded');l.classList.toggle('expanded');})(this)">
+            <span class="cat-icon">${info.icon}</span>
+            <span class="cat-name">${esc(catName)}</span>
+            <span class="cat-count">${items.length}</span>
+            <span class="cat-arrow">▶</span>
+          </div>
+          <div id="${uid}" class="contacts-cat-list${isPublic ? ' expanded' : ''}">`;
+        items.forEach(exp => {
+          const isZh = (_currentLang === 'zh');
+          const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+          const emoji = exp.emoji || '🌟';
+          const expertInfo = JSON.stringify({
+            name: dname, type: 'expert', subtype: 'preset',
+            global_id: exp.tag || exp.name || '', short_name: dname,
+            tag: exp.tag || '', emoji: emoji,
+            persona: exp.persona || '', temperature: exp.temperature || ''
+          }).replace(/"/g, '&quot;');
+          html += `
+            <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+              <div class="contact-avatar preset">${emoji}</div>
+              <div class="contact-name">${esc(dname)}</div>
+              ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+            </div>`;
+        });
+        html += '</div></div>';
+      });
     }
 
     if (!html) {

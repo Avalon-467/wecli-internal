@@ -315,6 +315,7 @@ Notes:
 - On Windows, the default ports may be auto-remapped to safe values; always trust `config/.env` or `status`.
 - Use `http://127.0.0.1:<PORT_FRONTEND>`, not a hardcoded frontend port.
 - Local `127.0.0.1` access supports passwordless login; non-localhost access should use password login.
+- `chatbot/setup.py` requires an interactive terminal (`stdin.isatty()`). When launched from a non-interactive context (agent runners, CI, background processes, or `scripts/start.sh` piped from another script), `launcher.py` automatically skips the chatbot interactive menu. You can also force this by setting `TEAMBOT_HEADLESS=1`. If you still see `EOFError: EOF when reading a line`, it means the `isatty` guard was bypassed — ensure you are using `selfskill/scripts/run.sh start` (which backgrounds `launcher.py` correctly) instead of calling `scripts/start.sh` or `scripts/launcher.py` directly in a non-interactive shell.
 
 ## Common Operations
 

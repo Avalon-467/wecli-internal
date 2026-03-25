@@ -187,8 +187,8 @@ services = [
 chatbot_setup = os.path.join(PROJECT_ROOT, "chatbot", "setup.py")
 is_headless = os.getenv("TEAMBOT_HEADLESS", "0") == "1"
 if os.path.exists(chatbot_setup):
-    if is_headless:
-        print(f"💬 [4/5] 跳过聊天机器人交互式配置（headless 模式）")
+    if is_headless or not sys.stdin.isatty():
+        print(f"💬 [4/5] 跳过聊天机器人交互式配置（headless / 非交互模式）")
         print(f"   提示: 如需配置 chatbot，请在人工模式下运行 run.sh / run.ps1 或手动编辑 config/.env")
     else:
         print(f"💬 [4/5] 启动聊天机器人...")
