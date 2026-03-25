@@ -626,6 +626,32 @@
   .drawer-actions button:active { background: #e8e8e8; }
   .drawer-actions button.danger { color: #f55; border-color: #f55; }
 
+  /* ── Create Menu Popup ── */
+  .create-menu-popup {
+    position: absolute; top: 100%; right: 0; margin-top: 4px;
+    background: var(--bg-card); border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.15);
+    border: 1px solid var(--border);
+    z-index: 100; min-width: 180px;
+    overflow: hidden;
+    animation: fadeIn .12s ease;
+    display: none;
+  }
+  .create-menu-popup.show { display: block; }
+  .create-menu-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; cursor: pointer;
+    font-size: 14px; font-weight: 500;
+    color: var(--text); border: none; background: none;
+    width: 100%; text-align: left;
+    transition: background .12s;
+  }
+  .create-menu-item:hover { background: var(--bg-hover, #f3f4f6); }
+  .create-menu-item:active { background: #e5e7eb; }
+  .create-menu-item + .create-menu-item { border-top: 1px solid var(--border); }
+  .create-menu-item .menu-icon { font-size: 18px; flex-shrink: 0; }
+  .create-menu-item .menu-label { flex: 1; }
+
   /* ── Agent Detail Modal ── */
   .agent-detail-overlay {
     position: fixed; inset: 0; z-index: 10000;
@@ -1263,11 +1289,21 @@
   <div class="header">
     <div style="width:32px"></div>
     <div class="header-title" data-i18n="header_agent_msg">Agent消息</div>
-    <div style="display:flex;gap:4px;">
-      <button class="header-btn" onclick="showCreateGroupModal()" data-i18n-title="tip_new_group" title="新建群聊">
+    <div style="display:flex;gap:4px;position:relative;">
+      <button class="header-btn" onclick="toggleCreateMenu(event)" data-i18n-title="tip_new" title="新建">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <div class="create-menu-popup" id="create-menu-popup">
+        <button class="create-menu-item" onclick="hideCreateMenu();showCreateAgentModal()">
+          <span class="menu-icon">🤖</span>
+          <span class="menu-label" data-i18n="create_new_agent">创建新Agent</span>
+        </button>
+        <button class="create-menu-item" onclick="hideCreateMenu();showCreateGroupModal()">
+          <span class="menu-icon">👥</span>
+          <span class="menu-label" data-i18n="create_new_group">创建新群聊</span>
+        </button>
+      </div>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
     </div>
   </div>
   <div class="group-list-area" id="group-list-container"></div>
@@ -1282,7 +1318,7 @@
     </button>
     <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;">
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
       <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
@@ -1480,6 +1516,32 @@
       <button onclick="closeSettings()" class="settings-btn settings-btn-cancel" data-i18n="cancel">取消</button>
       <button onclick="saveSettings()" class="settings-btn settings-btn-save" data-i18n="save">保存</button>
     </div>
+  </div>
+</div>
+
+<!-- ═══════════════ Create Agent Modal ═══════════════ -->
+<div class="drawer-overlay" id="create-agent-overlay" onclick="if(event.target===this)closeCreateAgentModal()"></div>
+<div class="drawer" id="create-agent-modal" style="right:-320px;width:320px !important;transition:right 0.3s ease;">
+  <div class="drawer-header" data-i18n="create_new_agent">创建新Agent</div>
+  <div class="drawer-body" style="padding:16px;">
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_name_label">Agent 名称</label>
+      <input type="text" id="create-agent-name" placeholder="my_agent" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateAgent()">
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_tag_label">Tag 标签 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
+      <input type="text" id="create-agent-tag" data-i18n="agent_tag_placeholder" placeholder="例如：assistant, coder, analyst" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);" onkeydown="if(event.key==='Enter')submitCreateAgent()">
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:13px;color:var(--text-secondary);margin-bottom:6px;" data-i18n="agent_team_label">所属团队 <span style="color:var(--text-hint);" data-i18n="custom_name_optional">(可选)</span></label>
+      <select id="create-agent-team" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;background:var(--bg-card);">
+        <option value="" data-i18n="public_agent">公共 Agent</option>
+      </select>
+    </div>
+    <div style="margin-bottom:16px;padding:12px;background:var(--bg);border-radius:8px;border:1px solid var(--border);">
+      <div style="font-size:12px;color:var(--text-hint);" data-i18n="create_agent_hint">💡 创建后将自动开启与该 Agent 的私聊对话</div>
+    </div>
+    <button onclick="submitCreateAgent()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_agent_btn">🤖 创建 Agent</button>
   </div>
 </div>
 
@@ -1793,12 +1855,30 @@ const I18N = {
     add_failed: '添加失败',
     no_members: '暂无成员',
 
+    // ── Create menu ──
+    create_new_agent: '创建新Agent',
+    create_new_group: '创建新群聊',
+    agent_name_label: 'Agent 名称',
+    agent_tag_label: 'Tag 标签',
+    agent_tag_placeholder: '例如：assistant, coder, analyst',
+    agent_team_label: '所属团队',
+    create_agent_hint: '💡 创建后将自动开启与该 Agent 的私聊对话',
+    create_agent_btn: '🤖 创建 Agent',
+    agent_name_required: '请输入 Agent 名称',
+    agent_created: '✅ Agent 创建成功',
+    agent_create_failed: 'Agent 创建失败',
+    tip_new: '新建',
+
     // ── Private chat ──
     not_logged_in: '未登录',
     private_chat_opened: '已打开私聊',
     private_chat_created: '已创建私聊',
     private_chat_failed: '创建私聊失败',
     start_private_chat: '💬 发起私聊',
+    delete_agent: '🗑️ 删除此 Agent',
+    delete_agent_confirm: '确认删除 Agent「{name}」？此操作不可撤销。',
+    agent_deleted: '✅ Agent 已删除',
+    agent_delete_failed: '删除 Agent 失败',
 
     // ── Agent detail ──
     basic_info: '基本信息',
@@ -2113,11 +2193,28 @@ const I18N = {
     add_failed: 'Add failed',
     no_members: 'No members',
 
+    create_new_agent: 'Create New Agent',
+    create_new_group: 'Create New Group',
+    agent_name_label: 'Agent Name',
+    agent_tag_label: 'Tag',
+    agent_tag_placeholder: 'e.g. assistant, coder, analyst',
+    agent_team_label: 'Team',
+    create_agent_hint: '💡 A private chat will be opened automatically after creation',
+    create_agent_btn: '🤖 Create Agent',
+    agent_name_required: 'Please enter an Agent name',
+    agent_created: '✅ Agent created',
+    agent_create_failed: 'Failed to create Agent',
+    tip_new: 'New',
+
     not_logged_in: 'Not logged in',
     private_chat_opened: 'Private chat opened',
     private_chat_created: 'Private chat created',
     private_chat_failed: 'Failed to create private chat',
     start_private_chat: '💬 Start Private Chat',
+    delete_agent: '🗑️ Delete Agent',
+    delete_agent_confirm: 'Are you sure you want to delete Agent "{name}"? This action cannot be undone.',
+    agent_deleted: '✅ Agent deleted',
+    agent_delete_failed: 'Failed to delete Agent',
 
     basic_info: 'Basic Info',
     model: 'Model',
@@ -2703,6 +2800,83 @@ async function _afterImportSelectTeam(teamName) {
 }
 
 // ── Create group modal ──
+// ── Create Menu (popup) ──
+function toggleCreateMenu(e) {
+  e && e.stopPropagation();
+  const popup = document.getElementById('create-menu-popup');
+  popup.classList.toggle('show');
+  if (popup.classList.contains('show')) {
+    // Close on outside click
+    setTimeout(() => document.addEventListener('click', _hideCreateMenuOnOutside, { once: true }), 0);
+  }
+}
+function hideCreateMenu() {
+  document.getElementById('create-menu-popup').classList.remove('show');
+}
+function _hideCreateMenuOnOutside(e) {
+  const popup = document.getElementById('create-menu-popup');
+  if (popup && !popup.contains(e.target)) popup.classList.remove('show');
+}
+
+// ── Create Agent Modal ──
+async function showCreateAgentModal() {
+  document.getElementById('create-agent-modal').style.right = '0';
+  document.getElementById('create-agent-overlay').classList.add('show');
+  // Load teams into the team select
+  try {
+    const data = await api('GET', '/teams');
+    const teams = data.teams || data || [];
+    const select = document.getElementById('create-agent-team');
+    select.innerHTML = `<option value="">${t('public_agent')}</option>` +
+      teams.map(tm => `<option value="${tm}">${tm}</option>`).join('');
+  } catch (e) {
+    console.error('Load teams for agent failed:', e);
+  }
+}
+
+function closeCreateAgentModal() {
+  document.getElementById('create-agent-modal').style.right = '-320px';
+  document.getElementById('create-agent-overlay').classList.remove('show');
+  document.getElementById('create-agent-name').value = '';
+  document.getElementById('create-agent-tag').value = '';
+  document.getElementById('create-agent-team').value = '';
+}
+
+async function submitCreateAgent() {
+  const name = document.getElementById('create-agent-name').value.trim();
+  const tag = document.getElementById('create-agent-tag').value.trim();
+  const team = document.getElementById('create-agent-team').value;
+
+  if (!name) {
+    toast(t('agent_name_required'));
+    return;
+  }
+
+  // Generate a new session id
+  const newSid = Date.now().toString(36) + Math.random().toString(36).substr(2, 4);
+
+  try {
+    const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
+    await api('POST', '/internal_agents' + teamQuery, {
+      session: newSid,
+      meta: { name, tag: tag || '' }
+    });
+    toast(t('agent_created') + ': ' + name);
+    closeCreateAgentModal();
+
+    // Start private chat with the newly created agent
+    await startPrivateChat({
+      name: name,
+      short_name: name,
+      type: 'oasis',
+      global_id: newSid,
+      tag: tag || ''
+    });
+  } catch (e) {
+    toast(t('agent_create_failed') + ': ' + e.message);
+  }
+}
+
 async function showCreateGroupModal() {
   // Show modal first, then load teams
   document.getElementById('create-modal').classList.add('show');
@@ -4676,10 +4850,36 @@ function renderAgentBasicInfo(name, memberType, agentInfo) {
 
   // Add private chat button
   const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
-  html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>
-  </div>`;
+  html += `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>`;
+
+  // Add delete button for internal agents only
+  if (memberType === 'oasis' || memberType === 'internal') {
+    const delInfo = JSON.stringify({global_id: globalId, name: shortName}).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    html += `
+    <button onclick="deleteInternalAgent(JSON.parse(this.dataset.info))" data-info="${delInfo}" style="width:100%;padding:14px;background:transparent;color:#e74c3c;border:2px solid #e74c3c;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('delete_agent')}</button>`;
+  }
+
+  html += `</div>`;
   return html;
+}
+
+async function deleteInternalAgent(info) {
+  const name = info.name || info.global_id || '';
+  const msg = t('delete_agent_confirm').replace('{name}', name);
+  if (!confirm(msg)) return;
+
+  try {
+    const team = window.__currentAgentTeam || '';
+    const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
+    await api('DELETE', `/internal_agents/${encodeURIComponent(info.global_id)}` + teamQuery);
+    toast(t('agent_deleted') + ': ' + name);
+    closeAgentDetail();
+    // Refresh contacts list
+    if (typeof loadContactsForTeam === 'function') loadContactsForTeam();
+  } catch (e) {
+    toast(t('agent_delete_failed') + ': ' + e.message);
+  }
 }
 
 function formatTime(ts) {
