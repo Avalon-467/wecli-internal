@@ -2576,7 +2576,8 @@ async function restartServices() {
 async function _syncPublicToggle() {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
-    const pubLabel = document.querySelector('#public-toggle-wrap .hamburger-item-label');
+    const urlRow = document.getElementById('public-url-row');
+    const urlInput = document.getElementById('public-url-input');
     if (!toggle) return;
     try {
         const r = await fetch('/proxy_tunnel/status');
@@ -2584,17 +2585,12 @@ async function _syncPublicToggle() {
         toggle.checked = !!data.running;
         toggle.disabled = false;
         label.textContent = '🌐';
-        if (data.running && data.public_domain && pubLabel) {
-            const shortUrl = data.public_domain.replace(/^https?:\/\//, '');
-            pubLabel.textContent = shortUrl.length > 22 ? shortUrl.slice(0, 22) + '…' : shortUrl;
-            pubLabel.title = data.public_domain;
-            pubLabel.style.fontSize = '11px';
-            pubLabel.style.color = '#16a34a';
-        } else if (pubLabel) {
-            pubLabel.textContent = t('hmenu_public');
-            pubLabel.title = '';
-            pubLabel.style.fontSize = '';
-            pubLabel.style.color = '';
+        if (data.running && data.public_domain && urlRow && urlInput) {
+            urlRow.style.display = '';
+            urlInput.value = data.public_domain;
+            urlInput.title = t('tunnel_url_hint');
+        } else if (urlRow) {
+            urlRow.style.display = 'none';
         }
     } catch (e) {
         toggle.disabled = true;
@@ -2603,15 +2599,9 @@ async function _syncPublicToggle() {
 
 async function handlePublicToggle(checked) {
     const toggle = document.getElementById('public-toggle');
-    const label = document.getElementById('public-toggle-label');
-    const pubLabel = document.querySelector('#public-toggle-wrap .hamburger-item-label');
+    const urlRow = document.getElementById('public-url-row');
     toggle.disabled = true;
-    label.textContent = '🌐';
-    if (pubLabel) {
-        pubLabel.textContent = checked ? t('public_starting') : t('public_stopping');
-        pubLabel.style.fontSize = '11px';
-        pubLabel.style.color = '#888';
-    }
+    if (urlRow) urlRow.style.display = 'none';
     try {
         const endpoint = checked ? '/proxy_tunnel/start' : '/proxy_tunnel/stop';
         await fetch(endpoint, { method: 'POST' });
