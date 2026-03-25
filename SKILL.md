@@ -9,6 +9,7 @@ compatibility:
   - "claude"
   - "anthropic"
   - "ollama"
+  - "antigravity"
 
 argument-hint: "[REQUIRED] LLM_API_KEY, LLM_BASE_URL. [MODEL] If LLM_MODEL is not provided, print all available models only, let the caller or agent decide, then run configure LLM_MODEL <model>. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] PUBLIC_DOMAIN only when the user explicitly asks for public access."
 
@@ -135,6 +136,14 @@ OpenClaw troubleshooting notes:
 - Switching from OpenAI to DeepSeek is not "replace the key only". Update TeamClaw `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_PROVIDER` together. For OpenClaw, define a DeepSeek custom provider in `~/.openclaw/openclaw.json` under `models.providers.deepseek` (using `"api": "openai-completions"` and `"baseUrl": "https://api.deepseek.com/v1"`) and set the default model explicitly. See [docs/openclaw-commands.md § 4](./docs/openclaw-commands.md) for the full JSON snippet and gotchas. A tested stable pair is:
   - TeamClaw: `LLM_BASE_URL=https://api.deepseek.com`, `LLM_MODEL=deepseek-chat`, `LLM_PROVIDER=deepseek`
   - OpenClaw: provider `deepseek`, model `deepseek/deepseek-chat`
+- **Switching to Antigravity-Manager** (local reverse proxy supporting 67+ models across Claude/Gemini/GPT families). Antigravity exposes an OpenAI-compatible API at `http://127.0.0.1:8045`. See [docs/openclaw-commands.md § 4.1](./docs/openclaw-commands.md) for the full JSON snippets. A tested stable pair is:
+  - TeamClaw: `LLM_BASE_URL=http://127.0.0.1:8045`, `LLM_API_KEY=sk-antigravity`, `LLM_MODEL=gemini-3.1-pro`, `LLM_PROVIDER=antigravity`
+  - OpenClaw: provider `antigravity`, model `antigravity/gemini-3.1-pro`
+  - **Prerequisite**: Antigravity-Manager must be running on port 8045 before starting TeamClaw. Install:
+    - Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/lbjlaq/Antigravity-Manager/v4.1.31/install.sh | bash`
+    - macOS launch: `open -a "Antigravity Tools"`
+  - Audio settings: Antigravity-forwarded Gemini models follow Gemini audio defaults automatically; Claude models do not have built-in TTS.
+  - If OpenClaw HTTP API returns 401 after switching provider, check `openclaw config get gateway.auth`. If mode is `token`, either pass the token or switch to `none` for local-only use: `openclaw config set gateway.auth.mode none && openclaw config unset gateway.auth.token && openclaw gateway restart`.
 - `openclaw gateway status` can still print an RPC probe warning even when the dashboard and HTTP API are healthy. Confirm with:
   - `http://127.0.0.1:18789/`
   - `http://127.0.0.1:18789/v1/chat/completions`

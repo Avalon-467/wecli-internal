@@ -82,6 +82,7 @@ if ($existingKey -and $existingKey -ne "your_api_key_here") {
 Write-Host "================================================"
 Write-Host "  Configure LLM API access"
 Write-Host "  Supports DeepSeek / OpenAI / Gemini / Claude"
+Write-Host "  / Antigravity-Manager (local reverse proxy)"
 Write-Host "================================================"
 Write-Host ""
 

@@ -161,7 +161,7 @@ def show_env(raw=False):
 
 
 _DEFAULT_ENV_TEMPLATE = """\
-# === LLM API 配置（支持 DeepSeek / OpenAI / Gemini / Claude 等多厂商）===
+# === LLM API 配置（支持 DeepSeek / OpenAI / Gemini / Claude / Antigravity 等多厂商）===
 LLM_API_KEY=your_api_key_here
 LLM_BASE_URL=https://api.deepseek.com
 # LLM_MODEL 为必填项。请填写你要实际使用的模型名。
@@ -169,9 +169,11 @@ LLM_BASE_URL=https://api.deepseek.com
 #   Linux/macOS: bash selfskill/scripts/run.sh auto-model
 #   Windows PowerShell: powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
 LLM_MODEL=
-# LLM_PROVIDER: 可选，显式指定模型厂商（google / anthropic / deepseek / openai）
+# LLM_PROVIDER: 可选，显式指定模型厂商（google / anthropic / deepseek / openai / antigravity）
 # 不设置时根据模型名自动推断（gemini→google, claude→anthropic, deepseek→deepseek），
 # 推断失败则 fallback 到 openai 兼容格式
+# antigravity: 本地 Antigravity-Manager 反代（http://127.0.0.1:8045），
+#   API Key 固定为 sk-antigravity，支持 67+ 模型
 # LLM_PROVIDER=
 # 是否支持图片识别（vision），可选，不设置时根据模型名自动推断：
 #   gpt-4o/gpt-5/o1/o3/o4/gemini/claude → 自动开启
