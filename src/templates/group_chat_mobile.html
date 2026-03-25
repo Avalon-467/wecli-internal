@@ -554,6 +554,59 @@
     color: var(--text-hint); font-size: 14px;
   }
 
+  /* ── Mic / Audio record button ── */
+  .mc-record-btn {
+    width: 36px; height: 36px;
+    background: none; border: none;
+    cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    flex-shrink: 0; border-radius: 50%;
+    color: #666; font-size: 20px; line-height: 1;
+    transition: background 0.15s, color 0.15s;
+    position: relative;
+  }
+  .mc-record-btn:active { background: rgba(0,0,0,0.06); }
+  .mc-record-btn.recording { color: #e53935; }
+  .mc-record-btn.recording::after {
+    content: '';
+    position: absolute; inset: 2px;
+    border-radius: 50%;
+    border: 2px solid #e53935;
+    animation: mc-pulse 1s ease-in-out infinite;
+  }
+  @keyframes mc-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(1.15); }
+  }
+  /* Audio preview strip (reuses attach-preview layout) */
+  .mc-audio-preview {
+    display: none;
+    padding: 4px 10px 2px;
+    gap: 6px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+  .mc-audio-preview.show { display: flex; }
+  .mc-audio-preview-item {
+    display: inline-flex; align-items: center;
+    background: #fff; border: 1px solid #ddd;
+    border-radius: 6px; padding: 4px 8px; gap: 6px;
+    max-width: 200px; flex-shrink: 0;
+  }
+  .mc-audio-preview-item .mc-audio-icon { font-size: 18px; }
+  .mc-audio-preview-item .mc-audio-name {
+    font-size: 12px; color: var(--text);
+    max-width: 120px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mc-audio-preview-item .mc-audio-remove {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,0.55); color: #fff;
+    font-size: 12px; line-height: 18px; text-align: center;
+    cursor: pointer; border: none; flex-shrink: 0;
+  }
+
   .send-btn {
     width: 56px; height: 36px;
     background: var(--primary);
@@ -1492,6 +1545,7 @@
       </div>
     </div>
     <div class="attach-preview" id="attach-preview"></div>
+    <div class="mc-audio-preview" id="mc-audio-preview"></div>
     <div class="input-bar">
       <button class="workflow-btn" id="workflow-btn" onclick="toggleWorkflowPopup()" data-i18n-title="tip_workflow" title="选择工作流">⊕</button>
       <button class="attach-btn" id="attach-btn" onclick="document.getElementById('attach-file-input').click()" data-i18n-title="tip_attach" title="添加附件">📎</button>
@@ -1499,6 +1553,7 @@
       <textarea id="msg-input" data-i18n="input_placeholder" placeholder="输入消息…" rows="1"
                 onkeydown="handleInputKey(event)"
                 oninput="handleInputForMention()"></textarea>
+      <button class="mc-record-btn" id="mc-record-btn" onclick="mcToggleRecording()" data-i18n-title="recording_title" title="语音输入">🎤</button>
       <button class="send-btn" id="send-btn" onclick="sendMessage()" data-i18n="send">发送</button>
     </div>
   </div>
@@ -2299,6 +2354,13 @@ const I18N = {
 
     // ── Restart / Teamclaw ──
     restarting_teamclaw: '🔄 正在重启 Teamclaw...',
+
+    // ── Audio recording ──
+    recording_title: '语音输入',
+    recording_stop: '停止录音',
+    mic_permission_denied: '无法访问麦克风，请授权后重试',
+    recording_too_long: '录音时间过长（超过 25MB），请缩短后重试',
+    max_audios: '最多同时添加 2 条录音',
   },
 
   en: {
@@ -2648,6 +2710,13 @@ const I18N = {
 
     // ── Restart / Teamclaw ──
     restarting_teamclaw: '🔄 Restarting Teamclaw...',
+
+    // ── Audio recording ──
+    recording_title: 'Voice Input',
+    recording_stop: 'Stop Recording',
+    mic_permission_denied: 'Cannot access microphone. Please grant permission and retry.',
+    recording_too_long: 'Recording too long (exceeds 25MB). Please try a shorter recording.',
+    max_audios: 'Max 2 audio recordings at a time',
   },
 };
 
@@ -3639,11 +3708,118 @@ function clearAttachments() {
   renderAttachPreview();
 }
 
+// ── Audio recording (voice input) ──
+const MC_MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25MB
+let mcPendingAudios = [];   // [{base64, name, format}]
+let mcIsRecording = false;
+let mcAudioCtx = null;
+let mcAudioSrc = null;
+let mcAudioProc = null;
+let mcRecordedSamples = [];
+
+function mcEncodeWAV(samples, sampleRate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  function ws(off, s) { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+  ws(0, 'RIFF');
+  v.setUint32(4, 36 + samples.length * 2, true);
+  ws(8, 'WAVE');
+  ws(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  ws(36, 'data');
+  v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+async function mcToggleRecording() {
+  if (mcIsRecording) { mcStopRecording(); } else { await mcStartRecording(); }
+}
+
+async function mcStartRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mcAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    mcAudioSrc = mcAudioCtx.createMediaStreamSource(stream);
+    mcAudioProc = mcAudioCtx.createScriptProcessor(4096, 1, 1);
+    mcRecordedSamples = [];
+    mcAudioProc.onaudioprocess = (e) => {
+      mcRecordedSamples.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    };
+    mcAudioSrc.connect(mcAudioProc);
+    mcAudioProc.connect(mcAudioCtx.destination);
+    mcIsRecording = true;
+    const btn = document.getElementById('mc-record-btn');
+    btn.classList.add('recording');
+    btn.title = t('recording_stop');
+  } catch (err) {
+    toast(t('mic_permission_denied') + '\n' + err.message);
+  }
+}
+
+function mcStopRecording() {
+  if (!mcAudioCtx) return;
+  const stream = mcAudioSrc.mediaStream;
+  mcAudioProc.disconnect();
+  mcAudioSrc.disconnect();
+  stream.getTracks().forEach(tr => tr.stop());
+  let totalLen = 0;
+  for (const c of mcRecordedSamples) totalLen += c.length;
+  const merged = new Float32Array(totalLen);
+  let off = 0;
+  for (const c of mcRecordedSamples) { merged.set(c, off); off += c.length; }
+  const sr = mcAudioCtx.sampleRate;
+  mcAudioCtx.close();
+  mcAudioCtx = null; mcAudioSrc = null; mcAudioProc = null;
+  mcRecordedSamples = [];
+  mcIsRecording = false;
+  const btn = document.getElementById('mc-record-btn');
+  btn.classList.remove('recording');
+  btn.title = t('recording_title');
+  const blob = mcEncodeWAV(merged, sr);
+  if (blob.size > MC_MAX_AUDIO_SIZE) { toast(t('recording_too_long')); return; }
+  if (mcPendingAudios.length >= 2) { toast(t('max_audios')); return; }
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const ts = new Date().toLocaleTimeString(_currentLang === 'zh' ? 'zh-CN' : 'en-US', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const name = _currentLang === 'zh' ? `录音_${ts}.wav` : `recording_${ts}.wav`;
+    mcPendingAudios.push({ base64: ev.target.result, name, format: 'wav' });
+    mcRenderAudioPreviews();
+  };
+  reader.readAsDataURL(blob);
+}
+
+function mcRemoveAudio(idx) {
+  mcPendingAudios.splice(idx, 1);
+  mcRenderAudioPreviews();
+}
+
+function mcRenderAudioPreviews() {
+  const area = document.getElementById('mc-audio-preview');
+  if (!mcPendingAudios.length) { area.classList.remove('show'); area.innerHTML = ''; return; }
+  area.classList.add('show');
+  area.innerHTML = mcPendingAudios.map((a, i) => `
+    <div class="mc-audio-preview-item">
+      <span class="mc-audio-icon">🎤</span>
+      <span class="mc-audio-name" title="${esc(a.name)}">${esc(a.name)}</span>
+      <button class="mc-audio-remove" onclick="mcRemoveAudio(${i})">&times;</button>
+    </div>`).join('');
+}
+
 // ── Send message ──
 async function sendMessage() {
   const input = document.getElementById('msg-input');
   const text = input.value.trim();
-  if (!text && !pendingAttachments.length) return;  // need text or attachments
+  if (!text && !pendingAttachments.length && !mcPendingAudios.length) return;  // need text, attachments, or audios
   if (!currentGroupId) return;
 
   const btn = document.getElementById('send-btn');
@@ -3651,6 +3827,10 @@ async function sendMessage() {
   input.value = '';
   const attachToSend = pendingAttachments.length ? [...pendingAttachments] : null;
   clearAttachments();
+  // Collect pending audio recordings as attachments
+  const audiosToSend = mcPendingAudios.length ? [...mcPendingAudios] : null;
+  mcPendingAudios = [];
+  mcRenderAudioPreviews();
 
   try {
     // If workflow is selected, start the workflow with text as question
@@ -3659,6 +3839,20 @@ async function sendMessage() {
     } else {
       const body = { content: text || '(attachment)' };
       if (attachToSend) body.attachments = attachToSend;
+      // Append audio recordings as audio-type attachments
+      if (audiosToSend) {
+        if (!body.attachments) body.attachments = [];
+        for (const audio of audiosToSend) {
+          // Strip data:audio/wav;base64, prefix to get raw base64
+          const raw = audio.base64.includes(',') ? audio.base64.split(',')[1] : audio.base64;
+          body.attachments.push({
+            type: 'audio',
+            name: audio.name,
+            data: raw,
+            mime_type: 'audio/wav',
+          });
+        }
+      }
       await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
@@ -3667,6 +3861,7 @@ async function sendMessage() {
     toast(t('send_failed') + ': ' + e.message);
     input.value = text;
     if (attachToSend) { pendingAttachments = attachToSend; renderAttachPreview(); }
+    if (audiosToSend) { mcPendingAudios = audiosToSend; mcRenderAudioPreviews(); }
   } finally {
     btn.disabled = false;
     input.focus();
