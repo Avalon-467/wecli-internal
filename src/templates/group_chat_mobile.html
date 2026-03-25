@@ -5404,36 +5404,48 @@ async function loadAddAgentMembers() {
 
   try {
     let agents = [];
+    let experts = [];
+
     if (team) {
-      const data = await api('GET', `/teams/${encodeURIComponent(team)}/members`);
-      const members = data.members || [];
+      const [membersResp, expertData] = await Promise.all([
+        api('GET', `/teams/${encodeURIComponent(team)}/members`),
+        api('GET', `/proxy_visual/experts?team=${encodeURIComponent(team)}`).catch(() => [])
+      ]);
+      const members = membersResp.members || [];
       agents = members.map(m => ({
         short_name: m.name || m.global_name || t('unnamed'),
         global_id: m.type === 'ext' ? (m.global_name || m.name || '') : (m.session || m.global_name || ''),
         type: m.type,
         tag: m.tag || ''
       }));
+      experts = Array.isArray(expertData) ? expertData : [];
     } else {
-      const data = await api('GET', '/internal_agents');
-      agents = (data.agents || []).map(a => ({
+      const [intResp, expertData] = await Promise.all([
+        api('GET', '/internal_agents'),
+        api('GET', '/proxy_visual/experts').catch(() => [])
+      ]);
+      agents = (intResp.agents || []).map(a => ({
         short_name: (a.meta && a.meta.name) || a.session || t('unnamed'),
         global_id: a.session || '',
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || ''
       }));
+      experts = Array.isArray(expertData) ? expertData : [];
     }
 
     // Filter out already in group (by global_id)
     const existingGlobalIds = new Set(currentMembers.map(m => m.global_id || ''));
     const available = agents.filter(a => !existingGlobalIds.has(a.global_id));
 
-    if (!available.length) {
+    const internalAgents = available.filter(a => a.type === 'oasis' || !a.type);
+    const externalAgents = available.filter(a => a.type === 'ext');
+    const customExperts = experts.filter(e => e.source === 'custom' || e.source === 'team');
+    const presetExperts = experts.filter(e => e.source !== 'custom' && e.source !== 'team');
+
+    if (!available.length && !experts.length) {
       body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_addable_members')}</div>`;
       return;
     }
-
-    const internalAgents = available.filter(a => a.type === 'oasis' || !a.type);
-    const externalAgents = available.filter(a => a.type === 'ext');
 
     let html = '';
     if (internalAgents.length > 0) {
@@ -5468,6 +5480,44 @@ async function loadAddAgentMembers() {
       }).join('');
     }
 
+    // ── Custom Experts ──
+    if (customExperts.length > 0) {
+      html += '<div class="contact-section-title">🔧 ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
+      html += customExperts.map(exp => {
+        const isZh = (_currentLang === 'zh');
+        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const emoji = exp.emoji || '🛠️';
+        const key = 'expert_' + (exp.tag || exp.name || dname);
+        const checked = addAgentSelected.has(key) ? 'checked' : '';
+        return `
+          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <div class="contact-avatar custom">${emoji}</div>
+            <div class="contact-name">${esc(dname)}</div>
+            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+          </label>`;
+      }).join('');
+    }
+
+    // ── Preset Experts ──
+    if (presetExperts.length > 0) {
+      html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
+      html += presetExperts.map(exp => {
+        const isZh = (_currentLang === 'zh');
+        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const emoji = exp.emoji || '🌟';
+        const key = 'expert_' + (exp.tag || exp.name || dname);
+        const checked = addAgentSelected.has(key) ? 'checked' : '';
+        return `
+          <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <div class="contact-avatar preset">${emoji}</div>
+            <div class="contact-name">${esc(dname)}</div>
+            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+          </label>`;
+      }).join('');
+    }
+
     body.innerHTML = html || `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_members')}</div>`;
   } catch (e) {
     body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">${t('load_failed')}: ${esc(e.message)}</div>`;
@@ -5495,20 +5545,50 @@ async function confirmAddAgents() {
   const footer = document.getElementById('add-agent-footer');
   footer.innerHTML = `<div style="text-align:center;padding:12px;color:var(--text-secondary);">${t('adding')}</div>`;
 
+  const team = document.getElementById('add-agent-team-select').value;
   let success = 0, failed = 0;
-  for (const globalId of addAgentSelected) {
+  for (const key of addAgentSelected) {
     // Find the checkbox to get short_name, type, tag
-    const checkbox = document.querySelector(`input[value="${CSS.escape(globalId)}"]`);
-    const shortName = checkbox ? checkbox.dataset.short : globalId;
+    const checkbox = document.querySelector(`input[value="${CSS.escape(key)}"]`);
+    const shortName = checkbox ? checkbox.dataset.short : key;
     const memberType = checkbox ? checkbox.dataset.type : 'oasis';
     const tag = checkbox ? checkbox.dataset.tag : '';
     try {
-      await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
-        short_name: shortName,
-        global_id: globalId,
-        member_type: memberType,
-        tag: tag
-      });
+      if (memberType === 'expert') {
+        // Expert: create internal agent with persona first, then add to group
+        const persona = checkbox ? (checkbox.dataset.persona || '') : '';
+        const temperature = checkbox ? (checkbox.dataset.temperature || '') : '';
+        const tagSlug = (tag || shortName).replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
+        const newSid = 'exp_' + tagSlug + '_' + Date.now().toString(36);
+        const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
+        try {
+          await api('POST', '/internal_agents' + teamQuery, {
+            session: newSid,
+            meta: { name: shortName, tag: tag, persona: persona, temperature: temperature, source: 'expert' }
+          });
+        } catch (createErr) {
+          // If already exists, find existing
+          if (createErr.message && createErr.message.includes('already exists')) {
+            const intData = await api('GET', '/internal_agents' + teamQuery);
+            const existing = (intData.agents || []).find(a => a.meta && a.meta.tag === tag && a.meta.source === 'expert');
+            if (existing) {
+              await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+                short_name: shortName, global_id: existing.session, member_type: 'oasis', tag: tag
+              });
+              success++;
+              continue;
+            }
+          }
+          throw createErr;
+        }
+        await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+          short_name: shortName, global_id: newSid, member_type: 'oasis', tag: tag
+        });
+      } else {
+        await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+          short_name: shortName, global_id: key, member_type: memberType, tag: tag
+        });
+      }
       success++;
     } catch (e) {
       failed++;
@@ -6057,11 +6137,18 @@ async function filterContactsList() {
     html += '<div class="contact-section-title">🔧 ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
     customExperts.forEach(exp => {
       const name = exp.name || t('unnamed');
-      const initial = (name[0] || '?').toUpperCase();
+      const emoji = exp.emoji || '🛠️';
       const teamLabel = exp.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(exp.team)}]</span>` : '';
-      html += `<div class="contact-item" onclick="showAgentDetail({name:'${esc(name)}',type:'expert',global_id:'${esc(exp.id || exp.name)}',short_name:'${esc(name)}',team:'${esc(exp.team || '')}'})">
-        <div class="contact-avatar expert" style="background:linear-gradient(135deg,#667eea,#764ba2);">${initial}</div>
+      const expertInfo = JSON.stringify({
+        name: name, type: 'expert', subtype: 'custom',
+        global_id: exp.tag || exp.name || '', short_name: name,
+        tag: exp.tag || '', emoji: emoji,
+        persona: exp.persona || '', temperature: exp.temperature || ''
+      }).replace(/"/g, '&quot;');
+      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+        <div class="contact-avatar expert" style="background:linear-gradient(135deg,#667eea,#764ba2);">${emoji}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
+        ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
       </div>`;
     });
   }
@@ -6070,11 +6157,18 @@ async function filterContactsList() {
     html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
     presetExperts.forEach(exp => {
       const name = exp.name || t('unnamed');
-      const initial = (name[0] || '?').toUpperCase();
+      const emoji = exp.emoji || '🌟';
       const teamLabel = exp.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(exp.team)}]</span>` : '';
-      html += `<div class="contact-item" onclick="showAgentDetail({name:'${esc(name)}',type:'expert',global_id:'${esc(exp.id || exp.name)}',short_name:'${esc(name)}',team:'${esc(exp.team || '')}'})">
-        <div class="contact-avatar expert">${initial}</div>
+      const expertInfo = JSON.stringify({
+        name: name, type: 'expert', subtype: 'preset',
+        global_id: exp.tag || exp.name || '', short_name: name,
+        tag: exp.tag || '', emoji: emoji,
+        persona: exp.persona || '', temperature: exp.temperature || ''
+      }).replace(/"/g, '&quot;');
+      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+        <div class="contact-avatar expert">${emoji}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
+        ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
       </div>`;
     });
   }
@@ -6201,6 +6295,77 @@ async function loadContactsForTeam() {
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </div>`;
       }).join('');
+    }
+
+    // ── 3. Custom Experts ──
+    if (customExperts.length > 0) {
+      html += '<div class="contact-section-title">🛠️ ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
+      html += customExperts.map(exp => {
+        const isZh = (_currentLang === 'zh');
+        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const emoji = exp.emoji || '🛠️';
+        const expertInfo = JSON.stringify({
+          name: dname, type: 'expert', subtype: 'custom',
+          global_id: exp.tag || exp.name || '', short_name: dname,
+          tag: exp.tag || '', emoji: emoji,
+          persona: exp.persona || '', temperature: exp.temperature || ''
+        }).replace(/"/g, '&quot;');
+        return `
+          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+            <div class="contact-avatar custom">${emoji}</div>
+            <div class="contact-name">${esc(dname)}</div>
+            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    // ── 4. Preset Experts (by category, collapsible) ──
+    if (presetExperts.length > 0) {
+      html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
+      const byCat = {};
+      presetExperts.forEach(exp => {
+        const cat = exp._cat || '_public';
+        if (!byCat[cat]) byCat[cat] = [];
+        byCat[cat].push(exp);
+      });
+      const sortedCats = Object.keys(byCat).sort((a, b) => {
+        if (a === '_public') return -1;
+        if (b === '_public') return 1;
+        return a.localeCompare(b);
+      });
+      sortedCats.forEach(cat => {
+        const items = byCat[cat];
+        const info = _catLabels[cat] || {icon: '📂', key: null};
+        const catName = info.key ? t(info.key) : cat;
+        const isPublic = (cat === '_public');
+        const uid = 'contacts-cat-' + cat.replace(/[^a-zA-Z0-9]/g, '_');
+        html += `<div class="contacts-cat-group">
+          <div class="contacts-cat-header${isPublic ? ' expanded' : ''}" onclick="(function(h){var l=document.getElementById('${uid}');h.classList.toggle('expanded');l.classList.toggle('expanded');})(this)">
+            <span class="cat-icon">${info.icon}</span>
+            <span class="cat-name">${esc(catName)}</span>
+            <span class="cat-count">${items.length}</span>
+            <span class="cat-arrow">▶</span>
+          </div>
+          <div id="${uid}" class="contacts-cat-list${isPublic ? ' expanded' : ''}">`;
+        items.forEach(exp => {
+          const isZh = (_currentLang === 'zh');
+          const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+          const emoji = exp.emoji || '🌟';
+          const expertInfo = JSON.stringify({
+            name: dname, type: 'expert', subtype: 'preset',
+            global_id: exp.tag || exp.name || '', short_name: dname,
+            tag: exp.tag || '', emoji: emoji,
+            persona: exp.persona || '', temperature: exp.temperature || ''
+          }).replace(/"/g, '&quot;');
+          html += `
+            <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+              <div class="contact-avatar preset">${emoji}</div>
+              <div class="contact-name">${esc(dname)}</div>
+              ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+            </div>`;
+        });
+        html += '</div></div>';
+      });
     }
 
     if (!html) {
