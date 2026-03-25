@@ -138,7 +138,7 @@ class UserAwareToolNode:
         return {"messages": result_messages}
 
 
-class MiniTimeAgent:
+class TeamAgent:
     """
     Encapsulates the full LangGraph agent: MCP tool loading, graph building,
     invoke/stream interface, task & tool-state management.

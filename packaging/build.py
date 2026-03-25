@@ -1,5 +1,5 @@
 """
-打包脚本：将 launcher.py 打包为单个 exe（MiniTimeBot.exe）
+打包脚本：将 launcher.py 打包为单个 exe（TeamBot.exe）
 用法：python packaging/build.py
 """
 import subprocess
@@ -23,7 +23,7 @@ def check_pyinstaller():
 
 
 def build_exe():
-    """打包 launcher.py 为 MiniTimeBot.exe"""
+    """打包 launcher.py 为 TeamBot.exe"""
     if not check_pyinstaller():
         print("[ERROR] 请先安装 PyInstaller：pip install pyinstaller")
         sys.exit(1)
@@ -34,7 +34,7 @@ def build_exe():
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--onefile",
-        "--name", "MiniTimeBot",
+        "--name", "TeamBot",
         "--distpath", DIST_DIR,
         "--workpath", os.path.join(ROOT, "build"),
         "--specpath", os.path.join(ROOT, "build"),
@@ -49,7 +49,7 @@ def build_exe():
     # 保留控制台（run.ps1 需要交互：用户输入 y/N）
     cmd.append(launcher)
 
-    print(f"[BUILD] 正在打包 MiniTimeBot.exe ...")
+    print(f"[BUILD] 正在打包 TeamBot.exe ...")
     print(f"  命令: {' '.join(cmd)}")
     result = subprocess.run(cmd, cwd=ROOT)
 
@@ -57,10 +57,10 @@ def build_exe():
         print("[ERROR] 打包失败")
         sys.exit(1)
 
-    exe_path = os.path.join(DIST_DIR, "MiniTimeBot.exe")
+    exe_path = os.path.join(DIST_DIR, "TeamBot.exe")
     if os.path.exists(exe_path):
         # 复制到项目根目录
-        dest = os.path.join(ROOT, "MiniTimeBot.exe")
+        dest = os.path.join(ROOT, "TeamBot.exe")
         shutil.copy2(exe_path, dest)
         print(f"\n[OK] 打包成功！")
         print(f"  exe 位置: {dest}")
@@ -72,7 +72,7 @@ def build_exe():
 
 def main():
     print("=" * 50)
-    print("  MiniTimeBot 打包工具")
+    print("  TeamBot 打包工具")
     print("=" * 50)
     build_exe()
     print("\n[提示] 打包完成后可用 Inno Setup 打开 packaging/installer.iss 制作安装包")

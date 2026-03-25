@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 from api_patch import patch_langchain_file_mime
 patch_langchain_file_mime()
 
-from agent import MiniTimeAgent
+from agent import TeamAgent
 from llm_factory import extract_text as _extract_text
 from user_auth import load_users as load_users_from_file, verify_password as verify_password_from_file
 from group_routes import create_group_router, init_group_db
@@ -111,7 +111,7 @@ def verify_password(username: str, password: str) -> bool:
 
 
 # --- Create agent instance ---
-agent = MiniTimeAgent(src_dir=current_dir, db_path=db_path)
+agent = TeamAgent(src_dir=current_dir, db_path=db_path)
 
 
 # --- FastAPI lifespan ---

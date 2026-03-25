@@ -90,7 +90,7 @@ Use layered boundaries per service:
   - Session domain split into route/service/model layers (`src/session_routes.py`, `src/session_service.py`, `src/session_models.py`).
   - Checkpoint DB access began moving to repository layer (`src/checkpoint_repository.py`), currently used by session/group services.
   - Shared bearer-token parsing extracted to `src/auth_utils.py`, reused by OpenAI/Group/Ops services to reduce duplicated auth branching.
-  - Session deletion flow no longer reaches into `agent` private state directly; it now uses explicit `MiniTimeAgent.list_active_task_keys(...)`.
+  - Session deletion flow no longer reaches into `agent` private state directly; it now uses explicit `TeamAgent.list_active_task_keys(...)`.
   - Basic ops/auth endpoints extracted to `src/ops_routes.py` (`/tools`, `/login`, `/cancel`, `/tts`).
   - Ops/auth domain split into route/service/model layers (`src/ops_routes.py`, `src/ops_service.py`, `src/ops_models.py`).
   - Settings endpoints extracted to `src/settings_routes.py` (`/settings`, `/settings/full`, `/restart`).
@@ -100,7 +100,7 @@ Use layered boundaries per service:
   - Session summary extraction logic unified in `src/session_summary.py` and reused by `mainagent` + group routes.
   - Multimodal message construction extracted to `src/message_builder.py`.
   - `src/mainagent.py` now focuses on app bootstrap, auth primitives, and router composition (177 lines, down from ~2000).
-  - Agent runtime state extracted to `src/agent_runtime_state.py` (task registry + thread state registry), reducing `MiniTimeAgent` state-management coupling.
+  - Agent runtime state extracted to `src/agent_runtime_state.py` (task registry + thread state registry), reducing `TeamAgent` state-management coupling.
   - OpenAI protocol conversion/encoding extracted to `src/openai_protocol.py`, with `openai_service` delegating message transform and response/chunk formatting.
   - Shared logging bootstrap added in `src/logging_utils.py`, and main chain modules (`mainagent/group/system/user_auth`) switched from ad-hoc `print` to logger.
 - Phase 3 ✅ done:
