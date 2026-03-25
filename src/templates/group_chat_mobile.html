@@ -5223,10 +5223,25 @@ async function toggleMute() {
 async function deleteGroup() {
   if (!currentGroupId) return;
   if (!confirm(t('confirm_dissolve'))) return;
+  const gid = currentGroupId;
   try {
-    await api('DELETE', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
+    await api('DELETE', `/proxy_groups/${encodeURIComponent(gid)}`);
+    // Remove from pinned if pinned
+    let pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
+    pinned = pinned.filter(id => id !== gid);
+    localStorage.setItem('teamclaw_pinned_groups', JSON.stringify(pinned));
+    // Remove from muted set
+    mutedGroupIds.delete(gid);
+    // Remove from local groups array
+    groups = groups.filter(g => (g.group_id || g.id) !== gid);
     toast(t('group_dissolved'));
-    toggleDrawer();
+    // Force-close drawer and actions sheet (don't toggle, just close)
+    const drawer = document.getElementById('drawer');
+    const dOverlay = document.getElementById('drawer-overlay');
+    drawer.classList.remove('show');
+    dOverlay.classList.remove('show');
+    closeChatActions();
+    // Go back to conversations list
     goBack();
   } catch (e) {
     toast(t('delete_failed') + ': ' + e.message);
