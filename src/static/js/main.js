@@ -576,6 +576,16 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tunnel_running: '✅ 隧道运行中',
         tunnel_stopped: '❌ 隧道未运行',
         tunnel_url_hint: '点击复制公网地址',
+
+        // OpenClaw 对话切换
+        oc_tab_internal: '🤖 TeamBot',
+        oc_tab_openclaw: '🦞 OpenClaw',
+        oc_select_agent: '-- 选择 Agent --',
+        oc_no_agents: '没有可用的 OpenClaw Agent',
+        oc_chatting_with: '正在与 {name} 对话',
+        oc_load_failed: '加载 OpenClaw Agent 失败',
+        oc_not_configured: 'OpenClaw 未配置',
+        oc_select_agent_hint: '请先选择一个 OpenClaw Agent',
     },
     'en': {
         // General

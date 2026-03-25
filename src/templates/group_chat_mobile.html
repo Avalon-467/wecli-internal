@@ -79,9 +79,11 @@
     z-index: 100;
   }
   .header-title {
-    flex: 1; text-align: center;
+    position: absolute; left: 50%; transform: translateX(-50%);
+    max-width: 60%;
     font-size: 17px; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
   }
   .header-btn {
     min-width: 32px; height: 32px; border: none; background: none;
@@ -208,7 +210,35 @@
   }
   .group-badge.hidden { display: none; }
 
-  .empty-state {
+  /* ── Swipe-to-action (WeChat style) ── */
+  .swipe-wrapper {
+    position: relative; overflow: hidden;
+    background: var(--bg-card);
+    border-bottom: 0.5px solid var(--border);
+  }
+  .swipe-wrapper .group-item {
+    position: relative; z-index: 2;
+    transition: transform .25s ease;
+    border-bottom: none;
+    will-change: transform;
+  }
+  .swipe-wrapper.pinned .group-item { background: #f0f0f0; }
+  .swipe-actions {
+    position: absolute; right: 0; top: 0; bottom: 0;
+    display: flex; z-index: 1;
+  }
+  .swipe-action-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 72px; border: none; color: #fff;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    transition: width .2s ease;
+    white-space: nowrap; overflow: hidden;
+  }
+  .swipe-action-btn.pin { background: #576b95; }
+  .swipe-action-btn.delete { background: #ff3b30; }
+  .swipe-action-btn.confirm-delete {
+    background: #ff3b30; width: 144px;
+  }
     display: flex; flex-direction: column;
     align-items: center; justify-content: center;
     height: 60%; color: var(--text-hint);
@@ -1313,7 +1343,7 @@
   <div class="header">
     <div style="width:32px"></div>
     <div class="header-title" data-i18n="header_agent_msg">Agent消息</div>
-    <div style="display:flex;gap:4px;position:relative;">
+    <div style="display:flex;gap:4px;position:relative;margin-left:auto;">
       <button class="header-btn" onclick="toggleCreateMenu(event)" data-i18n-title="tip_new" title="新建">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
@@ -1327,7 +1357,7 @@
           <span class="menu-label" data-i18n="create_new_group">创建新群聊</span>
         </button>
       </div>
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
     </div>
   </div>
   <div class="group-list-area" id="group-list-container"></div>
@@ -1342,7 +1372,7 @@
     </button>
     <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;">
-      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️</button>
       <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
@@ -1401,7 +1431,7 @@
   <div class="header">
     <div style="width:32px"></div>
     <div class="header-title" data-i18n="header_contacts">通讯录</div>
-    <button class="header-btn" onclick="refreshContacts()" data-i18n-title="tip_refresh" title="刷新" style="font-size:16px;">↻</button>
+    <button class="header-btn" onclick="refreshContacts()" data-i18n-title="tip_refresh" title="刷新" style="font-size:16px;margin-left:auto;">↻</button>
   </div>
   <div class="contacts-area" id="contacts-area">
     <!-- 快捷入口：导入团队 (inline) + Team Studio -->
@@ -1808,6 +1838,10 @@ const I18N = {
     no_groups: '暂无群聊，点击右上角 ➕ 创建',
     members: '成员',
     messages_count: '条消息',
+    swipe_pin: '置顶',
+    swipe_unpin: '取消置顶',
+    swipe_delete: '删除',
+    swipe_confirm_delete: '确认删除',
 
     // ── Chat actions ──
     view_members: '查看群成员',
@@ -2170,6 +2204,10 @@ const I18N = {
     no_groups: 'No chats yet. Tap ➕ to create one',
     members: 'members',
     messages_count: 'msgs',
+    swipe_pin: 'Pin',
+    swipe_unpin: 'Unpin',
+    swipe_delete: 'Delete',
+    swipe_confirm_delete: 'Confirm',
 
     view_members: 'View Members',
     add_member: 'Add Member',
@@ -2601,24 +2639,35 @@ function renderGroupList(list) {
     container.innerHTML = `<div class="empty-state"><div class="icon">💬</div><div class="text">${t('no_groups')}</div></div>`;
     return;
   }
-  container.innerHTML = list.map(g => {
+
+  // Sort: pinned first (by pin order), then by last_message_time desc
+  const pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
+  const pinnedSet = new Set(pinned);
+  const sorted = [...list].sort((a, b) => {
+    const aGid = a.group_id || a.id || '';
+    const bGid = b.group_id || b.id || '';
+    const aPin = pinnedSet.has(aGid);
+    const bPin = pinnedSet.has(bGid);
+    if (aPin && !bPin) return -1;
+    if (!aPin && bPin) return 1;
+    if (aPin && bPin) return pinned.indexOf(aGid) - pinned.indexOf(bGid);
+    return (b.last_message_time || 0) - (a.last_message_time || 0);
+  });
+
+  container.innerHTML = sorted.map(g => {
     const gid = g.group_id || g.id || '';
     const rawName = g.name || gid;
-    // For private chats (custom_name starts with 'private_'), show "short_name#global_id" format
     const isPrivate = (g.custom_name || '').startsWith('private_');
     const name = rawName;
     const members = g.member_count || 0;
     const msgs = g.message_count || 0;
     const memberNames = g.member_names || [];
     const lastTime = g.last_message_time;
-
-    // Time display
     const timeStr = lastTime ? formatTime(lastTime) : '';
+    const isPinned = pinnedSet.has(gid);
 
-    // Avatar: group (>2) = 4-grid, private (<=2) = single
     let avatarHtml;
     if (members > 2 && memberNames.length > 0) {
-      // Build 4-cell grid from member names
       const cells = [];
       for (let i = 0; i < 4; i++) {
         const n = memberNames[i] || '';
@@ -2632,28 +2681,188 @@ function renderGroupList(list) {
       }
       avatarHtml = `<div class="group-avatar-grid">${cells.join('')}</div>`;
     } else {
-      // Private chat or small: single avatar with the other member's color
       const otherName = memberNames.length > 0 ? memberNames[0] : name;
       const initial = (otherName[0] || '?').toUpperCase();
       const bg = stringToColor(otherName);
       avatarHtml = `<div class="group-avatar" style="background:${bg}">${esc(initial)}</div>`;
     }
 
-    // Display name: for private chats show "🤖 short_name#global_id"
     const displayName = isPrivate ? `🤖 ${name}` : name;
+    const escapedGid = gid.replace(/'/g, "\\'");
+    const escapedName = name.replace(/'/g, "\\'");
 
     return `
-      <div class="group-item" onclick="openChat('${gid}', '${name.replace(/'/g, "\\'")}')">
-        ${avatarHtml}
-        <div class="group-info">
-          <div class="group-name-row">
-            <div class="group-name">${esc(displayName)}</div>
-            ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
+      <div class="swipe-wrapper${isPinned ? ' pinned' : ''}" data-gid="${esc(gid)}">
+        <div class="group-item" onclick="openChat('${escapedGid}', '${escapedName}')">
+          ${avatarHtml}
+          <div class="group-info">
+            <div class="group-name-row">
+              <div class="group-name">${esc(displayName)}</div>
+              ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
+            </div>
+            <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
           </div>
-          <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
+        </div>
+        <div class="swipe-actions">
+          <button class="swipe-action-btn pin" onclick="swipeTogglePin('${escapedGid}')">${isPinned ? t('swipe_unpin') : t('swipe_pin')}</button>
+          <button class="swipe-action-btn delete" onclick="swipeDeleteStep(this, '${escapedGid}')">${t('swipe_delete')}</button>
         </div>
       </div>`;
   }).join('');
+
+  // Bind swipe touch events
+  swipeBindAll();
+}
+
+// ══════════════════════════════════════════════════════════
+// Swipe-to-action (WeChat / QQ style)
+// ══════════════════════════════════════════════════════════
+const SWIPE_THRESHOLD = 144; // px to fully reveal actions
+let _swipeActiveWrapper = null; // currently open swipe wrapper
+
+function swipeBindAll() {
+  document.querySelectorAll('.swipe-wrapper').forEach(wrapper => {
+    const item = wrapper.querySelector('.group-item');
+    if (!item || item._swipeBound) return;
+    item._swipeBound = true;
+
+    let startX = 0, startY = 0, currentX = 0, dragging = false, moved = false;
+
+    item.addEventListener('touchstart', e => {
+      const touch = e.touches[0];
+      startX = touch.clientX;
+      startY = touch.clientY;
+      currentX = 0;
+      dragging = true;
+      moved = false;
+      item.style.transition = 'none';
+      // Reset confirm state on any new touch
+      const delBtn = wrapper.querySelector('.swipe-action-btn.delete');
+      if (delBtn && delBtn.classList.contains('confirm-delete')) {
+        delBtn.classList.remove('confirm-delete');
+        delBtn.textContent = t('swipe_delete');
+        const pinBtn = wrapper.querySelector('.swipe-action-btn.pin');
+        if (pinBtn) pinBtn.style.display = '';
+      }
+    }, {passive: true});
+
+    item.addEventListener('touchmove', e => {
+      if (!dragging) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+
+      // If vertical scroll dominates, cancel swipe
+      if (!moved && Math.abs(dy) > Math.abs(dx)) {
+        dragging = false;
+        return;
+      }
+      moved = true;
+
+      // Only allow left swipe (dx < 0)
+      currentX = Math.min(0, Math.max(-SWIPE_THRESHOLD, dx));
+
+      // Close any other open wrapper
+      if (_swipeActiveWrapper && _swipeActiveWrapper !== wrapper) {
+        swipeClose(_swipeActiveWrapper);
+      }
+
+      item.style.transform = `translateX(${currentX}px)`;
+      e.preventDefault();
+    }, {passive: false});
+
+    item.addEventListener('touchend', () => {
+      if (!dragging) return;
+      dragging = false;
+      item.style.transition = 'transform .25s ease';
+
+      if (currentX < -SWIPE_THRESHOLD / 2) {
+        // Snap open
+        item.style.transform = `translateX(-${SWIPE_THRESHOLD}px)`;
+        _swipeActiveWrapper = wrapper;
+      } else {
+        // Snap closed
+        item.style.transform = 'translateX(0)';
+        if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
+      }
+    }, {passive: true});
+
+    // Prevent click when swiped
+    item.addEventListener('click', e => {
+      if (item.style.transform && item.style.transform !== 'translateX(0px)' && item.style.transform !== 'translateX(0)') {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        swipeClose(wrapper);
+      }
+    }, true);
+  });
+}
+
+function swipeClose(wrapper) {
+  if (!wrapper) return;
+  const item = wrapper.querySelector('.group-item');
+  if (item) {
+    item.style.transition = 'transform .25s ease';
+    item.style.transform = 'translateX(0)';
+  }
+  // Reset confirm state
+  const delBtn = wrapper.querySelector('.swipe-action-btn.delete');
+  if (delBtn && delBtn.classList.contains('confirm-delete')) {
+    delBtn.classList.remove('confirm-delete');
+    delBtn.textContent = t('swipe_delete');
+    const pinBtn = wrapper.querySelector('.swipe-action-btn.pin');
+    if (pinBtn) pinBtn.style.display = '';
+  }
+  if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
+}
+
+// Close swipe on tap outside
+document.addEventListener('touchstart', e => {
+  if (_swipeActiveWrapper && !_swipeActiveWrapper.contains(e.target)) {
+    swipeClose(_swipeActiveWrapper);
+  }
+}, {passive: true});
+
+function swipeTogglePin(gid) {
+  let pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
+  const idx = pinned.indexOf(gid);
+  if (idx >= 0) {
+    pinned.splice(idx, 1);
+  } else {
+    pinned.unshift(gid);
+  }
+  localStorage.setItem('teamclaw_pinned_groups', JSON.stringify(pinned));
+  // Re-render list with new pin order
+  if (groups && groups.length) renderGroupList(groups);
+}
+
+function swipeDeleteStep(btn, gid) {
+  if (btn.classList.contains('confirm-delete')) {
+    // Second click: actually delete
+    swipeDeleteGroup(gid);
+    return;
+  }
+  // First click: expand delete to cover pin button, show confirm text
+  btn.classList.add('confirm-delete');
+  btn.textContent = t('swipe_confirm_delete');
+  const pinBtn = btn.parentElement.querySelector('.swipe-action-btn.pin');
+  if (pinBtn) pinBtn.style.display = 'none';
+}
+
+async function swipeDeleteGroup(gid) {
+  try {
+    await api('DELETE', `/proxy_groups/${encodeURIComponent(gid)}`);
+    // Remove from pinned if pinned
+    let pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
+    pinned = pinned.filter(id => id !== gid);
+    localStorage.setItem('teamclaw_pinned_groups', JSON.stringify(pinned));
+    // Remove from local groups array and re-render
+    groups = groups.filter(g => (g.group_id || g.id) !== gid);
+    renderGroupList(groups);
+    toast(t('group_dissolved'));
+  } catch (e) {
+    toast(t('delete_failed') + ': ' + e.message);
+  }
 }
 
 // ── Import team (导入团队) ──
