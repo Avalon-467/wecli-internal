@@ -146,9 +146,41 @@
 
   /* ── Group List area ── */
   .group-list-area {
-    flex: 1; margin-top: var(--header-h);
+    flex: 1;
     margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  /* ── Chat search bar ── */
+  .chat-search-bar {
+    padding: 6px 12px;
+    background: var(--bg-card);
+    border-bottom: 0.5px solid var(--border);
+    margin-top: var(--header-h);
+    flex-shrink: 0;
+  }
+  .chat-search-input {
+    width: 100%; padding: 8px 12px 8px 32px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 14px; background: var(--bg);
+    color: var(--text); outline: none;
+    box-sizing: border-box;
+  }
+  .chat-search-input:focus { border-color: var(--primary); }
+  .chat-search-wrap {
+    position: relative;
+  }
+  .chat-search-icon {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    font-size: 14px; color: var(--text-hint); pointer-events: none;
+  }
+  /* ── Pin indicator ── */
+  .group-item.pinned { background: rgba(102, 126, 234, 0.04); }
+  .pin-badge {
+    font-size: 11px; color: var(--primary); margin-left: 4px;
+  }
+  .pin-divider {
+    font-size: 11px; color: var(--text-hint);
+    padding: 6px 16px 2px; background: var(--bg-card);
   }
   .group-item {
     display: flex; align-items: center;
@@ -450,7 +482,7 @@
   }
   .chat-actions-sheet {
     position: fixed;
-    bottom: -300px; left: 0; right: 0;
+    bottom: -400px; left: 0; right: 0;
     background: var(--bg-card);
     border-radius: 12px 12px 0 0;
     z-index: 251;
@@ -1067,6 +1099,19 @@
     margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
+  .contacts-search-bar {
+    padding: 6px 12px;
+    background: var(--bg-card);
+    border-bottom: 0.5px solid var(--border);
+    flex-shrink: 0;
+  }
+  .contacts-search-input {
+    width: 100%; padding: 8px 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 14px; background: var(--bg);
+    box-sizing: border-box;
+  }
+  .contacts-search-input:focus { border-color: var(--primary); outline: none; }
   .contacts-team-switcher {
     display: flex; align-items: center; gap: 8px;
     padding: 10px 16px; background: var(--bg-card);
@@ -1095,6 +1140,8 @@
   }
   .contact-avatar.oasis { background: #409eff; }
   .contact-avatar.ext { background: #e6a23c; }
+  .contact-avatar.expert { background: #67c23a; }
+  .contact-avatar.preset { background: #67c23a; }
   .contact-name { margin-left: 12px; font-size: 16px; flex: 1; }
   .contact-tag {
     font-size: 11px; padding: 2px 6px; border-radius: 3px;
@@ -1330,6 +1377,12 @@
       <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
     </div>
   </div>
+  <div class="chat-search-bar">
+    <div class="chat-search-wrap">
+      <span class="chat-search-icon">🔍</span>
+      <input type="text" class="chat-search-input" id="chat-search-input" data-i18n="search_placeholder" placeholder="搜索对话..." oninput="filterGroupList()">
+    </div>
+  </div>
   <div class="group-list-area" id="group-list-container"></div>
 </div>
 
@@ -1343,7 +1396,7 @@
     <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;">
       <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks" style="font-size:16px;">🏛️ <span style="font-size:12px;vertical-align:middle;">Task</span></button>
-      <button class="header-btn" id="chat-more-btn" onclick="toggleDrawer()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
+      <button class="header-btn" onclick="toggleChatActions()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
@@ -1382,6 +1435,10 @@
     <span class="chat-action-icon">➕</span>
     <span data-i18n="add_member">添加成员</span>
   </div>
+  <div class="chat-action-item" onclick="closeChatActions(); togglePinChat();">
+    <span class="chat-action-icon" id="pin-action-icon">📌</span>
+    <span id="pin-action-label" data-i18n="toggle_pin">置顶对话</span>
+  </div>
   <div class="chat-action-item" onclick="closeChatActions(); toggleMute();">
     <span class="chat-action-icon" id="mute-action-icon">🔇</span>
     <span id="mute-action-label" data-i18n="toggle_mute">切换静音</span>
@@ -1404,46 +1461,49 @@
     <button class="header-btn" onclick="refreshContacts()" data-i18n-title="tip_refresh" title="刷新" style="font-size:16px;">↻</button>
   </div>
   <div class="contacts-area" id="contacts-area">
-    <!-- 快捷入口：导入团队 (inline) + Team Studio -->
-    <div style="padding:8px 16px;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
-      <!-- 导入团队 - 可展开面板 -->
-      <div style="margin-bottom:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--bg-card);">
-        <div onclick="toggleContactsImportPanel()" style="display:flex;align-items:center;justify-content:space-between;padding:11px 14px;cursor:pointer;user-select:none;background:var(--primary);border-radius:8px;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:16px;">📦</span>
-            <span style="font-size:14px;font-weight:600;color:#fff;" data-i18n="import_team">导入团队</span>
-          </div>
-          <span id="contacts-import-arrow" style="font-size:12px;color:#fff;transition:transform .2s;">▼</span>
-        </div>
-        <div id="contacts-import-panel" style="display:none;border-top:1px solid var(--border);padding:12px 14px;">
-          <!-- 选项1: TeamClaw Hub -->
-          <div onclick="showContactsHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
-            <span style="font-size:20px;">🌐</span>
-            <div>
-              <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_from_hub">从 TeamClaw Hub 导入</div>
-              <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="hub_desc">浏览并下载社区团队配置</div>
-            </div>
-          </div>
-          <!-- Hub 导入展开区 -->
-          <div id="contacts-hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
-            <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
-            <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
-            <div style="display:flex;gap:8px;margin-top:8px;">
-              <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
-              <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
-            </div>
-          </div>
-          <!-- 选项2: 上传导入 -->
-          <div onclick="document.getElementById('contacts-import-upload-input').click()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
-            <span style="font-size:20px;">📁</span>
-            <div>
-              <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="upload_zip">上传 .zip 文件导入</div>
-              <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="upload_zip_desc">从本地选择团队快照文件</div>
-            </div>
-          </div>
-          <input type="file" id="contacts-import-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
+    <div class="contacts-search-bar">
+      <input type="text" class="contacts-search-input" id="contacts-search-input" data-i18n-placeholder="search_contacts" placeholder="搜索联系人..." oninput="filterContactsList()">
+    </div>
+    <!-- 导入团队 -->
+    <div onclick="toggleContactsImportPanel()" style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;cursor:pointer;user-select:none;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:18px;">📦</span>
+        <span style="font-size:15px;font-weight:500;color:var(--text);" data-i18n="import_team">导入团队</span>
+      </div>
+      <span id="contacts-import-arrow" style="font-size:12px;color:var(--text-secondary);transition:transform .2s;">▼</span>
+    </div>
+    <div id="contacts-import-panel" style="display:none;padding:12px 16px;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
+      <!-- 选项1: TeamClaw Hub -->
+      <div onclick="showContactsHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+        <span style="font-size:20px;">🌐</span>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_from_hub">从 TeamClaw Hub 导入</div>
+          <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="hub_desc">浏览并下载社区团队配置</div>
         </div>
       </div>
+      <!-- Hub 导入展开区 -->
+      <div id="contacts-hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
+        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
+        <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+          <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
+        </div>
+      </div>
+      <!-- 选项2: 上传导入 -->
+      <div onclick="document.getElementById('contacts-import-upload-input').click()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+        <span style="font-size:20px;">📁</span>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="upload_zip">上传 .zip 文件导入</div>
+          <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="upload_zip_desc">从本地选择团队快照文件</div>
+        </div>
+      </div>
+      <input type="file" id="contacts-import-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
+    </div>
+    <!-- 添加 Agent -->
+    <div onclick="showContactsExpertsModal()" style="display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;user-select:none;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
+      <span style="font-size:18px;">🤖</span>
+      <span style="font-size:15px;font-weight:500;color:var(--text);" data-i18n="contacts_experts_btn">添加 Agent</span>
     </div>
     <div class="contacts-team-switcher">
       <select id="contacts-team-select" onchange="loadContactsForTeam()">
@@ -1666,6 +1726,24 @@
     <div id="add-agent-footer" style="padding:12px;border-top:1px solid var(--border);display:none;">
       <div id="add-agent-selected-info" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;"></div>
       <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;" data-i18n="confirm_add">确认添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- Contacts Experts Modal (browse custom & public experts) -->
+<div id="contacts-experts-overlay" class="agent-detail-overlay" style="display:none;" onclick="if(event.target===this)closeContactsExpertsModal()">
+  <div class="agent-detail-dialog" style="max-width:420px;max-height:85vh;">
+    <div class="agent-detail-header">
+      <h3 data-i18n="contacts_experts_title">🤖 自定义专家 & 公共专家</h3>
+      <button class="agent-detail-close" onclick="closeContactsExpertsModal()">&times;</button>
+    </div>
+    <div id="contacts-experts-team-switcher" class="contacts-team-switcher" style="padding:8px 12px;border-bottom:1px solid var(--border);">
+      <select id="contacts-experts-team-select" onchange="loadContactsExperts()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);font-size:14px;">
+        <option value="" data-i18n="public_agent">公共 Agent</option>
+      </select>
+    </div>
+    <div class="agent-detail-body" id="contacts-experts-body" style="max-height:65vh;overflow-y:auto;">
+      <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
   </div>
 </div>
@@ -1919,6 +1997,8 @@ const I18N = {
 
     // ── Contacts ──
     no_agents: '暂无 Agent',
+    search_contacts: '搜索联系人...',
+    no_contacts_result: '未找到匹配的联系人',
     preset_experts: '预设专家',
     custom_experts: '自定义专家',
     expert_type: '专家',
@@ -2118,6 +2198,19 @@ const I18N = {
 
     // ── Restart / Teamclaw ──
     restarting_teamclaw: '🔄 正在重启 Teamclaw...',
+
+    // ── Contacts Experts Modal ──
+    contacts_experts_title: '自定义专家 & 公共专家',
+    contacts_experts_btn: '添加 Agent',
+    no_experts: '暂无专家',
+
+    // ── Chat search & pin ──
+    search_placeholder: '搜索对话...',
+    toggle_pin: '置顶对话',
+    unpin_chat: '取消置顶',
+    pin_chat: '置顶对话',
+    pinned_section: '📌 置顶',
+    no_search_result: '未找到匹配的对话',
   },
 
   en: {
@@ -2273,6 +2366,8 @@ const I18N = {
     agent_detail_title: '🤖 Agent Details',
 
     no_agents: 'No Agents',
+    search_contacts: 'Search contacts...',
+    no_contacts_result: 'No matching contacts found',
     preset_experts: 'Preset Experts',
     custom_experts: 'Custom Experts',
     expert_type: 'Expert',
@@ -2462,6 +2557,19 @@ const I18N = {
 
     // ── Restart / Teamclaw ──
     restarting_teamclaw: '🔄 Restarting Teamclaw...',
+
+    // ── Contacts Experts Modal ──
+    contacts_experts_title: 'Custom & Public Experts',
+    contacts_experts_btn: 'Add Agent',
+    no_experts: 'No experts available',
+
+    // ── Chat search & pin ──
+    search_placeholder: 'Search chats...',
+    toggle_pin: 'Pin Chat',
+    unpin_chat: 'Unpin Chat',
+    pin_chat: 'Pin Chat',
+    pinned_section: '📌 Pinned',
+    no_search_result: 'No matching chats found',
   },
 };
 
@@ -2584,6 +2692,37 @@ function toast(msg, duration = 2000) {
 }
 
 // ── Group list ──
+let chatSearchKeyword = '';
+const PINNED_KEY = 'teamclaw_pinned_groups';
+
+function getPinnedIds() {
+  try { return JSON.parse(localStorage.getItem(PINNED_KEY) || '[]'); } catch { return []; }
+}
+function savePinnedIds(ids) {
+  localStorage.setItem(PINNED_KEY, JSON.stringify(ids));
+}
+function isPinned(gid) { return getPinnedIds().includes(gid); }
+
+function togglePinChat() {
+  if (!currentGroupId) return;
+  let pinned = getPinnedIds();
+  const idx = pinned.indexOf(currentGroupId);
+  if (idx >= 0) {
+    pinned.splice(idx, 1);
+    toast(t('unpin_chat'));
+  } else {
+    pinned.push(currentGroupId);
+    toast(t('pin_chat'));
+  }
+  savePinnedIds(pinned);
+  renderGroupList(groups);
+}
+
+function filterGroupList() {
+  chatSearchKeyword = (document.getElementById('chat-search-input').value || '').trim().toLowerCase();
+  renderGroupList(groups);
+}
+
 async function refreshGroups() {
   const container = document.getElementById('group-list-container');
   try {
@@ -2597,28 +2736,55 @@ async function refreshGroups() {
 
 function renderGroupList(list) {
   const container = document.getElementById('group-list-container');
-  if (!list.length) {
-    container.innerHTML = `<div class="empty-state"><div class="icon">💬</div><div class="text">${t('no_groups')}</div></div>`;
+  const pinnedIds = new Set(getPinnedIds());
+
+  // Filter by search keyword
+  const keyword = chatSearchKeyword;
+  let filtered = list;
+  if (keyword) {
+    filtered = list.filter(g => {
+      const name = (g.name || g.group_id || g.id || '').toLowerCase();
+      const memberStr = (g.member_names || []).join(' ').toLowerCase();
+      return name.includes(keyword) || memberStr.includes(keyword);
+    });
+  }
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><div class="text">${keyword ? t('no_search_result') : t('no_groups')}</div></div>`;
     return;
   }
-  container.innerHTML = list.map(g => {
+
+  // Sort: pinned first, then by last_message_time desc
+  filtered = [...filtered].sort((a, b) => {
+    const aGid = a.group_id || a.id || '';
+    const bGid = b.group_id || b.id || '';
+    const aPin = pinnedIds.has(aGid) ? 1 : 0;
+    const bPin = pinnedIds.has(bGid) ? 1 : 0;
+    if (aPin !== bPin) return bPin - aPin; // pinned first
+    // Both pinned or both not: by time desc
+    const aTime = a.last_message_time || 0;
+    const bTime = b.last_message_time || 0;
+    return bTime - aTime;
+  });
+
+  // Separate pinned and unpinned for divider
+  const pinnedItems = filtered.filter(g => pinnedIds.has(g.group_id || g.id || ''));
+  const unpinnedItems = filtered.filter(g => !pinnedIds.has(g.group_id || g.id || ''));
+
+  function renderItem(g) {
     const gid = g.group_id || g.id || '';
     const rawName = g.name || gid;
-    // For private chats (custom_name starts with 'private_'), show "short_name#global_id" format
     const isPrivate = (g.custom_name || '').startsWith('private_');
     const name = rawName;
     const members = g.member_count || 0;
     const msgs = g.message_count || 0;
     const memberNames = g.member_names || [];
     const lastTime = g.last_message_time;
-
-    // Time display
     const timeStr = lastTime ? formatTime(lastTime) : '';
+    const pinned = pinnedIds.has(gid);
 
-    // Avatar: group (>2) = 4-grid, private (<=2) = single
     let avatarHtml;
     if (members > 2 && memberNames.length > 0) {
-      // Build 4-cell grid from member names
       const cells = [];
       for (let i = 0; i < 4; i++) {
         const n = memberNames[i] || '';
@@ -2632,28 +2798,39 @@ function renderGroupList(list) {
       }
       avatarHtml = `<div class="group-avatar-grid">${cells.join('')}</div>`;
     } else {
-      // Private chat or small: single avatar with the other member's color
       const otherName = memberNames.length > 0 ? memberNames[0] : name;
       const initial = (otherName[0] || '?').toUpperCase();
       const bg = stringToColor(otherName);
       avatarHtml = `<div class="group-avatar" style="background:${bg}">${esc(initial)}</div>`;
     }
 
-    // Display name: for private chats show "🤖 short_name#global_id"
     const displayName = isPrivate ? `🤖 ${name}` : name;
+    const pinIcon = pinned ? `<span class="pin-badge">📌</span>` : '';
 
     return `
-      <div class="group-item" onclick="openChat('${gid}', '${name.replace(/'/g, "\\'")}')">
+      <div class="group-item${pinned ? ' pinned' : ''}" onclick="openChat('${gid}', '${name.replace(/'/g, "\\'")}')">
         ${avatarHtml}
         <div class="group-info">
           <div class="group-name-row">
-            <div class="group-name">${esc(displayName)}</div>
+            <div class="group-name">${esc(displayName)}${pinIcon}</div>
             ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
           </div>
           <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
         </div>
       </div>`;
-  }).join('');
+  }
+
+  let html = '';
+  if (pinnedItems.length > 0) {
+    html += `<div class="pin-divider">${t('pinned_section')}</div>`;
+    html += pinnedItems.map(renderItem).join('');
+    if (unpinnedItems.length > 0) {
+      html += `<div class="pin-divider"></div>`;
+    }
+  }
+  html += unpinnedItems.map(renderItem).join('');
+
+  container.innerHTML = html;
 }
 
 // ── Import team (导入团队) ──
@@ -4210,6 +4387,14 @@ function toggleChatActions() {
     muteIcon.textContent = isMuted ? '🔔' : '🔇';
     muteLabel.textContent = isMuted ? t('unmute') : t('mute');
   }
+  // Update pin label
+  const pinIcon = document.getElementById('pin-action-icon');
+  const pinLabel = document.getElementById('pin-action-label');
+  if (pinIcon && pinLabel) {
+    const pinned = isPinned(currentGroupId);
+    pinIcon.textContent = pinned ? '📍' : '📌';
+    pinLabel.textContent = pinned ? t('unpin_chat') : t('pin_chat');
+  }
 }
 
 function closeChatActions() {
@@ -5126,11 +5311,210 @@ async function loadContacts() {
 
 async function refreshContacts() {
   contactsLoaded = false;
+  _allContactsCache = null; // Clear search cache
   await loadContacts();
   toast(t('refreshed'));
 }
 
+// ── Contacts search ──
+let contactsSearchKeyword = '';
+
+// Cache for all contacts (for global search)
+let _allContactsCache = null;
+let _allContactsLoading = false;
+
+async function loadAllContactsForSearch() {
+  if (_allContactsCache) return _allContactsCache;
+  if (_allContactsLoading) return null; // Already loading
+
+  _allContactsLoading = true;
+  const allAgents = [];
+  const allExperts = [];
+
+  try {
+    // Load public agents
+    const [intData, extData, publicExperts] = await Promise.all([
+      api('GET', '/internal_agents').catch(() => ({agents: []})),
+      api('GET', '/proxy_openclaw_sessions').catch(() => ({agents: []})),
+      api('GET', '/proxy_visual/experts').catch(() => [])
+    ]);
+
+    (intData.agents || []).forEach(a => allAgents.push({
+      name: (a.meta && a.meta.name) || a.session || t('unnamed'),
+      type: 'oasis',
+      tag: (a.meta && a.meta.tag) || '',
+      global_name: a.session || '',
+      team: '' // public
+    }));
+
+    (extData.agents || []).forEach(s => allAgents.push({
+      name: s.name || s.global_name || t('unnamed'),
+      type: 'ext',
+      tag: s.tag || 'openclaw',
+      global_name: s.global_name || s.name || '',
+      team: ''
+    }));
+
+    (Array.isArray(publicExperts) ? publicExperts : []).forEach(exp => {
+      allExperts.push({...exp, team: ''});
+    });
+
+    // Load all teams and their members
+    const teamsData = await api('GET', '/teams').catch(() => []);
+    const teams = Array.isArray(teamsData) ? teamsData : (teamsData.teams || []);
+
+    await Promise.all(teams.map(async team => {
+      const teamName = team.name || team;
+      try {
+        const [membersData, expertsData] = await Promise.all([
+          api('GET', `/teams/${encodeURIComponent(teamName)}/members`).catch(() => ({members: []})),
+          api('GET', `/proxy_visual/experts?team=${encodeURIComponent(teamName)}`).catch(() => [])
+        ]);
+
+        (membersData.members || []).forEach(m => {
+          allAgents.push({
+            name: m.name || m.global_name || t('unnamed'),
+            type: m.type || 'oasis',
+            tag: m.tag || '',
+            global_name: m.global_name || m.session || '',
+            team: teamName
+          });
+        });
+
+        (Array.isArray(expertsData) ? expertsData : []).forEach(exp => {
+          allExperts.push({...exp, team: teamName});
+        });
+      } catch(e) {}
+    }));
+
+    _allContactsCache = {agents: allAgents, experts: allExperts};
+  } catch(e) {
+    console.error('Failed to load all contacts:', e);
+  }
+
+  _allContactsLoading = false;
+  return _allContactsCache;
+}
+
+async function filterContactsList() {
+  const input = document.getElementById('contacts-search-input');
+  contactsSearchKeyword = (input.value || '').toLowerCase().trim();
+  const container = document.getElementById('contacts-list');
+
+  if (!contactsSearchKeyword) {
+    // No search keyword, reload current team view
+    await loadContactsForTeam();
+    return;
+  }
+
+  // Show loading
+  container.innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
+
+  // Load all contacts
+  const data = await loadAllContactsForSearch();
+  if (!data) {
+    container.innerHTML = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">⚠️</span><span>加载失败</span></div>`;
+    return;
+  }
+
+  const {agents, experts} = data;
+
+  // Filter agents
+  const filteredAgents = agents.filter(a => {
+    const name = (a.name || '').toLowerCase();
+    const tag = (a.tag || '').toLowerCase();
+    const team = (a.team || '').toLowerCase();
+    return name.includes(contactsSearchKeyword) || tag.includes(contactsSearchKeyword) || team.includes(contactsSearchKeyword);
+  });
+
+  // Filter experts
+  const filteredExperts = experts.filter(exp => {
+    const name = (exp.name || '').toLowerCase();
+    const desc = (exp.description || '').toLowerCase();
+    const team = (exp.team || '').toLowerCase();
+    return name.includes(contactsSearchKeyword) || desc.includes(contactsSearchKeyword) || team.includes(contactsSearchKeyword);
+  });
+
+  // Render results
+  let html = '';
+
+  // Agents
+  const internalAgents = filteredAgents.filter(a => a.type === 'oasis');
+  const externalAgents = filteredAgents.filter(a => a.type === 'ext');
+
+  if (internalAgents.length > 0) {
+    html += '<div class="contact-section-title">🤖 ' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
+    internalAgents.forEach(a => {
+      const name = a.name || t('unnamed');
+      const initial = (name[0] || '?').toUpperCase();
+      const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || '', team: a.team || ''}).replace(/"/g, '&quot;');
+      const teamLabel = a.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(a.team)}]</span>` : '';
+      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
+        <div class="contact-avatar oasis">${initial}</div>
+        <div class="contact-name">${esc(name)}${teamLabel}</div>
+        ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+      </div>`;
+    });
+  }
+
+  if (externalAgents.length > 0) {
+    html += '<div class="contact-section-title">🦞 ' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
+    externalAgents.forEach(a => {
+      const name = a.name || t('unnamed');
+      const initial = (name[0] || '?').toUpperCase();
+      const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || '', team: a.team || ''}).replace(/"/g, '&quot;');
+      const teamLabel = a.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(a.team)}]</span>` : '';
+      html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
+        <div class="contact-avatar ext">${initial}</div>
+        <div class="contact-name">${esc(name)}${teamLabel}</div>
+        ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
+      </div>`;
+    });
+  }
+
+  // Experts (custom + preset)
+  const customExperts = filteredExperts.filter(e => e.source === 'custom' || e.source === 'team');
+  const presetExperts = filteredExperts.filter(e => e.source !== 'custom' && e.source !== 'team');
+
+  if (customExperts.length > 0) {
+    html += '<div class="contact-section-title">🔧 ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
+    customExperts.forEach(exp => {
+      const name = exp.name || t('unnamed');
+      const initial = (name[0] || '?').toUpperCase();
+      const teamLabel = exp.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(exp.team)}]</span>` : '';
+      html += `<div class="contact-item" onclick="showAgentDetail({name:'${esc(name)}',type:'expert',global_id:'${esc(exp.id || exp.name)}',short_name:'${esc(name)}',team:'${esc(exp.team || '')}'})">
+        <div class="contact-avatar expert" style="background:linear-gradient(135deg,#667eea,#764ba2);">${initial}</div>
+        <div class="contact-name">${esc(name)}${teamLabel}</div>
+      </div>`;
+    });
+  }
+
+  if (presetExperts.length > 0) {
+    html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
+    presetExperts.forEach(exp => {
+      const name = exp.name || t('unnamed');
+      const initial = (name[0] || '?').toUpperCase();
+      const teamLabel = exp.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(exp.team)}]</span>` : '';
+      html += `<div class="contact-item" onclick="showAgentDetail({name:'${esc(name)}',type:'expert',global_id:'${esc(exp.id || exp.name)}',short_name:'${esc(name)}',team:'${esc(exp.team || '')}'})">
+        <div class="contact-avatar expert">${initial}</div>
+        <div class="contact-name">${esc(name)}${teamLabel}</div>
+      </div>`;
+    });
+  }
+
+  if (!html) {
+    html = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">🔍</span><span>${t('no_contacts_result')}</span></div>`;
+  }
+
+  container.innerHTML = html;
+}
+
 async function loadContactsForTeam() {
+  // Clear search when switching team
+  contactsSearchKeyword = '';
+  const searchInput = document.getElementById('contacts-search-input');
+  if (searchInput) searchInput.value = '';
+
   const team = document.getElementById('contacts-team-select').value;
   window.__currentAgentTeam = team; // track for private chat
   const container = document.getElementById('contacts-list');
@@ -5226,29 +5610,7 @@ async function loadContactsForTeam() {
       }).join('');
     }
 
-    // ── 2. Custom Experts ──
-    if (customExperts.length > 0) {
-      html += '<div class="contact-section-title">🛠️ ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
-      html += customExperts.map(exp => {
-        const isZh = (_currentLang === 'zh');
-        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
-        const emoji = exp.emoji || '🛠️';
-        const expertInfo = JSON.stringify({
-          name: dname, type: 'expert', subtype: 'custom',
-          global_id: exp.tag || exp.name || '', short_name: dname,
-          tag: exp.tag || '', emoji: emoji,
-          persona: exp.persona || '', temperature: exp.temperature || ''
-        }).replace(/"/g, '&quot;');
-        return `
-          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
-            <div class="contact-avatar custom">${emoji}</div>
-            <div class="contact-name">${esc(dname)}</div>
-            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
-          </div>`;
-      }).join('');
-    }
-
-    // ── 3. OpenClaw Agent ──
+    // ── 2. OpenClaw Agent ──
     if (externalAgents.length > 0) {
       html += '<div class="contact-section-title">🦞 ' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
@@ -5264,17 +5626,118 @@ async function loadContactsForTeam() {
       }).join('');
     }
 
-    // ── 4. Preset Experts (by category, collapsible) — at the bottom ──
+    if (!html) {
+      html = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">👤</span><span>${t('no_agents')}</span></div>`;
+    }
+
+    container.innerHTML = html;
+  } catch (e) {
+    container.innerHTML = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">⚠️</span><span>${esc(e.message)}</span></div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+// Contacts Experts Modal (browse custom & public experts)
+// ══════════════════════════════════════════════════════════
+async function showContactsExpertsModal() {
+  const overlay = document.getElementById('contacts-experts-overlay');
+  const body = document.getElementById('contacts-experts-body');
+  const select = document.getElementById('contacts-experts-team-select');
+  overlay.style.display = 'flex';
+  body.innerHTML = `<div class="agent-detail-loading">${t('loading')}</div>`;
+
+  // Populate team selector (reuse contacts team list)
+  try {
+    if (!contactsTeamList.length) {
+      const data = await api('GET', '/teams');
+      contactsTeamList = data.teams || data || [];
+    }
+    select.innerHTML = `<option value="">${t('public_agent')}</option>` +
+      contactsTeamList.map(tm => `<option value="${esc(tm)}">${esc(tm)}</option>`).join('');
+  } catch (e) { /* ignore */ }
+
+  // Pre-select current team if one is active in contacts
+  const curTeam = document.getElementById('contacts-team-select').value;
+  if (curTeam) select.value = curTeam;
+
+  await loadContactsExperts();
+}
+
+function closeContactsExpertsModal() {
+  document.getElementById('contacts-experts-overlay').style.display = 'none';
+}
+
+async function loadContactsExperts() {
+  const body = document.getElementById('contacts-experts-body');
+  const team = document.getElementById('contacts-experts-team-select').value;
+  body.innerHTML = `<div class="agent-detail-loading">${t('loading')}</div>`;
+
+  const _catLabels = {
+    '_public':            {icon: '🌟', key: 'cat_public'},
+    'design':             {icon: '🎨', key: 'cat_design'},
+    'engineering':        {icon: '⚙️', key: 'cat_engineering'},
+    'marketing':          {icon: '📢', key: 'cat_marketing'},
+    'product':            {icon: '📦', key: 'cat_product'},
+    'project-management': {icon: '📋', key: 'cat_project_mgmt'},
+    'spatial-computing':  {icon: '🥽', key: 'cat_spatial'},
+    'specialized':        {icon: '🔬', key: 'cat_specialized'},
+    'support':            {icon: '🛡️', key: 'cat_support'},
+    'testing':            {icon: '🧪', key: 'cat_testing'},
+  };
+
+  try {
+    let customExperts = [];
+    let presetExperts = [];
+
+    const expertUrl = team
+      ? `/proxy_visual/experts?team=${encodeURIComponent(team)}`
+      : '/proxy_visual/experts';
+    const expertData = await api('GET', expertUrl).catch(() => []);
+    const experts = Array.isArray(expertData) ? expertData : [];
+
+    experts.forEach(exp => {
+      if (exp.source === 'custom' || exp.source === 'team') {
+        customExperts.push(exp);
+      } else {
+        const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
+        exp._cat = cat;
+        presetExperts.push(exp);
+      }
+    });
+
+    let html = '';
+
+    // ── Custom Experts ──
+    if (customExperts.length > 0) {
+      html += '<div class="contact-section-title" style="padding:12px 14px 6px;">🛠️ ' + t('custom_experts') + ' (' + customExperts.length + ')</div>';
+      html += customExperts.map(exp => {
+        const isZh = (_currentLang === 'zh');
+        const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+        const emoji = exp.emoji || '🛠️';
+        const expertInfo = JSON.stringify({
+          name: dname, type: 'expert', subtype: 'custom',
+          global_id: exp.tag || exp.name || '', short_name: dname,
+          tag: exp.tag || '', emoji: emoji,
+          persona: exp.persona || '', temperature: exp.temperature || ''
+        }).replace(/"/g, '&quot;');
+        return `
+          <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
+            <div class="contact-avatar custom">${emoji}</div>
+            <div class="contact-name">${esc(dname)}</div>
+            ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    // ── Preset Experts (by category, collapsible) ──
     if (presetExperts.length > 0) {
-      html += '<div class="contact-section-title">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
-      // Group by category
+      html += '<div class="contact-section-title" style="padding:12px 14px 6px;">🌟 ' + t('preset_experts') + ' (' + presetExperts.length + ')</div>';
       const byCat = {};
       presetExperts.forEach(exp => {
         const cat = exp._cat || '_public';
         if (!byCat[cat]) byCat[cat] = [];
         byCat[cat].push(exp);
       });
-      // Sort: _public first, then alphabetical
       const sortedCats = Object.keys(byCat).sort((a, b) => {
         if (a === '_public') return -1;
         if (b === '_public') return 1;
@@ -5285,7 +5748,7 @@ async function loadContactsForTeam() {
         const info = _catLabels[cat] || {icon: '📂', key: null};
         const catName = info.key ? t(info.key) : cat;
         const isPublic = (cat === '_public');
-        const uid = 'contacts-cat-' + cat.replace(/[^a-zA-Z0-9]/g, '_');
+        const uid = 'cexperts-cat-' + cat.replace(/[^a-zA-Z0-9]/g, '_');
         html += `<div class="contacts-cat-group">
           <div class="contacts-cat-header${isPublic ? ' expanded' : ''}" onclick="(function(h){var l=document.getElementById('${uid}');h.classList.toggle('expanded');l.classList.toggle('expanded');})(this)">
             <span class="cat-icon">${info.icon}</span>
@@ -5305,7 +5768,7 @@ async function loadContactsForTeam() {
             persona: exp.persona || '', temperature: exp.temperature || ''
           }).replace(/"/g, '&quot;');
           html += `
-            <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}">
+            <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info));closeContactsExpertsModal();" data-info="${expertInfo}">
               <div class="contact-avatar preset">${emoji}</div>
               <div class="contact-name">${esc(dname)}</div>
               ${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}
@@ -5316,12 +5779,12 @@ async function loadContactsForTeam() {
     }
 
     if (!html) {
-      html = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">👤</span><span>${t('no_agents')}</span></div>`;
+      html = `<div style="text-align:center;padding:40px;color:var(--text-secondary);">${t('no_experts')}</div>`;
     }
 
-    container.innerHTML = html;
+    body.innerHTML = html;
   } catch (e) {
-    container.innerHTML = `<div class="contacts-empty"><span style="font-size:40px;margin-bottom:12px;">⚠️</span><span>${esc(e.message)}</span></div>`;
+    body.innerHTML = `<div style="text-align:center;padding:20px;color:#e74c3c;">${t('load_failed')}: ${esc(e.message)}</div>`;
   }
 }
 
