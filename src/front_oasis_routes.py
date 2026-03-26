@@ -77,6 +77,25 @@ def register_oasis_routes(app, *, oasis_base_url: str) -> None:
             logger.warning("Error adding live post to topic %s for user=%s: %s", topic_id, user_id, e)
             return jsonify({"error": str(e)}), 500
 
+    @app.route("/proxy_oasis/topics/<topic_id>/human-reply", methods=["POST"])
+    def proxy_oasis_human_reply(topic_id):
+        user_id = session.get("user_id", "")
+        try:
+            headers = {"Content-Type": "application/json"}
+            body = request.get_json(silent=True) or {}
+            body["user_id"] = user_id
+            body.setdefault("author", user_id or "主持人")
+            r = requests.post(
+                "{base}/topics/{topic_id}/human-reply".format(base=oasis_base_url, topic_id=topic_id),
+                json=body,
+                headers=headers,
+                timeout=30,
+            )
+            return jsonify(r.json()), r.status_code
+        except Exception as e:
+            logger.warning("Error submitting human reply to topic %s for user=%s: %s", topic_id, user_id, e)
+            return jsonify({"error": str(e)}), 500
+
     @app.route("/proxy_oasis/topics/<topic_id>/stream")
     def proxy_oasis_topic_stream(topic_id):
         user_id = session.get("user_id", "")

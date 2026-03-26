@@ -1961,7 +1961,7 @@ header {
 
 /* ── Control Nodes Bar (uniform size, visually distinct) ── */
 .orch-control-nodes-bar {
-    display: flex; align-items: center; gap: 4px; padding: 6px 10px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px 10px;
     border-bottom: 1px solid #e5e7eb; background: #f8fafc; flex-shrink: 0;
 }
 .orch-control-node-card {
@@ -1975,9 +1975,16 @@ header {
 .orch-control-node-card.orch-start-card:hover { background: #d1fae5; }
 .orch-control-node-card.orch-end-card { background: #fef2f2; border-color: #ef4444; }
 .orch-control-node-card.orch-end-card:hover { background: #fee2e2; }
+.orch-control-node-card.orch-script-card { background: #eff6ff; border-color: #3b82f6; }
+.orch-control-node-card.orch-script-card:hover { background: #dbeafe; }
+.orch-control-node-card.orch-human-card { background: #f5f3ff; border-color: #8b5cf6; }
+.orch-control-node-card.orch-human-card:hover { background: #ede9fe; }
 .orch-control-node-card.orch-cond-card { background: #fffbeb; border-color: #f59e0b; }
 .orch-control-node-card.orch-cond-card:hover { background: #fef3c7; }
 .orch-control-node-text { font-size: 12px; font-weight: 700; color: #374151; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.5px; }
+
+.orch-node.script-type { border-color: #3b82f6; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%); }
+.orch-node.human-type { border-color: #8b5cf6; background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%); }
 
 .orch-canvas-wrapper { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .orch-toolbar {
@@ -2235,7 +2242,7 @@ header {
         border-color: #2563eb !important;
         transform: scale(0.97);
     }
-    .orch-control-nodes-bar { padding: 4px 6px; gap: 3px; flex-wrap: wrap; }
+    .orch-control-nodes-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 6px; gap: 3px; }
     .orch-control-node-card { padding: 4px 6px; }
     .orch-control-node-text { font-size: 10px; }
     /* 工具栏更紧凑 */

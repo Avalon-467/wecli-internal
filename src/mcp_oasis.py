@@ -1046,6 +1046,59 @@ def _yaml_v2_to_layout(data: dict) -> dict:
                     "content": _content,
                     "source": "",
                 }
+        elif "script" in step:
+            script = step["script"]
+            if isinstance(script, dict):
+                command = script.get("command", "")
+                unix_command = script.get("unix_command", "")
+                windows_command = script.get("windows_command", "")
+                timeout = script.get("timeout", "")
+                cwd = script.get("cwd", "")
+            else:
+                command = str(script or "")
+                unix_command = ""
+                windows_command = ""
+                timeout = ""
+                cwd = ""
+            preview = unix_command or windows_command or command
+            node = {
+                "id": node_id,
+                "x": 0, "y": 0,
+                "type": "script", "tag": "script",
+                "name": "脚本节点", "emoji": "🧪",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": "script",
+                "content": preview,
+                "source": "",
+                "script_command": command,
+                "script_unix_command": unix_command,
+                "script_windows_command": windows_command,
+                "script_timeout": timeout,
+                "script_cwd": cwd,
+            }
+        elif "human" in step:
+            human = step["human"]
+            if isinstance(human, dict):
+                prompt = human.get("prompt", "")
+                author = human.get("author", "主持人")
+                reply_to = human.get("reply_to", "")
+            else:
+                prompt = str(human or "")
+                author = "主持人"
+                reply_to = ""
+            node = {
+                "id": node_id,
+                "x": 0, "y": 0,
+                "type": "human", "tag": "human",
+                "name": "人类节点", "emoji": "🙋",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": author,
+                "content": prompt,
+                "source": "",
+                "human_prompt": prompt,
+                "human_author": author,
+                "human_reply_to": reply_to,
+            }
         elif "all_experts" in step:
             node = {
                 "id": node_id,
@@ -1284,6 +1337,59 @@ def _yaml_dag_to_layout(plan: list, repeat: bool) -> dict:
                     "content": _content,
                     "source": "",
                 }
+        elif "script" in step:
+            script = step["script"]
+            if isinstance(script, dict):
+                command = script.get("command", "")
+                unix_command = script.get("unix_command", "")
+                windows_command = script.get("windows_command", "")
+                timeout = script.get("timeout", "")
+                cwd = script.get("cwd", "")
+            else:
+                command = str(script or "")
+                unix_command = ""
+                windows_command = ""
+                timeout = ""
+                cwd = ""
+            preview = unix_command or windows_command or command
+            node = {
+                "id": node_id,
+                "x": 0, "y": 0,
+                "type": "script", "tag": "script",
+                "name": "脚本节点", "emoji": "🧪",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": "script",
+                "content": preview,
+                "source": "",
+                "script_command": command,
+                "script_unix_command": unix_command,
+                "script_windows_command": windows_command,
+                "script_timeout": timeout,
+                "script_cwd": cwd,
+            }
+        elif "human" in step:
+            human = step["human"]
+            if isinstance(human, dict):
+                prompt = human.get("prompt", "")
+                author = human.get("author", "主持人")
+                reply_to = human.get("reply_to", "")
+            else:
+                prompt = str(human or "")
+                author = "主持人"
+                reply_to = ""
+            node = {
+                "id": node_id,
+                "x": 0, "y": 0,
+                "type": "human", "tag": "human",
+                "name": "人类节点", "emoji": "🙋",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": author,
+                "content": prompt,
+                "source": "",
+                "human_prompt": prompt,
+                "human_author": author,
+                "human_reply_to": reply_to,
+            }
         elif "all_experts" in step:
             node = {
                 "id": node_id,
@@ -1589,6 +1695,75 @@ def _yaml_linear_to_layout(plan: list, repeat: bool) -> dict:
                     "content": _content,
                     "source": "",
                 }
+            nodes.append(node)
+            for pid in prev_node_ids:
+                edges.append({"id": f"oe{eid}", "source": pid, "target": node_id})
+                eid += 1
+            prev_node_ids = [node_id]
+            cursor_x += GAP_X
+        elif "script" in step:
+            script = step["script"]
+            node_id = f"on{nid}"; nid += 1
+            if isinstance(script, dict):
+                command = script.get("command", "")
+                unix_command = script.get("unix_command", "")
+                windows_command = script.get("windows_command", "")
+                timeout = script.get("timeout", "")
+                cwd = script.get("cwd", "")
+            else:
+                command = str(script or "")
+                unix_command = ""
+                windows_command = ""
+                timeout = ""
+                cwd = ""
+            preview = unix_command or windows_command or command
+            node = {
+                "id": node_id,
+                "x": cursor_x,
+                "y": BASE_Y,
+                "type": "script", "tag": "script",
+                "name": "脚本节点", "emoji": "🧪",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": "script",
+                "content": preview,
+                "source": "",
+                "script_command": command,
+                "script_unix_command": unix_command,
+                "script_windows_command": windows_command,
+                "script_timeout": timeout,
+                "script_cwd": cwd,
+            }
+            nodes.append(node)
+            for pid in prev_node_ids:
+                edges.append({"id": f"oe{eid}", "source": pid, "target": node_id})
+                eid += 1
+            prev_node_ids = [node_id]
+            cursor_x += GAP_X
+        elif "human" in step:
+            human = step["human"]
+            node_id = f"on{nid}"; nid += 1
+            if isinstance(human, dict):
+                prompt = human.get("prompt", "")
+                author = human.get("author", "主持人")
+                reply_to = human.get("reply_to", "")
+            else:
+                prompt = str(human or "")
+                author = "主持人"
+                reply_to = ""
+            node = {
+                "id": node_id,
+                "x": cursor_x,
+                "y": BASE_Y,
+                "type": "human", "tag": "human",
+                "name": "人类节点", "emoji": "🙋",
+                "temperature": 0, "instance": 1, "session_id": "",
+                "author": author,
+                "content": prompt,
+                "source": "",
+                "human_prompt": prompt,
+                "human_author": author,
+                "human_reply_to": reply_to,
+            }
             nodes.append(node)
             for pid in prev_node_ids:
                 edges.append({"id": f"oe{eid}", "source": pid, "target": node_id})

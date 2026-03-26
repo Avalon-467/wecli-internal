@@ -299,6 +299,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_manual_inject: '手动注入',
         orch_start_node: '开始节点',
         orch_end_node: '结束节点',
+        orch_script_node: '脚本节点',
+        orch_human_node: '人类节点',
         orch_cond_node: '选择器',
         orch_control_nodes: '控制节点',
         orch_start_author: 'begin',
@@ -361,6 +363,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_manual_inject: '手动注入',
         orch_start_node: '开始节点',
         orch_end_node: '结束节点',
+        orch_script_node: '脚本节点',
+        orch_human_node: '人类节点',
         orch_cond_node: '选择器',
         orch_control_nodes: '控制节点',
         orch_start_author: 'begin',
@@ -846,6 +850,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_manual_inject: 'Manual Inject',
         orch_start_node: 'Start Node',
         orch_end_node: 'End Node',
+        orch_script_node: 'Script Node',
+        orch_human_node: 'Human Node',
         orch_cond_node: 'Selector',
         orch_control_nodes: 'Control',
         orch_start_author: 'begin',
@@ -904,6 +910,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_manual_inject: 'Manual Inject',
         orch_start_node: 'Start Node',
         orch_end_node: 'End Node',
+        orch_script_node: 'Script Node',
+        orch_human_node: 'Human Node',
         orch_cond_node: 'Selector',
         orch_control_nodes: 'Control',
         orch_start_author: 'begin',
@@ -4323,6 +4331,7 @@ let oasisTownModeEnabled = localStorage.getItem('oasisTownModeEnabled') === '1';
 let oasisTownAudioEnabled = localStorage.getItem('oasisTownAudioEnabled') === '1';
 let oasisTownMountedTopicId = null;
 let oasisManualPostSubmitting = false;
+let oasisHumanReplySubmitting = false;
 let _oasisExpertsCache = null;
 let _overviewDetailCache = null;
 
@@ -4942,6 +4951,7 @@ function renderTopicDetail(detail) {
     const roundText = currentLang === 'zh-CN' ? `第 ${detail.current_round}/${detail.max_rounds} ${t('oasis_round')}` : `Round ${detail.current_round}/${detail.max_rounds}`;
     document.getElementById('oasis-detail-round').textContent = roundText;
     document.getElementById('oasis-detail-question').textContent = detail.question;
+    renderPendingHumanPanel(detail);
     renderOasisTownStage(detail);
     updateOasisTownComposer(detail);
     updateOasisChatTownHud(detail);
@@ -4976,6 +4986,86 @@ function renderTopicDetail(detail) {
         if (toggleEl) toggleEl.textContent = '▼';
     } else {
         conclusionArea.style.display = 'none';
+    }
+}
+
+function renderPendingHumanPanel(detail) {
+    const panel = document.getElementById('oasis-human-node-panel');
+    if (!panel) return;
+
+    const pending = detail && detail.pending_human ? detail.pending_human : null;
+    const isWaitingForHuman = !!pending && (detail.status === 'discussing' || detail.status === 'pending');
+    if (!isWaitingForHuman) {
+        panel.style.display = 'none';
+        panel.innerHTML = '';
+        return;
+    }
+
+    const disabled = oasisHumanReplySubmitting ? 'disabled' : '';
+    panel.style.display = 'block';
+    panel.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+                <div style="font-size:12px;font-weight:700;color:#92400e;">${currentLang === 'zh-CN' ? '等待人类节点回复' : 'Waiting For Human Reply'}</div>
+                <div style="font-size:10px;color:#a16207;margin-top:3px;">
+                    node: ${escapeHtml(pending.node_id || '')} · round: ${escapeHtml(String(pending.round_num ?? ''))}
+                </div>
+            </div>
+            <div style="font-size:10px;color:#92400e;">${escapeHtml(pending.author || '')}</div>
+        </div>
+        <div style="margin-top:6px;font-size:11px;color:#3f3f46;white-space:pre-wrap;">${escapeHtml(pending.prompt || '')}</div>
+        <textarea id="oasis-human-reply-input" rows="2" ${disabled}
+            placeholder="${currentLang === 'zh-CN' ? '直接输入你的普通回复，不需要 JSON 格式' : 'Type a plain text reply. No JSON needed.'}"
+            style="width:100%;min-height:44px;margin-top:8px;padding:10px 12px;border:1px solid #e5e7eb;border-radius:12px;resize:vertical;background:white;"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <button id="oasis-human-reply-btn" ${disabled} onclick="submitOasisHumanReply()"
+                style="padding:8px 14px;border:none;border-radius:999px;background:#f59e0b;color:white;font-size:12px;font-weight:700;cursor:pointer;">
+                ${oasisHumanReplySubmitting
+                    ? (currentLang === 'zh-CN' ? '提交中' : 'Sending')
+                    : (currentLang === 'zh-CN' ? '提交人类回复' : 'Submit Human Reply')}
+            </button>
+        </div>
+    `;
+}
+
+async function submitOasisHumanReply() {
+    if (oasisHumanReplySubmitting || !_overviewDetailCache || !_overviewDetailCache.pending_human) return;
+    const detail = _overviewDetailCache;
+    const pending = detail.pending_human;
+    const input = document.getElementById('oasis-human-reply-input');
+    if (!input) return;
+    const content = (input.value || '').trim();
+    if (!content) {
+        input.focus();
+        return;
+    }
+
+    oasisHumanReplySubmitting = true;
+    renderPendingHumanPanel(detail);
+    try {
+        const resp = await fetch(`/proxy_oasis/topics/${detail.topic_id}/human-reply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                node_id: pending.node_id,
+                round_num: pending.round_num,
+                content,
+            }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(data.error || data.detail || data.message || `HTTP ${resp.status}`);
+        }
+        input.value = '';
+        await loadTopicDetail(detail.topic_id);
+        refreshOasisTopics();
+    } catch (e) {
+        alert((currentLang === 'zh-CN' ? '提交人类回复失败' : 'Failed to submit human reply') + ': ' + e.message);
+    } finally {
+        oasisHumanReplySubmitting = false;
+        if (_overviewDetailCache) {
+            renderPendingHumanPanel(_overviewDetailCache);
+        }
     }
 }
 
@@ -5354,7 +5444,7 @@ function renderPosts(posts, timeline, _isDiscussion) {
     box.innerHTML = items.map(item => {
         if (item.type === 'event') {
             const ev = item.data;
-            const evIcons = {start:'🚀', round:'📢', agent_call:'⏳', agent_done:'✅', conclude:'🏁', manual_post:'📝', if_branch:'🔀'};
+            const evIcons = {start:'🚀', round:'📢', agent_call:'⏳', agent_done:'✅', conclude:'🏁', manual_post:'📝', if_branch:'🔀', script_start:'🧪', script_done:'📜', script_timeout:'⏰', human_wait:'🙋', human_reply:'💬', human_timeout:'⌛'};
             const icon = evIcons[ev.event] || '⏱';
             const label = ev.agent ? ev.agent + (ev.detail ? ' · ' + ev.detail : '') : (ev.detail || ev.event);
             return `

@@ -305,6 +305,40 @@ def layout_to_yaml(data: dict) -> str:
                 step["headers"] = node["headers"]
         return step
 
+    def _make_special_step(node):
+        node_type = node.get("type")
+        if node_type == "manual":
+            return {
+                "manual": {
+                    "author": node.get("author", "主持人"),
+                    "content": node.get("content", ""),
+                }
+            }
+        if node_type == "script":
+            body = {}
+            if node.get("script_command"):
+                body["command"] = node["script_command"]
+            if node.get("script_unix_command"):
+                body["unix_command"] = node["script_unix_command"]
+            if node.get("script_windows_command"):
+                body["windows_command"] = node["script_windows_command"]
+            if node.get("script_timeout") not in ("", None):
+                body["timeout"] = node["script_timeout"]
+            if node.get("script_cwd"):
+                body["cwd"] = node["script_cwd"]
+            return {"script": body}
+        if node_type == "human":
+            body = {"prompt": node.get("human_prompt", "")}
+            if node.get("human_author"):
+                body["author"] = node["human_author"]
+            if node.get("human_reply_to") not in ("", None):
+                body["reply_to"] = node["human_reply_to"]
+            return {"human": body}
+        return None
+
+    def _make_plan_step(node):
+        return _make_special_step(node) or _make_expert_step(node)
+
     plan = []
 
     # Step 1: Process explicit groups (user-drawn circles/clusters)
@@ -322,6 +356,8 @@ def layout_to_yaml(data: dict) -> str:
                 if nid not in node_map:
                     continue
                 mn = node_map[nid]
+                if mn.get("type") in ("manual", "script", "human"):
+                    continue
                 # Always use dict format to carry instruction
                 par_items.append(_make_expert_step(mn))
             if par_items:
@@ -363,17 +399,8 @@ def layout_to_yaml(data: dict) -> str:
                     continue
                 edge_consumed_ids.add(nid)
 
-                if node.get("type") == "manual":
-                    step = {
-                        "id": nid,
-                        "manual": {
-                            "author": node.get("author", "主持人"),
-                            "content": node.get("content", ""),
-                        },
-                    }
-                else:
-                    step = _make_expert_step(node)
-                    step["id"] = nid
+                step = _make_plan_step(node)
+                step["id"] = nid
 
                 deps = preds.get(nid, [])
                 if deps:
@@ -388,19 +415,11 @@ def layout_to_yaml(data: dict) -> str:
                 if not node:
                     continue
                 edge_consumed_ids.add(nid)
-                if node.get("type") == "manual":
-                    plan.append({
-                        "manual": {
-                            "author": node.get("author", "主持人"),
-                            "content": node.get("content", ""),
-                        }
-                    })
-                else:
-                    plan.append(_make_expert_step(node))
+                plan.append(_make_plan_step(node))
     else:
         # Step 3: Process remaining ungrouped, unconnected nodes
         # Auto-detect spatial patterns
-        remaining = [n for n in nodes if n["id"] not in grouped_node_ids and n.get("type") not in ("manual",)]
+        remaining = [n for n in nodes if n["id"] not in grouped_node_ids and n.get("type") not in ("manual", "script", "human")]
 
         if remaining:
             threshold = settings.get("cluster_threshold", 150)
@@ -424,14 +443,14 @@ def layout_to_yaml(data: dict) -> str:
                         plan.append(_make_expert_step(n))
 
     # Step 4: Process manual injection nodes (skip those already consumed by edges)
-    manual_nodes = [n for n in nodes if n.get("type") == "manual" and n["id"] not in grouped_node_ids and n["id"] not in edge_consumed_ids]
-    for mn in manual_nodes:
-        plan.append({
-            "manual": {
-                "author": mn.get("author", "主持人"),
-                "content": mn.get("content", ""),
-            }
-        })
+    standalone_special_nodes = [
+        n for n in nodes
+        if n.get("type") in ("manual", "script", "human")
+        and n["id"] not in grouped_node_ids
+        and n["id"] not in edge_consumed_ids
+    ]
+    for node in standalone_special_nodes:
+        plan.append(_make_plan_step(node))
 
     # ── Version 2 graph output (default for all layouts) ──
     if use_v2:
@@ -448,21 +467,7 @@ def layout_to_yaml(data: dict) -> str:
             step = {"id": node["id"]}
             if node.get("isSelector", False):
                 step["selector"] = True
-            if node.get("type") == "manual":
-                step["manual"] = {
-                    "author": node.get("author", "主持人"),
-                    "content": node.get("content", ""),
-                }
-            else:
-                step["expert"] = _node_yaml_name(node)
-                if node.get("content"):
-                    step["instruction"] = node["content"]
-                if node.get("type") == "external":
-                    for _ek in ("api_url", "api_key", "model"):
-                        if node.get(_ek):
-                            step[_ek] = node[_ek]
-                    if node.get("headers") and isinstance(node["headers"], dict):
-                        step["headers"] = node["headers"]
+            step.update(_make_plan_step(node))
             v2_plan.append(step)
 
         # Build fixed edges list — exclude edges from selector nodes
@@ -583,8 +588,10 @@ def _build_llm_prompt(data: dict) -> str:
         team_scope_str = "Scope: **Public / Global** — This is a public workflow, not tied to any specific team."
 
     # ── Describe the experts involved ──
-    expert_nodes = [n for n in nodes if n.get("type") not in ("manual",)]
+    expert_nodes = [n for n in nodes if n.get("type") not in ("manual", "script", "human")]
     manual_nodes = [n for n in nodes if n.get("type") == "manual"]
+    script_nodes = [n for n in nodes if n.get("type") == "script"]
+    human_nodes = [n for n in nodes if n.get("type") == "human"]
 
     expert_list_str = ""
     for i, n in enumerate(expert_nodes, 1):
@@ -637,6 +644,13 @@ def _build_llm_prompt(data: dict) -> str:
     if manual_nodes:
         for mn in manual_nodes:
             relationships.append(f"Manual injection by \"{mn.get('author', '主持人')}\": \"{mn.get('content', '')}\"")
+    if script_nodes:
+        for sn in script_nodes:
+            cmd = sn.get("script_unix_command") or sn.get("script_windows_command") or sn.get("script_command", "")
+            relationships.append(f"Script node \"{sn.get('name', 'Script')}\": \"{cmd}\"")
+    if human_nodes:
+        for hn in human_nodes:
+            relationships.append(f"Human node \"{hn.get('name', 'Human')}\": prompt=\"{hn.get('human_prompt', '')}\"")
 
     relationships_str = "\n".join(relationships) if relationships else "  No specific relationships defined — experts are freely arranged on canvas."
 
@@ -998,6 +1012,10 @@ def _validate_generated_yaml(yaml_str: str) -> dict:
                     step_types.append("all_experts")
                 elif "manual" in step:
                     step_types.append("manual")
+                elif "script" in step:
+                    step_types.append("script")
+                elif "human" in step:
+                    step_types.append("human")
                 else:
                     step_types.append("unknown")
 

@@ -169,6 +169,14 @@ OASIS has two orthogonal switches:
 - workflows behave more like staged task pipelines
 - this is useful when you care more about delivery than debate
 
+Execution-mode special steps:
+
+- `manual` injects a fixed post and completes immediately
+- `script` runs a platform command and publishes stdout / stderr as a normal post
+- `human` pauses the graph until a human submits a plain-text reply
+
+For `human` steps, the workflow editor only defines the prompt. The actual reply is entered at runtime from the OASIS topic detail UI (Studio or mobile) or via CLI.
+
 ## Scheduling Model
 
 OASIS supports:
@@ -177,6 +185,12 @@ OASIS supports:
 - parallel groups
 - selector / branch behavior
 - DAG-style dependency scheduling
+
+Human-step continuation rule:
+
+- a `human` node is treated like any other blocking node
+- once the reply is accepted, the node is marked complete
+- downstream fixed edges, conditional edges, and selector routing continue from that completed node
 
 For the exact YAML schema and examples, read [create_workflow.md](./create_workflow.md).
 

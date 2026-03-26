@@ -84,6 +84,8 @@ def _get_env(key: str, default: str = "") -> str:
 from oasis.models import (
     AgentCallbackRequest,
     CreateTopicRequest,
+    HumanReplyRequest,
+    HumanWaitInfo,
     ManualPostRequest,
     TopicDetail,
     TopicSummary,
@@ -476,6 +478,40 @@ async def add_agent_callback(topic_id: str, req: AgentCallbackRequest):
     }
 
 
+@app.post("/topics/{topic_id}/human-reply", response_model=PostInfo)
+async def add_human_reply(topic_id: str, req: HumanReplyRequest):
+    """Submit a plain-text human reply for a waiting workflow node."""
+    forum = _get_forum_or_404(topic_id)
+    _check_owner(forum, req.user_id)
+
+    task = tasks.get(topic_id)
+    engine = engines.get(topic_id)
+    if forum.status != "discussing" or not engine or not task or task.done():
+        raise HTTPException(409, "Only actively running discussions accept human workflow replies")
+
+    try:
+        post = await forum.submit_human_reply(
+            node_id=req.node_id,
+            round_num=req.round_num,
+            content=req.content.strip(),
+            author=(req.author or req.user_id or "主持人").strip() or "主持人",
+        )
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+    forum.save()
+    return PostInfo(
+        id=post.id,
+        author=post.author,
+        content=post.content,
+        reply_to=post.reply_to,
+        upvotes=post.upvotes,
+        downvotes=post.downvotes,
+        timestamp=post.timestamp,
+        elapsed=post.elapsed,
+    )
+
+
 @app.get("/topics/{topic_id}", response_model=TopicDetail)
 async def get_topic(topic_id: str, user_id: str = Query(...)):
     """Get full discussion detail."""
@@ -514,6 +550,17 @@ async def get_topic(topic_id: str, user_id: str = Query(...)):
         ],
         discussion=forum.discussion,
         conclusion=forum.conclusion,
+        pending_human=(
+            HumanWaitInfo(
+                node_id=forum.pending_human.node_id,
+                prompt=forum.pending_human.prompt,
+                author=forum.pending_human.author,
+                round_num=forum.pending_human.round_num,
+                reply_to=forum.pending_human.reply_to,
+            )
+            if forum.pending_human
+            else None
+        ),
     )
 
 

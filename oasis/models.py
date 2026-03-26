@@ -61,6 +61,24 @@ class AgentCallbackRequest(BaseModel):
     result: dict[str, Any]
 
 
+class HumanReplyRequest(BaseModel):
+    """Plain-text reply that satisfies a waiting human workflow node."""
+    user_id: str = "anonymous"
+    node_id: str = Field(min_length=1)
+    round_num: int = Field(ge=0)
+    content: str = Field(min_length=1, max_length=8000)
+    author: Optional[str] = None
+
+
+class HumanWaitInfo(BaseModel):
+    """Current waiting human node state, if any."""
+    node_id: str
+    prompt: str
+    author: str
+    round_num: int
+    reply_to: Optional[int] = None
+
+
 class PostInfo(BaseModel):
     """Single post in a discussion thread."""
     id: int
@@ -93,6 +111,7 @@ class TopicDetail(BaseModel):
     timeline: list[TimelineEventInfo] = []
     discussion: bool = True
     conclusion: Optional[str] = None
+    pending_human: Optional[HumanWaitInfo] = None
 
 
 class TopicSummary(BaseModel):

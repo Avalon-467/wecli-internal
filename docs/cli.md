@@ -729,6 +729,10 @@ uv run scripts/cli.py -u Avalon_01 workflows run --yaml-file /path/to/flow.yaml 
 uv run scripts/cli.py -u Avalon_01 workflows run --name my_flow --question "问题" --max-rounds 10 --discussion true
 uv run scripts/cli.py -u Avalon_01 workflows run --name my_flow --question "问题" --early-stop
 
+# Human 节点回复（当 workflow 正在等待人工输入时）
+uv run scripts/cli.py -u Avalon_01 topics show --topic-id abc12345 --raw
+uv run scripts/cli.py -u Avalon_01 topics human-reply --topic-id abc12345 --node-id on2 --round-num 2 --message "继续执行，风险可接受"
+
 # 获取结论（阻塞等待直到讨论结束）
 uv run scripts/cli.py -u Avalon_01 workflows conclusion --topic-id abc12345
 uv run scripts/cli.py -u Avalon_01 workflows conclusion --topic-id abc12345 --timeout 600
@@ -752,6 +756,8 @@ uv run scripts/cli.py -u Avalon_01 workflows conclusion --topic-id abc12345 --ti
 > `show` 直接读取本地 YAML 文件（`data/user_files/{user}/[teams/{team}/]oasis/yaml/{name}.yaml`），不走 HTTP。
 >
 > `run` 返回 `topic_id`，用 `conclusion` 或 `topics show` 查看结果。
+>
+> 如果 workflow 包含 `human` 节点，运行时回复入口不在 workflow 编辑器本身，而在 OASIS topic detail 中；CLI 对应命令是 `topics human-reply`。
 
 ---
 

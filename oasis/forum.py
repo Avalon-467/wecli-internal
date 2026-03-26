@@ -44,6 +44,7 @@ class Post:
     elapsed: float = 0.0    # seconds since discussion started
     voters: dict[str, str] = field(default_factory=dict)  # voter_name -> "up"/"down"
     round_num: int = 0       # round number when this post was published
+    source_node_id: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -53,6 +54,7 @@ class Post:
             "elapsed": round(self.elapsed, 2),
             "voters": self.voters,
             "round_num": self.round_num,
+            "source_node_id": self.source_node_id,
         }
 
     @classmethod
@@ -60,7 +62,40 @@ class Post:
         d2 = dict(d)
         d2.setdefault("elapsed", 0.0)
         d2.setdefault("round_num", 0)
+        d2.setdefault("source_node_id", None)
         return cls(**d2)
+
+
+@dataclass
+class PendingHumanReply:
+    """A workflow node currently waiting for a human response."""
+    node_id: str
+    prompt: str
+    author: str
+    round_num: int
+    reply_to: int | None = None
+    submitted_post_id: int | None = None
+
+    def to_dict(self) -> dict:
+        return {
+            "node_id": self.node_id,
+            "prompt": self.prompt,
+            "author": self.author,
+            "round_num": self.round_num,
+            "reply_to": self.reply_to,
+            "submitted_post_id": self.submitted_post_id,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PendingHumanReply":
+        return cls(
+            node_id=str(d.get("node_id", "")),
+            prompt=str(d.get("prompt", "")),
+            author=str(d.get("author", "")),
+            round_num=int(d.get("round_num", 0)),
+            reply_to=d.get("reply_to"),
+            submitted_post_id=d.get("submitted_post_id"),
+        )
 
 
 class DiscussionForum:
@@ -85,6 +120,7 @@ class DiscussionForum:
         self._lock = asyncio.Lock()
         self._changed = asyncio.Condition(self._lock)
         self._counter = 0
+        self.pending_human: PendingHumanReply | None = None
 
     def start_clock(self):
         """Mark the discussion start time (T=0 for all elapsed calculations)."""
@@ -120,6 +156,7 @@ class DiscussionForum:
             "status": self.status,
             "discussion": self.discussion,
             "created_at": self.created_at,
+            "pending_human": self.pending_human.to_dict() if self.pending_human else None,
         }
 
     @classmethod
@@ -137,6 +174,9 @@ class DiscussionForum:
         forum.created_at = d.get("created_at", 0)
         forum.posts = [Post.from_dict(p) for p in d.get("posts", [])]
         forum.timeline = [TimelineEvent.from_dict(e) for e in d.get("timeline", [])]
+        pending_human = d.get("pending_human")
+        if isinstance(pending_human, dict) and pending_human.get("node_id"):
+            forum.pending_human = PendingHumanReply.from_dict(pending_human)
         forum._counter = max((p.id for p in forum.posts), default=0)
         return forum
 
@@ -175,7 +215,13 @@ class DiscussionForum:
                     print(f"[OASIS] ⚠️ Failed to load {fname}: {e}")
         return result
 
-    async def publish(self, author: str, content: str, reply_to: int | None = None) -> Post:
+    async def publish(
+        self,
+        author: str,
+        content: str,
+        reply_to: int | None = None,
+        source_node_id: str | None = None,
+    ) -> Post:
         """Publish a new post to the forum (thread-safe)."""
         async with self._changed:
             self._counter += 1
@@ -186,6 +232,7 @@ class DiscussionForum:
                 reply_to=reply_to,
                 elapsed=self.elapsed(),
                 round_num=self.current_round,
+                source_node_id=source_node_id,
             )
             self.posts.append(post)
             self._changed.notify_all()
@@ -281,6 +328,102 @@ class DiscussionForum:
                     await asyncio.wait_for(self._changed.wait(), timeout=remaining)
                 except asyncio.TimeoutError:
                     return _predicate()
+
+    async def set_pending_human_reply(
+        self,
+        *,
+        node_id: str,
+        prompt: str,
+        author: str,
+        round_num: int,
+        reply_to: int | None = None,
+    ) -> None:
+        """Register that a human workflow node is waiting for input."""
+        async with self._changed:
+            self.pending_human = PendingHumanReply(
+                node_id=node_id,
+                prompt=prompt,
+                author=author,
+                round_num=round_num,
+                reply_to=reply_to,
+            )
+            self._changed.notify_all()
+
+    async def clear_pending_human_reply(self) -> None:
+        """Clear the current pending human node, if any."""
+        async with self._changed:
+            self.pending_human = None
+            self._changed.notify_all()
+
+    async def submit_human_reply(
+        self,
+        *,
+        node_id: str,
+        round_num: int,
+        content: str,
+        author: str,
+    ) -> Post:
+        """Submit a human reply for the currently waiting workflow node."""
+        async with self._changed:
+            pending = self.pending_human
+            if not pending:
+                raise ValueError("No human node is currently waiting for input")
+            if pending.node_id != node_id:
+                raise ValueError(f"Human node mismatch: waiting for {pending.node_id}, got {node_id}")
+            if pending.round_num != round_num:
+                raise ValueError(
+                    f"Round mismatch: waiting for round {pending.round_num}, got {round_num}"
+                )
+            self._counter += 1
+            post = Post(
+                id=self._counter,
+                author=author,
+                content=content,
+                reply_to=pending.reply_to,
+                elapsed=self.elapsed(),
+                round_num=self.current_round,
+                source_node_id=node_id,
+            )
+            self.posts.append(post)
+            pending.submitted_post_id = post.id
+            self._changed.notify_all()
+            return post
+
+    async def wait_for_human_reply(
+        self,
+        *,
+        node_id: str,
+        round_num: int,
+        timeout: float,
+    ) -> Post | None:
+        """Wait until the pending human node receives a reply or times out."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(timeout, 0.0)
+
+        async with self._changed:
+            while True:
+                pending = self.pending_human
+                if not pending:
+                    return None
+                if pending.node_id != node_id or pending.round_num != round_num:
+                    return None
+                if pending.submitted_post_id is not None:
+                    return self._find(pending.submitted_post_id)
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return None
+                try:
+                    await asyncio.wait_for(self._changed.wait(), timeout=remaining)
+                except asyncio.TimeoutError:
+                    pending = self.pending_human
+                    if (
+                        pending
+                        and pending.node_id == node_id
+                        and pending.round_num == round_num
+                        and pending.submitted_post_id is not None
+                    ):
+                        return self._find(pending.submitted_post_id)
+                    return None
 
     def _find(self, post_id: int) -> Post | None:
         """Find a post by ID (caller must hold lock)."""

@@ -1332,6 +1332,28 @@
     -webkit-overflow-scrolling: touch;
     background: var(--bg);
   }
+  .oasis-human-panel {
+    display: none;
+    padding: 10px 12px 12px;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .oasis-human-panel-title { font-size: 11px; font-weight: 700; color: #92400e; }
+  .oasis-human-panel-meta { margin-top: 3px; font-size: 10px; color: #a16207; }
+  .oasis-human-panel-prompt { margin-top: 6px; font-size: 11px; color: #3f3f46; white-space: pre-wrap; }
+  .oasis-human-panel-input {
+    width: 100%; min-height: 44px; margin-top: 8px; padding: 10px 12px;
+    border: 1px solid var(--border); border-radius: 12px; background: #fff;
+    color: var(--text); resize: vertical; box-sizing: border-box;
+  }
+  .oasis-human-panel-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .oasis-human-panel-btn {
+    padding: 8px 14px; border: none; border-radius: 999px; background: #f59e0b;
+    color: white; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .oasis-human-panel-btn:disabled,
+  .oasis-human-panel-input:disabled { opacity: 0.65; cursor: not-allowed; }
   .oasis-post-item {
     margin-bottom: 8px;
     padding: 12px;
@@ -2357,6 +2379,15 @@
         <div class="oasis-detail-loading" id="oasis-detail-loading">
           <span style="font-size:24px;">⏳</span>
           <span data-i18n="loading">加载中...</span>
+        </div>
+      </div>
+      <div class="oasis-human-panel" id="oasis-human-node-panel">
+        <div class="oasis-human-panel-title">等待人类节点回复</div>
+        <div class="oasis-human-panel-meta" id="oasis-human-node-meta"></div>
+        <div class="oasis-human-panel-prompt" id="oasis-human-node-prompt"></div>
+        <textarea class="oasis-human-panel-input" id="oasis-human-reply-input" rows="2" placeholder="直接输入你的普通回复，不需要 JSON 格式"></textarea>
+        <div class="oasis-human-panel-actions">
+          <button class="oasis-human-panel-btn" id="oasis-human-reply-btn" onclick="submitMobileOasisHumanReply()">提交人类回复</button>
         </div>
       </div>
       <div class="oasis-conclusion-box" id="oasis-conclusion-area" style="display:none;">
@@ -4785,6 +4816,7 @@ async function startWorkflow(question, workflowName, workflowTeam) {
 let oasisCurrentTopicId = null;
 let oasisDetailPollTimer = null;
 let _overviewDetailCache = null;
+let oasisHumanReplySubmitting = false;
 
 // Expert avatar mapping (matches main page)
 const expertAvatars = {
@@ -5035,6 +5067,8 @@ function renderOasisDetail(detail) {
   btns += `<button onclick="deleteOasisTopic('${detail.topic_id}')" class="oasis-detail-action-btn delete">${t('oasis_delete')}</button>`;
   actionsEl.innerHTML = btns;
 
+  renderMobileOasisHumanPanel(detail);
+
   // Render posts + timeline mixed
   renderOasisPosts(detail.posts || [], detail.timeline || []);
 
@@ -5049,6 +5083,61 @@ function renderOasisDetail(detail) {
     conclusionArea.style.display = '';
   } else {
     conclusionArea.style.display = 'none';
+  }
+}
+
+function renderMobileOasisHumanPanel(detail) {
+  const panel = document.getElementById('oasis-human-node-panel');
+  const meta = document.getElementById('oasis-human-node-meta');
+  const prompt = document.getElementById('oasis-human-node-prompt');
+  const input = document.getElementById('oasis-human-reply-input');
+  const btn = document.getElementById('oasis-human-reply-btn');
+  if (!panel || !meta || !prompt || !input || !btn) return;
+
+  const pending = detail && detail.pending_human ? detail.pending_human : null;
+  const waiting = !!(pending && (detail.status === 'discussing' || detail.status === 'pending'));
+  if (!waiting) {
+    panel.style.display = 'none';
+    input.value = '';
+    return;
+  }
+
+  panel.style.display = 'block';
+  meta.textContent = `node: ${pending.node_id || ''} · round: ${String(pending.round_num ?? '')} · ${pending.author || ''}`;
+  prompt.textContent = pending.prompt || '';
+  input.disabled = oasisHumanReplySubmitting;
+  btn.disabled = oasisHumanReplySubmitting;
+  btn.textContent = oasisHumanReplySubmitting ? '提交中' : '提交人类回复';
+}
+
+async function submitMobileOasisHumanReply() {
+  if (oasisHumanReplySubmitting || !_overviewDetailCache || !_overviewDetailCache.pending_human) return;
+  const detail = _overviewDetailCache;
+  const pending = detail.pending_human;
+  const input = document.getElementById('oasis-human-reply-input');
+  if (!input) return;
+  const content = (input.value || '').trim();
+  if (!content) {
+    input.focus();
+    return;
+  }
+
+  oasisHumanReplySubmitting = true;
+  renderMobileOasisHumanPanel(detail);
+  try {
+    await api('POST', `/proxy_oasis/topics/${detail.topic_id}/human-reply`, {
+      node_id: pending.node_id,
+      round_num: pending.round_num,
+      content,
+    });
+    input.value = '';
+    await loadOasisDetail(detail.topic_id);
+    await refreshOasisTopics();
+  } catch (e) {
+    toast('提交人类回复失败: ' + (e.message || e));
+  } finally {
+    oasisHumanReplySubmitting = false;
+    if (_overviewDetailCache) renderMobileOasisHumanPanel(_overviewDetailCache);
   }
 }
 

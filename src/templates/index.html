@@ -465,6 +465,12 @@
                         <div class="orch-control-node-card orch-end-card" draggable="true" id="orch-end-card">
                             <span class="orch-control-node-text" data-i18n="orch_end_node">结束节点</span>
                         </div>
+                        <div class="orch-control-node-card orch-script-card" draggable="true" id="orch-script-card">
+                            <span class="orch-control-node-text" data-i18n="orch_script_node">脚本节点</span>
+                        </div>
+                        <div class="orch-control-node-card orch-human-card" draggable="true" id="orch-human-card">
+                            <span class="orch-control-node-text" data-i18n="orch_human_node">人类节点</span>
+                        </div>
                         <div class="orch-control-node-card orch-cond-card" draggable="true" id="orch-cond-card">
                             <span class="orch-control-node-text" data-i18n="orch_cond_node">选择器节点</span>
                         </div>
@@ -737,6 +743,7 @@
                             <div id="oasis-posts-box" class="oasis-discussion-box flex-1 p-3">
                                 <!-- Posts will be injected here -->
                             </div>
+                            <div id="oasis-human-node-panel" style="display:none;padding:10px 12px 12px;background:#ffffff;border-top:1px solid #e5e7eb;flex-shrink:0;"></div>
 
                             <!-- Conclusion area (collapsible) -->
                             <div id="oasis-conclusion-area" class="p-3 border-t flex-shrink-0 oasis-conclusion-area" style="display:none;">
@@ -1062,10 +1069,10 @@
     </div>
 
     <!-- ===== Orchestration Page JavaScript (load first for shared utils like orchToast) ===== -->
-    <script src="/static/js/orchestration.js"></script>
-    <script src="/static/js/main.js"></script>
-    <script src="/static/js/oasis-town.bundle.js"></script>
-    <script src="/static/js/app.js"></script>
+    <script src="/static/js/orchestration.js?v=20260327-humanfix"></script>
+    <script src="/static/js/main.js?v=20260327-humanfix"></script>
+    <script src="/static/js/oasis-town.bundle.js?v=20260327-humanfix"></script>
+    <script src="/static/js/app.js?v=20260327-humanfix"></script>
     <script>
     // Check LLM API config on page load & preload setup status for wizard
     fetch('/api/setup_status').then(r=>r.json()).then(d=>{

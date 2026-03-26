@@ -356,6 +356,63 @@ function orchBindCondCardEvents(card, data) {
     });
 }
 
+function orchBuildControlNodeData(kind) {
+    if (kind === 'manual') {
+        return {type:'manual', name:t('orch_manual_inject'), tag:'manual', emoji:'📝', temperature:0};
+    }
+    if (kind === 'start') {
+        return {type:'manual', name:t('orch_start_node'), tag:'manual', emoji:'🚀', temperature:0, author:t('orch_start_author'), content:t('orch_start_default_content')};
+    }
+    if (kind === 'end') {
+        return {type:'manual', name:t('orch_end_node'), tag:'manual', emoji:'🏁', temperature:0, author:t('orch_end_author'), content:t('orch_end_default_content')};
+    }
+    if (kind === 'script') {
+        return {
+            type:'script',
+            name:t('orch_script_node') || 'Script Node',
+            tag:'script',
+            emoji:'🧪',
+            temperature:0,
+            script_command:'',
+            script_unix_command:'',
+            script_windows_command:'',
+            script_timeout:'',
+            script_cwd:'',
+        };
+    }
+    if (kind === 'human') {
+        return {
+            type:'human',
+            name:t('orch_human_node') || 'Human Node',
+            tag:'human',
+            emoji:'🙋',
+            temperature:0,
+            human_author:t('orch_default_author') || '主持人',
+            human_prompt:'',
+            human_reply_to:'',
+        };
+    }
+    if (kind === 'conditional') {
+        return {type:'conditional', name:t('orch_cond_node'), tag:'conditional', emoji:'🎯', temperature:0, isSelector:true};
+    }
+    return null;
+}
+
+function orchBindControlCards() {
+    const controlCards = [
+        ['orch-manual-card', orchBuildControlNodeData('manual'), orchBindCardEvents],
+        ['orch-start-card', orchBuildControlNodeData('start'), orchBindCardEvents],
+        ['orch-end-card', orchBuildControlNodeData('end'), orchBindCardEvents],
+        ['orch-script-card', orchBuildControlNodeData('script'), orchBindCardEvents],
+        ['orch-human-card', orchBuildControlNodeData('human'), orchBindCardEvents],
+        ['orch-cond-card', orchBuildControlNodeData('conditional'), orchBindCondCardEvents],
+    ];
+    controlCards.forEach(([id, data, binder]) => {
+        const card = document.getElementById(id);
+        if (card && data) binder(card, data);
+    });
+}
+
 /** Check if a canvas coordinate hits an existing node element, return node or null */
 function orchFindNodeAtPoint(clientX, clientY) {
     const els = document.querySelectorAll('.orch-node');
@@ -367,6 +424,29 @@ function orchFindNodeAtPoint(clientX, clientY) {
         }
     }
     return null;
+}
+
+function orchCanBeSelector(node) {
+    return !!node && !['manual', 'script', 'human'].includes(node.type);
+}
+
+function orchNodePreviewText(node) {
+    if (!node) return '';
+    if (node.type === 'script') {
+        return node.script_unix_command || node.script_windows_command || node.script_command || '';
+    }
+    if (node.type === 'human') {
+        return node.human_prompt || '';
+    }
+    return node.content || '';
+}
+
+function orchRerenderNode(nodeId) {
+    const node = orch.nodes.find(n => n.id === nodeId);
+    if (!node) return;
+    document.getElementById('onode-' + nodeId)?.remove();
+    orchRenderNode(node);
+    orchRenderEdges();
 }
 
 /** Toggle a node's selector status on (with visual feedback). */
@@ -395,27 +475,7 @@ function orchInit() {
     orchSetupCanvas();
     orchSetupSettings();
     orchSetupFileDrop();
-    // Bind manual / start / end / conditional injection card events
-    const mc = document.getElementById('orch-manual-card');
-    if (mc) {
-        const manualData = {type:'manual', name:t('orch_manual_inject'), tag:'manual', emoji:'📝', temperature:0};
-        orchBindCardEvents(mc, manualData);
-    }
-    const sc = document.getElementById('orch-start-card');
-    if (sc) {
-        const startData = {type:'manual', name:t('orch_start_node'), tag:'manual', emoji:'🚀', temperature:0, author:t('orch_start_author'), content:t('orch_start_default_content')};
-        orchBindCardEvents(sc, startData);
-    }
-    const ec = document.getElementById('orch-end-card');
-    if (ec) {
-        const endData = {type:'manual', name:t('orch_end_node'), tag:'manual', emoji:'🏁', temperature:0, author:t('orch_end_author'), content:t('orch_end_default_content')};
-        orchBindCardEvents(ec, endData);
-    }
-    const cc = document.getElementById('orch-cond-card');
-    if (cc) {
-        const condData = {type:'conditional', name:t('orch_cond_node'), tag:'conditional', emoji:'🎯', temperature:0, isSelector:true};
-        orchBindCondCardEvents(cc, condData);
-    }
+    orchBindControlCards();
 }
 
 // ── Load experts (preset + user/team managed) ──
@@ -597,7 +657,7 @@ function orchShowAddInternalAgentModal() {
         dropZone.style.borderColor = '#d1d5db'; dropZone.style.background = '';
         try {
             const data = JSON.parse(e.dataTransfer.getData('application/json'));
-            if (data.tag && data.tag !== 'manual' && data.tag !== 'conditional') {
+            if (data.tag && !['manual', 'conditional', 'script', 'human'].includes(data.tag)) {
                 document.getElementById('orch-ia-tag').value = data.tag;
                 dropZone.innerHTML = '✅ Tag: <b>' + escapeHtml(data.tag) + '</b> (' + escapeHtml(data.name || '') + ')';
                 dropZone.style.borderColor = '#6366f1'; dropZone.style.color = '#374151';
@@ -1952,27 +2012,7 @@ function orchShowAddOpenClawModal() {
 
 function orchRenderSidebar() {
     orchRenderExpertSidebar();
-    // Manual / Start / End / Conditional cards (re-bind with unified events)
-    const mc = document.getElementById('orch-manual-card');
-    if (mc) {
-        const manualData = {type:'manual', name:t('orch_manual_inject'), tag:'manual', emoji:'📝', temperature:0};
-        orchBindCardEvents(mc, manualData);
-    }
-    const sc = document.getElementById('orch-start-card');
-    if (sc) {
-        const startData = {type:'manual', name:t('orch_start_node'), tag:'manual', emoji:'🚀', temperature:0, author:t('orch_start_author'), content:t('orch_start_default_content')};
-        orchBindCardEvents(sc, startData);
-    }
-    const ec = document.getElementById('orch-end-card');
-    if (ec) {
-        const endData = {type:'manual', name:t('orch_end_node'), tag:'manual', emoji:'🏁', temperature:0, author:t('orch_end_author'), content:t('orch_end_default_content')};
-        orchBindCardEvents(ec, endData);
-    }
-    const cc = document.getElementById('orch-cond-card');
-    if (cc) {
-        const condData = {type:'conditional', name:t('orch_cond_node'), tag:'conditional', emoji:'🎯', temperature:0, isSelector:true};
-        orchBindCondCardEvents(cc, condData);
-    }
+    orchBindControlCards();
 }
 
 // ── Settings ──
@@ -2022,6 +2062,18 @@ function orchAddNode(data, x, y) {
         if (data.api_key) node.api_key = data.api_key;
         if (data.model) node.model = data.model;
     }
+    if (data.type === 'script') {
+        node.script_command = data.script_command || '';
+        node.script_unix_command = data.script_unix_command || '';
+        node.script_windows_command = data.script_windows_command || '';
+        node.script_timeout = data.script_timeout ?? '';
+        node.script_cwd = data.script_cwd || '';
+    }
+    if (data.type === 'human') {
+        node.human_prompt = data.human_prompt || '';
+        node.human_author = data.human_author || t('orch_default_author');
+        node.human_reply_to = data.human_reply_to ?? '';
+    }
     orch.nodes.push(node);
     orchRenderNode(node);
     orchUpdateYaml();
@@ -2045,12 +2097,22 @@ function orchRenderNode(node) {
     const el = document.createElement('div');
     const isSession = node.type === 'session_agent';
     const isExternal = node.type === 'external';
-    el.className = 'orch-node' + (node.type === 'manual' ? ' manual-type' : '') + (isSession ? ' session-type' : '') + (isExternal ? ' external-type' : '') + (node.isSelector ? ' selector-type' : '');
+    const isScript = node.type === 'script';
+    const isHuman = node.type === 'human';
+    el.className = 'orch-node'
+        + (node.type === 'manual' ? ' manual-type' : '')
+        + (isSession ? ' session-type' : '')
+        + (isExternal ? ' external-type' : '')
+        + (isScript ? ' script-type' : '')
+        + (isHuman ? ' human-type' : '')
+        + (node.isSelector ? ' selector-type' : '');
     el.id = 'onode-' + node.id;
     el.style.left = node.x + 'px';
     el.style.top = node.y + 'px';
     if (isSession) el.style.borderColor = '#6366f1';
     if (isExternal) el.style.borderColor = '#2ecc71';
+    if (isScript) el.style.borderColor = '#3b82f6';
+    if (isHuman) el.style.borderColor = '#8b5cf6';
 
     const status = orch.sessionStatuses[node.tag] || orch.sessionStatuses[node.name] || 'idle';
     // Bilingual display name for canvas node
@@ -2074,11 +2136,23 @@ function orchRenderNode(node) {
             if (hdrParts.length) extDesc += '\n' + hdrParts.join('\n');
         }
         tagLine = `<div class="orch-node-tag" style="color:#2ecc71;white-space:pre-line;word-break:break-all;font-size:9px;">${escapeHtml(extDesc)}</div>`;
+    } else if (isScript) {
+        const timeoutLabel = node.script_timeout ? ` · ⏱ ${node.script_timeout}s` : '';
+        const cwdLabel = node.script_cwd ? ` · 📁 ${node.script_cwd}` : '';
+        tagLine = `<div class="orch-node-tag" style="color:#3b82f6;">script${escapeHtml(timeoutLabel + cwdLabel)}</div>`;
+    } else if (isHuman) {
+        const authorLabel = node.human_author || t('orch_default_author');
+        const replyLabel = node.human_reply_to !== '' && node.human_reply_to !== null && node.human_reply_to !== undefined
+            ? ` · ↩ ${node.human_reply_to}`
+            : '';
+        tagLine = `<div class="orch-node-tag" style="color:#8b5cf6;">${escapeHtml(authorLabel + replyLabel)}</div>`;
     } else {
         tagLine = `<div class="orch-node-tag">${escapeHtml(node.tag)}</div>`;
     }
-    const instrPreview = (node.type !== 'manual' && node.content) ? `<div class="orch-node-instr" title="${escapeHtml(node.content)}" style="font-size:9px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;margin-top:1px;">📋 ${escapeHtml(node.content.length > 20 ? node.content.slice(0,20)+'…' : node.content)}</div>` : '';
-    const statefulBadge = (node.stateful && node.type !== 'external') ? '<span style="display:inline-block;background:#8b5cf6;color:#fff;font-size:8px;font-weight:600;border-radius:3px;padding:0 3px;margin-left:3px;vertical-align:middle;" title="Stateful">⚡S</span>' : '';
+    const previewText = orchNodePreviewText(node);
+    const previewIcon = isScript ? '🧪' : (isHuman ? '💬' : '📋');
+    const instrPreview = (node.type !== 'manual' && previewText) ? `<div class="orch-node-instr" title="${escapeHtml(previewText)}" style="font-size:9px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;margin-top:1px;">${previewIcon} ${escapeHtml(previewText.length > 20 ? previewText.slice(0,20)+'…' : previewText)}</div>` : '';
+    const statefulBadge = (node.stateful && !isExternal && !isScript && !isHuman) ? '<span style="display:inline-block;background:#8b5cf6;color:#fff;font-size:8px;font-weight:600;border-radius:3px;padding:0 3px;margin-left:3px;vertical-align:middle;" title="Stateful">⚡S</span>' : '';
     const selectorBadgeHtml = node.isSelector ? '<div class="orch-selector-badge">🎯 SELECTOR</div>' : '';
     el.innerHTML = `
         <span class="orch-node-emoji">${node.emoji}</span>
@@ -2127,7 +2201,13 @@ function orchRenderNode(node) {
         if (!orch.selectedNodes.has(node.id)) { orchClearSelection(); orchSelectNode(node.id); }
         orchShowContextMenu(e.clientX, e.clientY, node);
     });
-    el.addEventListener('dblclick', () => { if (node.type === 'manual') orchShowManualModal(node); else if (node.type === 'external') orchShowExternalModal(node); else orchShowInstructionModal(node); });
+    el.addEventListener('dblclick', () => {
+        if (node.type === 'manual') orchShowManualModal(node);
+        else if (node.type === 'external') orchShowExternalModal(node);
+        else if (node.type === 'script') orchShowScriptModal(node);
+        else if (node.type === 'human') orchShowHumanModal(node);
+        else orchShowInstructionModal(node);
+    });
     area.appendChild(el);
 }
 
@@ -2531,7 +2611,7 @@ function orchSetupCanvas() {
             // Conditional card drop: if dropped on an existing agent node, make it a selector
             if (data._condDrop) {
                 const hitNode = orchFindNodeAtPoint(e.clientX, e.clientY);
-                if (hitNode && hitNode.type !== 'manual') {
+                if (orchCanBeSelector(hitNode)) {
                     // Toggle existing node to selector
                     if (!hitNode.isSelector) {
                         orchSetNodeSelector(hitNode);
@@ -2554,7 +2634,7 @@ function orchSetupCanvas() {
             // Expert dropped on an internal agent node → set its tag
             if (data.type === 'expert' || (!data.type && data.tag)) {
                 const hitNode = orchFindNodeAtPoint(e.clientX, e.clientY);
-                if (hitNode && hitNode.type === 'session_agent' && data.tag && data.tag !== 'manual' && data.tag !== 'conditional') {
+                if (hitNode && hitNode.type === 'session_agent' && data.tag && !['manual', 'conditional', 'script', 'human'].includes(data.tag)) {
                     const oldTag = hitNode.tag;
                     hitNode.tag = data.tag;
                     // Also update the backend internal agent JSON
@@ -2884,7 +2964,7 @@ function orchShowContextMenu(x, y, targetNode) {
             orchAddNode({...targetNode, instance: undefined}, targetNode.x + 40, targetNode.y + 40);
         }});
         // Selector node toggle
-        if (targetNode.type !== 'manual') {
+        if (orchCanBeSelector(targetNode)) {
             if (targetNode.isSelector) {
                 items.push({label: t('orch_ctx_unset_selector'), action: () => {
                     targetNode.isSelector = false;
@@ -2961,6 +3041,88 @@ function orchSaveManual(nodeId) {
         node.content = document.getElementById('orch-man-content').value;
     }
     document.getElementById('orch-manual-modal')?.remove();
+    orchUpdateYaml();
+}
+
+function orchShowScriptModal(node) {
+    const overlay = document.createElement('div');
+    overlay.className = 'orch-modal-overlay';
+    overlay.id = 'orch-script-modal';
+    overlay.innerHTML = `<div class="orch-modal" style="max-width:560px;">
+        <h3>🧪 ${escapeHtml(node.name)} — Script</h3>
+        <p style="font-size:11px;color:#6b7280;margin-bottom:8px;">Fill either a generic command or platform-specific commands. Unix uses bash, Windows uses PowerShell/CMD according to the engine.</p>
+        <label style="font-size:11px;color:#9ca3af;margin-bottom:2px;display:block;">Command</label>
+        <textarea id="orch-script-command" placeholder="npm test" style="min-height:56px;">${escapeHtml(node.script_command || '')}</textarea>
+        <label style="font-size:11px;color:#9ca3af;margin:8px 0 2px;display:block;">Unix command</label>
+        <textarea id="orch-script-unix-command" placeholder="pytest -q" style="min-height:56px;">${escapeHtml(node.script_unix_command || '')}</textarea>
+        <label style="font-size:11px;color:#9ca3af;margin:8px 0 2px;display:block;">Windows command</label>
+        <textarea id="orch-script-windows-command" placeholder="powershell -Command &quot;pytest -q&quot;" style="min-height:56px;">${escapeHtml(node.script_windows_command || '')}</textarea>
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:8px;margin-top:8px;">
+            <div>
+                <label style="font-size:11px;color:#9ca3af;margin-bottom:2px;display:block;">Working directory</label>
+                <input type="text" id="orch-script-cwd" value="${escapeHtml(node.script_cwd || '')}" placeholder="src/ or ./tests">
+            </div>
+            <div>
+                <label style="font-size:11px;color:#9ca3af;margin-bottom:2px;display:block;">Timeout (s)</label>
+                <input type="number" id="orch-script-timeout" min="0" step="1" value="${escapeHtml(node.script_timeout === '' || node.script_timeout === null || node.script_timeout === undefined ? '' : String(node.script_timeout))}" placeholder="300">
+            </div>
+        </div>
+        <div class="orch-modal-btns">
+            <button onclick="document.getElementById('orch-script-modal').remove()">${t('orch_modal_cancel')}</button>
+            <button class="primary" onclick="orchSaveScript('${node.id}')">${t('orch_modal_save')}</button>
+        </div>
+    </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+}
+
+function orchSaveScript(nodeId) {
+    const node = orch.nodes.find(n => n.id === nodeId);
+    if (node) {
+        const timeoutRaw = document.getElementById('orch-script-timeout').value.trim();
+        node.script_command = document.getElementById('orch-script-command').value.trim();
+        node.script_unix_command = document.getElementById('orch-script-unix-command').value.trim();
+        node.script_windows_command = document.getElementById('orch-script-windows-command').value.trim();
+        node.script_cwd = document.getElementById('orch-script-cwd').value.trim();
+        node.script_timeout = timeoutRaw === '' ? '' : Number(timeoutRaw);
+        orchRerenderNode(nodeId);
+    }
+    document.getElementById('orch-script-modal')?.remove();
+    orchUpdateYaml();
+}
+
+function orchShowHumanModal(node) {
+    const overlay = document.createElement('div');
+    overlay.className = 'orch-modal-overlay';
+    overlay.id = 'orch-human-modal';
+    overlay.innerHTML = `<div class="orch-modal" style="max-width:520px;">
+        <h3>🙋 ${escapeHtml(node.name)} — Human</h3>
+        <p style="font-size:11px;color:#6b7280;margin-bottom:8px;">This node pauses the workflow and waits for a plain-text human reply.</p>
+        <label style="font-size:11px;color:#9ca3af;margin-bottom:2px;display:block;">Author</label>
+        <input type="text" id="orch-human-author" value="${escapeHtml(node.human_author || t('orch_default_author'))}" placeholder="${escapeHtml(t('orch_default_author'))}">
+        <label style="font-size:11px;color:#9ca3af;margin:8px 0 2px;display:block;">Prompt</label>
+        <textarea id="orch-human-prompt" placeholder="请补充一句人类要回复的话..." style="min-height:100px;">${escapeHtml(node.human_prompt || '')}</textarea>
+        <label style="font-size:11px;color:#9ca3af;margin:8px 0 2px;display:block;">Reply to post id (optional)</label>
+        <input type="number" id="orch-human-reply-to" min="1" step="1" value="${escapeHtml(node.human_reply_to === '' || node.human_reply_to === null || node.human_reply_to === undefined ? '' : String(node.human_reply_to))}" placeholder="123">
+        <div class="orch-modal-btns">
+            <button onclick="document.getElementById('orch-human-modal').remove()">${t('orch_modal_cancel')}</button>
+            <button class="primary" onclick="orchSaveHuman('${node.id}')">${t('orch_modal_save')}</button>
+        </div>
+    </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+}
+
+function orchSaveHuman(nodeId) {
+    const node = orch.nodes.find(n => n.id === nodeId);
+    if (node) {
+        const replyToRaw = document.getElementById('orch-human-reply-to').value.trim();
+        node.human_author = document.getElementById('orch-human-author').value.trim() || t('orch_default_author');
+        node.human_prompt = document.getElementById('orch-human-prompt').value.trim();
+        node.human_reply_to = replyToRaw === '' ? '' : Number(replyToRaw);
+        orchRerenderNode(nodeId);
+    }
+    document.getElementById('orch-human-modal')?.remove();
     orchUpdateYaml();
 }
 

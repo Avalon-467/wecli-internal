@@ -83,6 +83,8 @@ class StepType(str, Enum):
     PARALLEL = "parallel"       # Multiple experts speak in parallel
     ALL = "all_experts"         # All experts speak in parallel
     MANUAL = "manual"           # Inject a post manually (no LLM)
+    SCRIPT = "script"           # Run a platform command via subprocess
+    HUMAN = "human"             # Wait for a human reply
 
 
 @dataclass
@@ -95,6 +97,14 @@ class ScheduleStep:
     manual_author: str = ""                                  # for MANUAL
     manual_content: str = ""                                 # for MANUAL
     manual_reply_to: Optional[int] = None                    # for MANUAL
+    script_command: str = ""                                 # generic script command
+    script_unix_command: str = ""                            # unix-specific command
+    script_windows_command: str = ""                         # windows-specific command
+    script_timeout: Optional[float] = None                   # script timeout in seconds
+    script_cwd: str = ""                                     # optional working directory
+    human_prompt: str = ""                                   # for HUMAN
+    human_author: str = ""                                   # author shown for human prompt
+    human_reply_to: Optional[int] = None                     # explicit reply target
     # External agent config: expert_name → {api_url, api_key, model}
     external_configs: dict[str, dict] = field(default_factory=dict)
     # Selector node: this node acts as a LLM-powered router
@@ -310,6 +320,48 @@ def _parse_node(i: int, item: dict) -> ScheduleStep:
             manual_author=str(m.get("author", "主持人")),
             manual_content=str(m["content"]),
             manual_reply_to=m.get("reply_to"),
+        )
+
+    elif "script" in item:
+        s = item["script"]
+        if isinstance(s, str):
+            return ScheduleStep(
+                step_type=StepType.SCRIPT,
+                node_id=node_id,
+                script_command=s,
+            )
+        if not isinstance(s, dict):
+            raise ValueError(f"Step {i}: script must be a string or dict")
+        if not any(s.get(k) for k in ("command", "unix_command", "windows_command")):
+            raise ValueError(f"Step {i}: script must provide command/unix_command/windows_command")
+        timeout = s.get("timeout")
+        return ScheduleStep(
+            step_type=StepType.SCRIPT,
+            node_id=node_id,
+            script_command=str(s.get("command", "")),
+            script_unix_command=str(s.get("unix_command", "")),
+            script_windows_command=str(s.get("windows_command", "")),
+            script_timeout=float(timeout) if timeout is not None else None,
+            script_cwd=str(s.get("cwd", "")),
+        )
+
+    elif "human" in item:
+        h = item["human"]
+        if isinstance(h, str):
+            return ScheduleStep(
+                step_type=StepType.HUMAN,
+                node_id=node_id,
+                human_prompt=h,
+                human_author="主持人",
+            )
+        if not isinstance(h, dict) or "prompt" not in h:
+            raise ValueError(f"Step {i}: human must have 'prompt'")
+        return ScheduleStep(
+            step_type=StepType.HUMAN,
+            node_id=node_id,
+            human_prompt=str(h["prompt"]),
+            human_author=str(h.get("author", "主持人")),
+            human_reply_to=h.get("reply_to"),
         )
 
     else:

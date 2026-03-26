@@ -51,6 +51,7 @@ Execution modes:
 import asyncio
 import json
 import os
+import platform
 import re
 import sys
 import uuid
@@ -274,6 +275,8 @@ class DiscussionEngine:
         self._early_stop = early_stop
         self._discussion_override = discussion  # API-level override (None = use YAML)
         self._team = team  # Team name for scoped agent storage
+        self._user_id = user_id
+        self._bot_timeout = bot_timeout
 
         # ── Step 1: Parse schedule (required) ──
         self.schedule: Schedule | None = None
@@ -526,6 +529,168 @@ class DiscussionEngine:
     def _check_cancelled(self):
         if self._cancelled:
             raise asyncio.CancelledError("Discussion cancelled by user")
+
+    def _team_root(self) -> str:
+        if self._user_id and self._team:
+            return os.path.join(_PROJECT_ROOT, "data", "user_files", self._user_id, "teams", self._team)
+        return _PROJECT_ROOT
+
+    def _resolve_script_cwd(self, cwd: str) -> str:
+        """Resolve and constrain script cwd to the project root or current team root."""
+        base_root = os.path.realpath(self._team_root())
+        project_root = os.path.realpath(_PROJECT_ROOT)
+        raw = (cwd or "").strip()
+        if not raw:
+            return base_root if os.path.isdir(base_root) else project_root
+
+        if os.path.isabs(raw):
+            resolved = os.path.realpath(raw)
+        else:
+            resolved = os.path.realpath(os.path.join(base_root, raw))
+
+        for allowed in (base_root, project_root):
+            if os.path.isdir(allowed) and os.path.commonpath([resolved, allowed]) == allowed:
+                return resolved
+        raise RuntimeError(f"Script cwd '{cwd}' is outside allowed roots")
+
+    def _script_timeout_for_step(self, step: ScheduleStep) -> float:
+        timeout = step.script_timeout
+        if timeout is None:
+            timeout = self._bot_timeout
+        if timeout is None:
+            timeout = 300.0
+        return max(float(timeout), 0.1)
+
+    @staticmethod
+    def _truncate_text(text: str, limit: int = 4000) -> str:
+        if len(text) <= limit:
+            return text
+        return text[:limit] + f"\n... (已截断，原始长度 {len(text)} 字符)"
+
+    def _resolve_script_command(self, step: ScheduleStep) -> tuple[list[str], str]:
+        """Return subprocess argv and human-readable shell label for a script node."""
+        is_windows = platform.system().lower().startswith("win")
+        command = (
+            step.script_windows_command if is_windows and step.script_windows_command else
+            step.script_unix_command if (not is_windows) and step.script_unix_command else
+            step.script_command
+        ).strip()
+        if not command:
+            raise RuntimeError(f"Script node '{step.node_id}' has no command for this platform")
+
+        if is_windows:
+            return (["powershell", "-NoProfile", "-Command", command], "powershell")
+        return (["bash", "-lc", command], "bash")
+
+    async def _execute_script_node(self, step: ScheduleStep) -> None:
+        """Execute a script node and publish the result as a forum post."""
+        argv, shell_name = self._resolve_script_command(step)
+        cwd = self._resolve_script_cwd(step.script_cwd)
+        timeout = self._script_timeout_for_step(step)
+        command_preview = step.script_command or step.script_unix_command or step.script_windows_command
+
+        self.forum.log_event("script_start", agent=step.node_id, detail=command_preview[:120])
+        print(f"  [OASIS] 🧪 Script node {step.node_id}: {command_preview}")
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                cwd=cwd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                self.forum.log_event("script_timeout", agent=step.node_id, detail=f"timeout={timeout}s")
+                await self.forum.publish(
+                    author=f"script:{step.node_id}",
+                    content=(
+                        f"[脚本超时]\n"
+                        f"shell: {shell_name}\n"
+                        f"cwd: {cwd}\n"
+                        f"timeout: {timeout}s\n"
+                        f"command: {command_preview}"
+                    ),
+                    source_node_id=step.node_id,
+                )
+                return
+
+            stdout_text = self._truncate_text(stdout.decode("utf-8", errors="replace").strip())
+            stderr_text = self._truncate_text(stderr.decode("utf-8", errors="replace").strip())
+            exit_code = proc.returncode if proc.returncode is not None else -1
+            status_label = "成功" if exit_code == 0 else "失败"
+            body_parts = [
+                f"[脚本{status_label}]",
+                f"shell: {shell_name}",
+                f"cwd: {cwd}",
+                f"exit_code: {exit_code}",
+                f"command: {command_preview}",
+            ]
+            if stdout_text:
+                body_parts.append(f"\nstdout:\n{stdout_text}")
+            if stderr_text:
+                body_parts.append(f"\nstderr:\n{stderr_text}")
+
+            self.forum.log_event("script_done", agent=step.node_id, detail=f"exit={exit_code}")
+            await self.forum.publish(
+                author=f"script:{step.node_id}",
+                content="\n".join(body_parts),
+                source_node_id=step.node_id,
+            )
+        except Exception as e:
+            self.forum.log_event("script_done", agent=step.node_id, detail=f"error={str(e)[:80]}")
+            await self.forum.publish(
+                author=f"script:{step.node_id}",
+                content=(
+                    f"[脚本执行异常]\n"
+                    f"cwd: {cwd}\n"
+                    f"command: {command_preview}\n"
+                    f"error: {e}"
+                ),
+                source_node_id=step.node_id,
+            )
+
+    async def _execute_human_node(self, step: ScheduleStep) -> None:
+        """Pause the workflow until a human reply is submitted or timeout expires."""
+        author = step.human_author or "主持人"
+        self.forum.log_event("human_wait", agent=step.node_id, detail=step.human_prompt[:120])
+        prompt_post = await self.forum.publish(
+            author=author,
+            content=step.human_prompt,
+            reply_to=step.human_reply_to,
+            source_node_id=step.node_id,
+        )
+        await self.forum.set_pending_human_reply(
+            node_id=step.node_id,
+            prompt=step.human_prompt,
+            author=author,
+            round_num=self.forum.current_round,
+            reply_to=prompt_post.id,
+        )
+        self.forum.save()
+
+        timeout = self._script_timeout_for_step(step)
+        reply_post = await self.forum.wait_for_human_reply(
+            node_id=step.node_id,
+            round_num=self.forum.current_round,
+            timeout=timeout,
+        )
+        await self.forum.clear_pending_human_reply()
+
+        if reply_post is not None:
+            self.forum.log_event("human_reply", agent=step.node_id, detail=f"post_id={reply_post.id}")
+            return
+
+        self.forum.log_event("human_timeout", agent=step.node_id, detail=f"timeout={timeout}s")
+        await self.forum.publish(
+            author=f"human:{step.node_id}",
+            content=f"[人类节点超时]\n等待 {timeout}s 后未收到回复。",
+            reply_to=prompt_post.id,
+            source_node_id=step.node_id,
+        )
 
     async def run(self):
         """Run the full discussion loop (called as a background task)."""
@@ -823,6 +988,9 @@ class DiscussionEngine:
                 agents = self._resolve_experts(up_node.expert_names)
                 for a in agents:
                     upstream_authors.add(a.name)
+        for post in self.forum.posts:
+            if post.source_node_id in active_upstream:
+                upstream_authors.add(post.author)
         return {"visible_authors": upstream_authors}
 
     async def _eval_condition(self, condition: str) -> bool:
@@ -882,7 +1050,14 @@ class DiscussionEngine:
                 author=step.manual_author,
                 content=step.manual_content,
                 reply_to=step.manual_reply_to,
+                source_node_id=step.node_id,
             )
+
+        elif step.step_type == StepType.SCRIPT:
+            await self._execute_script_node(step)
+
+        elif step.step_type == StepType.HUMAN:
+            await self._execute_human_node(step)
 
         elif step.step_type == StepType.ALL:
             print(f"  [OASIS] 👥 All experts speak")

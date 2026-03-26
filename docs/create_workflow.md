@@ -8,7 +8,7 @@
 ## 1. Overview
 
 OASIS workflows define how persona-driven agents collaborate to solve tasks. A workflow is a directed graph where:
-- **Nodes** (`plan`) represent persona steps, manual injections, or special control nodes (selectors)
+- **Nodes** (`plan`) represent persona steps, manual injections, script execution, human interaction, or special control nodes (selectors)
 - **Edges** define execution order — a node runs when all its incoming edges are satisfied
 - **Conditional edges** enable branching based on runtime conditions
 - **Selector edges** enable LLM-powered routing (the selector node chooses which branch to take)
@@ -177,6 +177,8 @@ All step types require an `id` field.
 | Parallel | `parallel: [...]` | Multiple personas speak simultaneously |
 | All Personas | `all_experts: true` | Everyone speaks at once |
 | Manual | `manual: {author, content}` | Inject fixed text (no LLM call) |
+| Script | `script: {...}` | Run a platform command via Python-managed subprocess |
+| Human | `human: {...}` | Pause workflow and wait for a plain-text human reply |
 | Selector | `selector: true` + `expert` | LLM-powered routing node (any expert format) |
 
 ### 5.1 Manual Nodes — Special Authors
@@ -199,6 +201,51 @@ Manual nodes support special `author` values for workflow control:
     author: bend
     content: "讨论结束"
 ```
+
+### 5.2 Script Nodes
+
+Script nodes execute a command and publish the result as a normal forum post, so downstream
+conditions, selectors, and summary steps can consume the output directly.
+
+```yaml
+- id: run_tests
+  script:
+    unix_command: "pytest -q"
+    windows_command: "python -m pytest -q"
+    timeout: 120
+    cwd: "."
+```
+
+Rules:
+- Use `unix_command` / `windows_command` when the command differs by platform
+- Or use a shared `command` field when one command works everywhere
+- `timeout` is optional; when omitted, the runtime falls back to the workflow timeout defaults
+- `cwd` is optional and is constrained to the TeamClaw project root or current team directory
+
+### 5.3 Human Nodes
+
+Human nodes behave like blocking workflow steps: OASIS posts the prompt, pauses at that node,
+and waits for a human to submit a normal text reply.
+
+```yaml
+- id: confirm_release
+  human:
+    prompt: "请确认是否继续发布，并说明原因"
+    author: "主持人"
+```
+
+Rules:
+- Human replies do **not** require JSON
+- The workflow canvas only configures the prompt and display author; it does **not** capture the reply itself
+- The runtime reply is submitted from the OASIS topic detail UI or from the CLI `topics human-reply` command
+- In both Studio and mobile chat, the reply box belongs to the **OASIS topic detail view**, not the workflow editor
+- Downstream nodes receive the human reply as a normal forum post
+
+Runtime behavior:
+- When execution reaches a `human` node, OASIS creates a normal post for the prompt and marks the topic as waiting for human input
+- The topic detail page shows a plain-text input only while that node is pending
+- After the human reply is submitted, the `human` node is considered complete and downstream edges continue normally
+- If no reply arrives before timeout, OASIS records a timeout post and the workflow proceeds according to its graph
 
 ---
 
@@ -292,7 +339,32 @@ graph LR
     reviewer -->|"2: approve"| done["🔴 End"]
 ```
 
-### 6.4 Mixed Pipeline with External Agent
+### 6.4 Script + Human Hybrid Flow
+
+Use a script node to gather machine output, then pause for a human decision:
+
+```yaml
+version: 2
+discussion: false
+repeat: false
+plan:
+  - id: collect_status
+    script:
+      unix_command: "git status --short"
+      windows_command: "git status --short"
+      timeout: 30
+  - id: human_gate
+    human:
+      prompt: "请检查上面的脚本输出，并决定是否继续"
+      author: "主持人"
+  - id: summarize
+    expert: "synthesis#temp#1"
+edges:
+  - [collect_status, human_gate]
+  - [human_gate, summarize]
+```
+
+### 6.5 Mixed Pipeline with External Agent
 
 Combines internal personas, an external OpenClaw agent, and a selector:
 

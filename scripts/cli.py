@@ -640,6 +640,13 @@ def cmd_topics(args):
             print(f"   状态: {status_icon} {status}  |  轮次: {cur_r}/{max_r}  |  {'讨论模式' if is_disc else '执行模式'}")
             print(f"{'─' * 60}")
 
+            pending_human = body.get("pending_human")
+            if pending_human:
+                print("\n🙋 等待人类节点:")
+                print(f"  节点: {pending_human.get('node_id', '?')}")
+                print(f"  轮次: {pending_human.get('round_num', '?')}")
+                print(f"  提示: {pending_human.get('prompt', '')}")
+
             # 时间线（执行模式下更有意义，讨论模式也展示）
             timeline = body.get("timeline", [])
             if timeline:
@@ -769,6 +776,29 @@ def cmd_topics(args):
         code, body = _req("POST", f"{OASIS_BASE}/topics/{args.topic_id}/callback", data=data)
         if code == 200:
             print(f"✅ Agent callback 已提交到话题 {args.topic_id}")
+            _pp(body)
+        else:
+            _err(code, body)
+
+    elif args.action == "human-reply":
+        if not args.topic_id:
+            print("❌ 请指定 --topic-id", file=sys.stderr); return
+        if not args.node_id:
+            print("❌ 请指定 --node-id", file=sys.stderr); return
+        if args.round_num is None:
+            print("❌ 请指定 --round-num", file=sys.stderr); return
+        if not args.message:
+            print("❌ 请指定 --message", file=sys.stderr); return
+        data = {
+            "user_id": args.user,
+            "node_id": args.node_id,
+            "round_num": args.round_num,
+            "content": args.message,
+            "author": args.author or args.user,
+        }
+        code, body = _req("POST", f"{OASIS_BASE}/topics/{args.topic_id}/human-reply", data=data)
+        if code == 200:
+            print(f"✅ 人类回复已提交到话题 {args.topic_id}")
             _pp(body)
         else:
             _err(code, body)
@@ -2365,7 +2395,7 @@ def build_parser():
     # topics
     c = sub.add_parser("topics", help="OASIS 话题管理")
     c.add_argument("action", nargs="?", default="list",
-                   choices=["list", "show", "watch", "cancel", "purge", "callback", "delete-all"],
+                   choices=["list", "show", "watch", "cancel", "purge", "callback", "human-reply", "delete-all"],
                    help="操作 (默认: list)")
     c.add_argument("--topic-id", help="话题 ID")
     c.add_argument("--raw", action="store_true", help="输出原始 JSON (show 时)")
@@ -2373,6 +2403,8 @@ def build_parser():
     c.add_argument("--author", help="回传作者名 (callback 时)")
     c.add_argument("--round-num", type=int, help="目标轮次 (callback 时)")
     c.add_argument("--data", help="回传 JSON 对象 (callback 时)")
+    c.add_argument("--node-id", help="等待中的 human 节点 ID (human-reply 时)")
+    c.add_argument("--message", help="人类普通文本回复 (human-reply 时)")
 
     # experts
     c = sub.add_parser("personas", help="OASIS 人设管理")
