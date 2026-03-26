@@ -242,6 +242,86 @@ Antigravity 常用推荐模型：
 - `gpt-4o` — OpenAI 旗舰
 - `claude-sonnet-4-6` — Claude 平衡之选
 
+### 4.2 从 DeepSeek/OpenAI 切到 MiniMax（云端 API）
+
+[MiniMax](https://platform.minimaxi.com/) 提供 OpenAI 兼容 API，端点为 `https://api.minimaxi.com/v1`。主力模型 `MiniMax-M2.7` 支持 1M context window 和推理能力。
+
+**前提**：在 [MiniMax 平台](https://platform.minimaxi.com/) 注册并获取 API Key（格式 `sk-api-...`），确保账户有余额。
+
+#### TeamClaw 侧
+
+```bash
+bash selfskill/scripts/run.sh configure --batch \
+  LLM_API_KEY=<minimax_api_key> \
+  LLM_BASE_URL=https://api.minimaxi.com \
+  LLM_MODEL=MiniMax-M2.7 \
+  LLM_PROVIDER=minimax
+bash selfskill/scripts/run.sh stop && bash selfskill/scripts/run.sh start
+```
+
+#### OpenClaw 侧
+
+同样在 `~/.openclaw/openclaw.json` 中添加 `models.providers.minimax` 自定义 provider：
+
+```json5
+{
+  "models": {
+    "providers": {
+      "minimax": {
+        "baseUrl": "https://api.minimaxi.com/v1",   // 注意末尾 /v1
+        "apiKey": "<minimax_api_key>",
+        "api": "openai-completions",                 // MiniMax API 兼容 OpenAI
+        "models": [
+          {
+            "id": "MiniMax-M2.7",
+            "name": "MiniMax M2.7",
+            "reasoning": true,
+            "input": ["text"],
+            "contextWindow": 1048576,
+            "maxTokens": 16384
+          },
+          {
+            "id": "MiniMax-M2.7-highspeed",
+            "name": "MiniMax M2.7 Highspeed",
+            "reasoning": false,
+            "input": ["text"],
+            "contextWindow": 1048576,
+            "maxTokens": 16384
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": { "primary": "minimax/MiniMax-M2.7" }
+    }
+    // ... 其他已有配置保持不变
+  }
+}
+```
+
+配置后验证：
+
+```bash
+openclaw config validate                  # 应输出 Config valid
+openclaw models list                      # 应看到 minimax/MiniMax-M2.7 (Auth: yes)
+openclaw models status                    # 确认 Default: minimax/MiniMax-M2.7
+openclaw gateway restart                  # 重启 gateway 加载新配置
+```
+
+> **踩坑记录**：
+> - MiniMax 的 `baseUrl` 必须带 `/v1` 后缀（`https://api.minimaxi.com/v1`），OpenClaw 的 `openai-completions` API 会在此基础上拼接 `/chat/completions`。
+> - TeamClaw 的 `LLM_BASE_URL` 不带 `/v1`（`https://api.minimaxi.com`），因为 `llm_factory.py` 的 `_normalize_openai_base_url` 会自动追加。
+> - `LLM_PROVIDER=minimax` 在 TeamClaw 内部会映射到 `openai` 兼容格式（通过 `llm_factory.py` 的 `_PROVIDER_ALIASES`）。
+> - MiniMax API 错误码中 `billing error` 表示余额不足，需要在 [MiniMax 平台](https://platform.minimaxi.com/) 充值。
+> - MiniMax 模型名区分大小写：必须用 `MiniMax-M2.7` 而非 `minimax-m2.7`。
+
+MiniMax 当前可用模型：
+
+- `MiniMax-M2.7` — 旗舰推理模型，1M context
+- `MiniMax-M2.7-highspeed` — 高速版本，适合低延迟场景
+
 ### 5. `openclaw gateway status` 可能有误导性告警
 
 即使 Dashboard 和 HTTP API 都可用，`openclaw gateway status` 仍可能打印 RPC probe failure。
@@ -554,4 +634,4 @@ uv run scripts/cli.py -u Avalon_01 openclaw detail --name my_new_agent
 4. **匹配优先级**：按 `bindings` 数组顺序匹配，第一个匹配生效
 
 ---
-*文档版本：v2.4 | 更新时间：2026-03-26*
+*文档版本：v2.5 | 更新时间：2026-03-26*

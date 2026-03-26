@@ -60,6 +60,7 @@ _PROVIDER_ALIASES: dict[str, str] = {
     "anthropic": "anthropic",
     "deepseek": "deepseek",
     "antigravity": "openai",  # Antigravity reverse-proxy → OpenAI-compatible
+    "minimax": "openai",      # MiniMax API → OpenAI-compatible
 }
 
 _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -70,6 +71,7 @@ _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("googleapis.com", "google"),
     ("127.0.0.1:8045", "openai"),  # Antigravity-Manager default endpoint
     ("localhost:8045", "openai"),   # Antigravity-Manager default endpoint
+    ("api.minimaxi.com", "openai"),  # MiniMax API endpoint
 )
 
 _AUDIO_DEFAULTS: dict[str, dict[str, str]] = {

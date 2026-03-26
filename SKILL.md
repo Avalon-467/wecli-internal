@@ -10,6 +10,7 @@ compatibility:
   - "anthropic"
   - "ollama"
   - "antigravity"
+  - "minimax"
 
 argument-hint: "[REQUIRED] LLM_API_KEY, LLM_BASE_URL. [MODEL] If LLM_MODEL is not provided, print all available models only, let the caller or agent decide, then run configure LLM_MODEL <model>. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] PUBLIC_DOMAIN only when the user explicitly asks for public access."
 
@@ -144,6 +145,11 @@ OpenClaw troubleshooting notes:
     - macOS launch: `open -a "Antigravity Tools"`
   - Audio settings: Antigravity-forwarded Gemini models follow Gemini audio defaults automatically; Claude models do not have built-in TTS.
   - If OpenClaw HTTP API returns 401 after switching provider, check `openclaw config get gateway.auth`. If mode is `token`, either pass the token or switch to `none` for local-only use: `openclaw config set gateway.auth.mode none && openclaw config unset gateway.auth.token && openclaw gateway restart`.
+- **Switching to MiniMax** (OpenAI-compatible API at `https://api.minimaxi.com`). Models: `MiniMax-M2.7` (1M context, reasoning), `MiniMax-M2.7-highspeed`. See [docs/openclaw-commands.md § 4.2](./docs/openclaw-commands.md) for the full JSON snippets. A tested stable pair is:
+  - TeamClaw: `LLM_BASE_URL=https://api.minimaxi.com`, `LLM_API_KEY=<minimax-key>`, `LLM_MODEL=MiniMax-M2.7`, `LLM_PROVIDER=minimax`
+  - OpenClaw: provider `minimax`, model `minimax/MiniMax-M2.7`
+  - API key format: `sk-api-...`, obtain from [MiniMax platform](https://platform.minimaxi.com/).
+  - `LLM_PROVIDER=minimax` in TeamClaw maps to `openai` compatible format (via `llm_factory.py` `_PROVIDER_ALIASES`).
 - `openclaw gateway status` can still print an RPC probe warning even when the dashboard and HTTP API are healthy. Confirm with:
   - `http://127.0.0.1:18789/`
   - `http://127.0.0.1:18789/v1/chat/completions`
