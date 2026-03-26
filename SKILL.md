@@ -10,8 +10,9 @@ compatibility:
   - "anthropic"
   - "ollama"
   - "antigravity"
+  - "minimax"
 
-argument-hint: "[REQUIRED] LLM_API_KEY, LLM_BASE_URL. [MODEL] If LLM_MODEL is not provided, print all available models only, let the caller or agent decide, then run configure LLM_MODEL <model>. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] PUBLIC_DOMAIN only when the user explicitly asks for public access."
+argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] Cloudflare Tunnel starts automatically with 'start' command for mobile access; PUBLIC_DOMAIN is set by tunnel.py."
 
 metadata:
   version: "1.0.4"
@@ -74,30 +75,86 @@ If the task is narrow, inspect only the indexed files for that area instead of s
 
 ## Agent Rules
 
-1. Before every TeamClaw install, check whether `openclaw` is already installed.
-2. If `openclaw` is missing, tell the user TeamClaw still works without it; only OpenClaw agents / visual OpenClaw integration depend on it.
-3. Install and configure TeamClaw first. Do not drift into optional features unless the user asks.
-4. If OpenClaw is already installed and configured, run `check-openclaw` before asking the user for `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`. The command auto-syncs LLM settings from OpenClaw when TeamClaw values are blank or still placeholders.
-5. Ask for `LLM_API_KEY` and `LLM_BASE_URL` before starting services if they are not already configured (and could not be synced from OpenClaw).
-5. Do not create a password user unless the user explicitly wants password login or non-localhost access.
-6. Do not install or configure OpenClaw unless the user explicitly asks for it.
-7. Do not start Cloudflare Tunnel unless the user explicitly asks for public access.
-8. On Windows, prefer the PowerShell flow. Use WSL only if the user prefers it or native Windows tooling is unsuitable.
-9. If `LLM_MODEL` is missing, do not auto-pick one. Run `auto-model`, print the available model list only, let the caller or agent choose, then run `configure LLM_MODEL <model>`.
-10. Audio settings should follow the detected LLM provider when left blank:
+### Zero-Question Install Flow
+
+The goal is a **silent, non-interactive install**. The AI code CLI agent should NEVER repeatedly ask the user for `LLM_API_KEY`, `LLM_BASE_URL`, or `LLM_MODEL` during installation. Instead:
+
+1. Run `setup` → `configure --init` → `start`. The `start` command:
+   - Creates a default `.env` if missing
+   - Starts all services even if LLM is not yet configured
+   - Does NOT silently import OpenClaw/Antigravity config — that's left to the user via the Setup Wizard
+   - **Automatically starts Cloudflare Tunnel** for mobile remote access and prints the public URL
+2. **Do NOT ask the user for LLM credentials before starting**. The frontend provides a first-login setup wizard where the user can configure API Key, select provider, and choose a model from a dropdown — all from the web UI.
+3. After `start`, the console will print the public tunnel URL. **Always tell the user the mobile access URL**:
+   - Local: `http://127.0.0.1:<PORT_FRONTEND>/mobile_group_chat`
+   - Public (phone): `<PUBLIC_DOMAIN>/mobile_group_chat` — this is the URL to open on a phone browser
+   - Tell the user: "在手机浏览器打开以下地址即可远程访问消息中心：`<PUBLIC_DOMAIN>/mobile_group_chat`"
+4. The first-login flow handles everything:
+   - Passwordless localhost login (no password needed)
+   - If LLM is not configured, a setup wizard modal appears automatically
+   - The wizard auto-detects local resources and shows import buttons:
+     - 🦞 **从 OpenClaw 导入** — if OpenClaw is installed, one click to import API Key/Base URL/Model/Provider
+     - ⚡ **使用 Antigravity 免费模型** — if Antigravity-Manager is running on port 8045, one click to configure free model access
+   - The wizard also supports: manual Provider dropdown → API Key input → auto-detect models → Model dropdown
+   - Password setup is also prompted after first login (non-blocking)
+
+### General Rules
+
+4. Do not install or configure OpenClaw unless the user explicitly asks for it.
+5. Cloudflare Tunnel is started **automatically** by the `start` command for mobile remote access. No manual `start-tunnel` is needed. The `stop-tunnel` / `tunnel-status` commands remain available if the user wants to manage it manually.
+6. On Windows, prefer the PowerShell flow. Use WSL only if the user prefers it or native Windows tooling is unsuitable.
+7. Audio settings should follow the detected LLM provider when left blank:
    - OpenAI: `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, `STT_MODEL=whisper-1`
    - Gemini: `TTS_MODEL=gemini-2.5-flash-preview-tts`, `TTS_VOICE=charon`
-11. Never auto-retry a workflow because it looks stuck. Check `topics show` first, report the current status or error, and retry only after user confirmation.
-12. Never let a sub-agent start a child workflow unless explicitly instructed.
-13. Before adding an OpenClaw agent into a Team, always run `openclaw sessions` and confirm the target agent already exists.
-14. On Windows PowerShell, prefer `openclaw.cmd` for channel and plugin commands. `openclaw` may resolve to `openclaw.ps1`, which can fail under restrictive execution policies.
-15. For the Weixin plugin on Windows, do not trust the official `npx -y @tencent-weixin/openclaw-weixin-cli@latest install` path as the only route. It may fail because the installer shells out to `which openclaw`. Fall back to manual plugin install with `openclaw.cmd`.
+8. Never auto-retry a workflow because it looks stuck. Check `topics show` first, report the current status or error, and retry only after user confirmation.
+9. Never let a sub-agent start a child workflow unless explicitly instructed.
+10. Before adding an OpenClaw agent into a Team, always run `openclaw sessions` and confirm the target agent already exists.
+11. On Windows PowerShell, prefer `openclaw.cmd` for channel and plugin commands. `openclaw` may resolve to `openclaw.ps1`, which can fail under restrictive execution policies.
+12. For the Weixin plugin on Windows, do not trust the official `npx -y @tencent-weixin/openclaw-weixin-cli@latest install` path as the only route. It may fail because the installer shells out to `which openclaw`. Fall back to manual plugin install with `openclaw.cmd`.
 
 ## Standard Install Flow
 
-### OpenClaw Preflight
+### Quick Start (Zero Questions)
 
-Check whether OpenClaw exists before installing TeamClaw:
+The simplest install — no questions asked, no manual config required:
+
+```bash
+# Linux / macOS
+bash selfskill/scripts/run.sh setup
+bash selfskill/scripts/run.sh configure --init
+bash selfskill/scripts/run.sh start
+# → Open http://127.0.0.1:51209
+# → First login: use passwordless localhost login
+# → Setup wizard appears automatically if LLM not configured
+```
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
+# → Open http://127.0.0.1:51209
+```
+
+The `start` command automatically:
+1. Creates `config/.env` from template if missing
+2. Starts all services regardless of LLM config status
+
+After startup, the frontend setup wizard handles LLM configuration via the web UI. The wizard detects local OpenClaw and Antigravity-Manager and offers one-click import buttons.
+
+### Magic Prompts for AI Code CLI
+
+After the first login, users can send these prompts to their AI code CLI agent:
+
+- `阅读SKILL帮我安装并配置OpenClaw/AntiGravity`
+- `帮我自动选择目前能用的最好的LLM模型`
+- `帮OpenClaw安装微信插件并绑定`
+
+### OpenClaw Integration (Optional)
+
+Only install OpenClaw when the user explicitly asks for it.
+
+Check whether OpenClaw exists:
 
 - Linux / macOS: `command -v openclaw >/dev/null 2>&1`
 - Windows PowerShell: `Get-Command openclaw -ErrorAction SilentlyContinue`
@@ -124,7 +181,7 @@ If the user explicitly wants OpenClaw integration and it is missing, use this fl
      - `openclaw config set gateway.auth.mode none`
      - `openclaw config unset gateway.auth.token`
      - `openclaw gateway restart`
-9. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
+10. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
 
 OpenClaw troubleshooting notes:
 
@@ -136,7 +193,7 @@ OpenClaw troubleshooting notes:
 - Switching from OpenAI to DeepSeek is not "replace the key only". Update TeamClaw `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_PROVIDER` together. For OpenClaw, define a DeepSeek custom provider in `~/.openclaw/openclaw.json` under `models.providers.deepseek` (using `"api": "openai-completions"` and `"baseUrl": "https://api.deepseek.com/v1"`) and set the default model explicitly. See [docs/openclaw-commands.md § 4](./docs/openclaw-commands.md) for the full JSON snippet and gotchas. A tested stable pair is:
   - TeamClaw: `LLM_BASE_URL=https://api.deepseek.com`, `LLM_MODEL=deepseek-chat`, `LLM_PROVIDER=deepseek`
   - OpenClaw: provider `deepseek`, model `deepseek/deepseek-chat`
-- **Switching to Antigravity-Manager** (local reverse proxy supporting 67+ models across Claude/Gemini/GPT families). Antigravity exposes an OpenAI-compatible API at `http://127.0.0.1:8045`. See [docs/openclaw-commands.md § 4.1](./docs/openclaw-commands.md) for the full JSON snippets. A tested stable pair is:
+- **Switching to Antigravity-Manager** (local reverse proxy that gives free access to 67+ models — Claude/Gemini/GPT — for users with a Google One Pro membership, e.g. via student verification). Antigravity exposes an OpenAI-compatible API at `http://127.0.0.1:8045`. See [docs/openclaw-commands.md § 4.1](./docs/openclaw-commands.md) for the full JSON snippets. A tested stable pair is:
   - TeamClaw: `LLM_BASE_URL=http://127.0.0.1:8045`, `LLM_API_KEY=sk-antigravity`, `LLM_MODEL=gemini-3.1-pro`, `LLM_PROVIDER=antigravity`
   - OpenClaw: provider `antigravity`, model `antigravity/gemini-3.1-pro`
   - **Prerequisite**: Antigravity-Manager must be running on port 8045 before starting TeamClaw. Install:
@@ -144,6 +201,11 @@ OpenClaw troubleshooting notes:
     - macOS launch: `open -a "Antigravity Tools"`
   - Audio settings: Antigravity-forwarded Gemini models follow Gemini audio defaults automatically; Claude models do not have built-in TTS.
   - If OpenClaw HTTP API returns 401 after switching provider, check `openclaw config get gateway.auth`. If mode is `token`, either pass the token or switch to `none` for local-only use: `openclaw config set gateway.auth.mode none && openclaw config unset gateway.auth.token && openclaw gateway restart`.
+- **Switching to MiniMax** (OpenAI-compatible API at `https://api.minimaxi.com`). Models: `MiniMax-M2.7` (1M context, reasoning), `MiniMax-M2.7-highspeed`. See [docs/openclaw-commands.md § 4.2](./docs/openclaw-commands.md) for the full JSON snippets. A tested stable pair is:
+  - TeamClaw: `LLM_BASE_URL=https://api.minimaxi.com`, `LLM_API_KEY=<minimax-key>`, `LLM_MODEL=MiniMax-M2.7`, `LLM_PROVIDER=minimax`
+  - OpenClaw: provider `minimax`, model `minimax/MiniMax-M2.7`
+  - API key format: `sk-api-...`, obtain from [MiniMax platform](https://platform.minimaxi.com/).
+  - `LLM_PROVIDER=minimax` in TeamClaw maps to `openai` compatible format (via `llm_factory.py` `_PROVIDER_ALIASES`).
 - `openclaw gateway status` can still print an RPC probe warning even when the dashboard and HTTP API are healthy. Confirm with:
   - `http://127.0.0.1:18789/`
   - `http://127.0.0.1:18789/v1/chat/completions`
@@ -189,85 +251,29 @@ uv run scripts/cli.py openclaw bind --data '{"agent":"main","channel":"openclaw-
 6. After binding, refresh the TeamClaw OpenClaw Channels tab or re-run:
    - `uv run scripts/cli.py openclaw bindings --agent main`
 
-### LLM Configuration From OpenClaw
+### Advanced: Manual CLI Configuration
 
-If OpenClaw is already installed and configured with a model provider (e.g. DeepSeek, OpenAI), `check-openclaw` will automatically detect and sync the following to TeamClaw's `config/.env`:
-
-| OpenClaw Source | TeamClaw Key |
-|---|---|
-| `models.providers.<id>.apiKey` or `env.OPENAI_API_KEY` | `LLM_API_KEY` |
-| `models.providers.<id>.baseUrl` (stripped of `/v1`) | `LLM_BASE_URL` |
-| `agents.defaults.model.primary` (model part after `/`) | `LLM_MODEL` |
-| `agents.defaults.model.primary` (provider part before `/`) | `LLM_PROVIDER` |
-
-Rules:
-
-- Only blank or placeholder values are overwritten. If the user has already set a value explicitly, it is preserved.
-- The sync runs automatically as part of `check-openclaw`. No separate command is needed.
-- After sync, verify with `configure --show`.
-
-This means that if OpenClaw is already set up, the install flow simplifies to:
+For users who prefer CLI over the web UI, or for automation scripts:
 
 ```bash
-# Linux / macOS
-bash selfskill/scripts/run.sh setup
-bash selfskill/scripts/run.sh configure --init
-bash selfskill/scripts/run.sh check-openclaw   # auto-syncs LLM + OpenClaw config
-bash selfskill/scripts/run.sh start
-```
-
-```powershell
-# Windows PowerShell
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw   # auto-syncs LLM + OpenClaw config
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
-```
-
-### Linux / macOS
-
-```bash
-bash selfskill/scripts/run.sh setup
-bash selfskill/scripts/run.sh configure --init
-
-# If the model is already known:
-bash selfskill/scripts/run.sh configure --batch \
-  LLM_API_KEY=sk-xxx \
-  LLM_BASE_URL=https://api.example.com \
-  LLM_MODEL=<model>
-
-# If the model is not known yet:
+# Linux / macOS — manually set LLM config
 bash selfskill/scripts/run.sh configure LLM_API_KEY sk-xxx
 bash selfskill/scripts/run.sh configure LLM_BASE_URL https://api.example.com
 bash selfskill/scripts/run.sh auto-model
 # Print the model list only, choose one explicitly, then:
 bash selfskill/scripts/run.sh configure LLM_MODEL <model>
-
-bash selfskill/scripts/run.sh start
 ```
 
-For managed terminals, CI, or agent runners that clean up child processes after the command exits, use `bash selfskill/scripts/run.sh start-foreground` and keep that session open instead of `start`.
-
-### Windows PowerShell
-
 ```powershell
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
-
-# If the model is already known:
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --batch LLM_API_KEY=sk-xxx LLM_BASE_URL=https://api.example.com LLM_MODEL=<model>
-
-# If the model is not known yet:
+# Windows PowerShell — manually set LLM config
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_API_KEY sk-xxx
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_BASE_URL https://api.example.com
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
 # Print the model list only, choose one explicitly, then:
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_MODEL <model>
-
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
 ```
 
-For managed terminals or automation that reap child processes when the command returns, use `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start-foreground` and keep that session attached.
+For managed terminals, CI, or agent runners that clean up child processes after the command exits, use `start-foreground` instead of `start`.
 
 ### Windows WSL Fallback
 
@@ -277,15 +283,17 @@ Use WSL only when the user wants it or native PowerShell is not suitable.
 - Prefer a Linux-side copy of the repo instead of running directly from `/mnt/c/...`
 - Keep WSL and native Windows installs on separate copies and separate ports
 
-## Required Configuration
+## Recommended Configuration
 
-These keys must be set before first start:
+These keys are recommended but **not required before first start**. The frontend setup wizard will guide the user through configuration on first login:
 
 | Key | Purpose |
 |---|---|
 | `LLM_API_KEY` | Provider API key |
 | `LLM_BASE_URL` | OpenAI-compatible base URL |
 | `LLM_MODEL` | Model name chosen explicitly or after `auto-model` |
+
+If these are left blank, TeamClaw starts normally but LLM-dependent features (chat, OASIS discussions) will not work until configured via the web UI setup wizard.
 
 The template intentionally leaves `LLM_MODEL` empty so a DeepSeek default does not silently leak into OpenAI / Gemini installs.
 
@@ -324,6 +332,7 @@ Notes:
 - On Windows, the default ports may be auto-remapped to safe values; always trust `config/.env` or `status`.
 - Use `http://127.0.0.1:<PORT_FRONTEND>`, not a hardcoded frontend port.
 - Local `127.0.0.1` access supports passwordless login; non-localhost access should use password login.
+- TeamClaw starts even without LLM configured. The frontend setup wizard will prompt the user to configure on first login.
 - `chatbot/setup.py` requires an interactive terminal (`stdin.isatty()`). When launched from a non-interactive context (agent runners, CI, background processes, or `scripts/start.sh` piped from another script), `launcher.py` automatically skips the chatbot interactive menu. You can also force this by setting `TEAMBOT_HEADLESS=1`. If you still see `EOFError: EOF when reading a line`, it means the `isatty` guard was bypassed — ensure you are using `selfskill/scripts/run.sh start` (which backgrounds `launcher.py` correctly) instead of calling `scripts/start.sh` or `scripts/launcher.py` directly in a non-interactive shell.
 
 ## Common Operations

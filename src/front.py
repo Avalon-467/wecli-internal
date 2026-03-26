@@ -169,7 +169,7 @@ _PUBLIC_ROUTES = frozenset({
     'proxy_login', 'proxy_logout', 'proxy_check_session',
     'proxy_login_with_token', 'magic_login',
     'group_chat_mobile', 'group_chat_mobile_alias', 'studio',
-    'llm_config_status',
+    'llm_config_status', 'setup_status', 'import_openclaw_config',
 })
 
 
@@ -268,6 +268,146 @@ def llm_config_status():
     model = os.getenv("LLM_MODEL", "").strip()
     configured = bool(api_key) and bool(base_url) and bool(model)
     return jsonify({"configured": configured})
+
+
+@app.route("/api/setup_status")
+def setup_status():
+    """首次登录向导状态检测：返回 LLM、OpenClaw、Antigravity、密码等配置状态。"""
+    import shutil
+    api_key = os.getenv("LLM_API_KEY", "").strip()
+    base_url = os.getenv("LLM_BASE_URL", "").strip()
+    model = os.getenv("LLM_MODEL", "").strip()
+    llm_configured = bool(api_key) and api_key != "your_api_key_here" and bool(base_url) and bool(model)
+
+    # Check OpenClaw
+    openclaw_installed = shutil.which("openclaw") is not None
+
+    # Check Antigravity (probe port 8045)
+    antigravity_running = False
+    try:
+        import urllib.request
+        req = urllib.request.Request("http://127.0.0.1:8045/v1/models")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            if resp.status == 200:
+                antigravity_running = True
+    except Exception:
+        pass
+
+    # Check if any password users exist
+    users_json_path = os.path.join(root_dir, "config", "users.json")
+    password_set = False
+    if os.path.isfile(users_json_path):
+        try:
+            import json as _json
+            with open(users_json_path, "r", encoding="utf-8") as f:
+                users_data = _json.load(f)
+            if isinstance(users_data, dict) and len(users_data) > 0:
+                password_set = True
+        except Exception:
+            pass
+
+    return jsonify({
+        "llm_configured": llm_configured,
+        "openclaw_installed": openclaw_installed,
+        "antigravity_running": antigravity_running,
+        "password_set": password_set,
+        "current_provider": os.getenv("LLM_PROVIDER", "").strip(),
+        "current_model": model,
+        "current_base_url": base_url,
+    })
+
+
+@app.route("/api/import_openclaw_config")
+def import_openclaw_config():
+    """从本地 OpenClaw 读取 LLM 配置（API Key / Base URL / Model / Provider），
+    返回给前端 wizard 用于一键导入。不直接写入 .env。"""
+    import subprocess, shutil, sys
+
+    oc_bin = shutil.which("openclaw")
+    if not oc_bin:
+        return jsonify({"error": "OpenClaw 未安装", "found": False}), 404
+
+    # 复用 configure_openclaw.py 的探测逻辑
+    script_dir = os.path.join(root_dir, "selfskill", "scripts")
+    sys_path_backup = list(sys.path)
+    try:
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from configure_openclaw import detect_llm_config_from_openclaw
+        detected = detect_llm_config_from_openclaw()
+    except Exception as e:
+        return jsonify({"error": f"读取 OpenClaw 配置失败: {e}", "found": True}), 500
+    finally:
+        sys.path[:] = sys_path_backup
+
+    if not detected:
+        return jsonify({
+            "error": "OpenClaw 已安装但未检测到 LLM 配置",
+            "found": True,
+        }), 404
+
+    return jsonify({
+        "found": True,
+        "api_key": detected.get("LLM_API_KEY", ""),
+        "base_url": detected.get("LLM_BASE_URL", ""),
+        "model": detected.get("LLM_MODEL", ""),
+        "provider": detected.get("LLM_PROVIDER", ""),
+    })
+
+
+@app.route("/api/discover_models", methods=["POST"])
+def discover_models():
+    """代理调用 /v1/models 端点，返回可用模型列表。
+    前端 setup wizard 用此端点检测模型。
+    """
+    data = request.get_json(force=True)
+    api_key = data.get("api_key", "").strip()
+    base_url = data.get("base_url", "").strip()
+
+    if not api_key or not base_url:
+        return jsonify({"error": "api_key and base_url required"}), 400
+
+    # Build /v1/models URL
+    models_url = base_url.rstrip("/")
+    if not models_url.endswith("/v1"):
+        models_url += "/v1"
+    models_url += "/models"
+
+    try:
+        import urllib.request
+        import urllib.error
+        import json as _json
+
+        req = urllib.request.Request(
+            models_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = _json.loads(resp.read().decode())
+
+        models_data = body.get("data", [])
+        model_ids = []
+        for m in models_data:
+            mid = m.get("id", "")
+            if mid and not mid.startswith("ft:") and not mid.startswith("dall-e"):
+                model_ids.append(mid)
+        model_ids.sort()
+
+        return jsonify({"models": model_ids})
+    except urllib.error.HTTPError as e:
+        err_body = ""
+        try:
+            err_body = e.read().decode()[:300]
+        except Exception:
+            pass
+        return jsonify({"error": f"API error {e.code}", "detail": err_body}), e.code
+    except urllib.error.URLError as e:
+        return jsonify({"error": f"Cannot connect: {e.reason}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 
 @app.route("/studio")

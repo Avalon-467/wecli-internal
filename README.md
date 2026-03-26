@@ -91,7 +91,7 @@ python scripts/tunnel.py
 
 Or start it via the TeamClaw run scripts / frontend settings panel.
 
-TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, and **Cloudflare Tunnel**. It supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives access to 67+ models (Claude, Gemini, GPT) through a single endpoint.
+TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, and **Cloudflare Tunnel**. It supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives free access to 67+ models (Claude, Gemini, GPT) for users with a Google One Pro membership (e.g. via student verification), and **[MiniMax](https://platform.minimaxi.com/)** with its 1M-context M2.7 model.
 
 It is designed for both:
 
@@ -291,7 +291,8 @@ TeamClaw 把这些能力放进了同一个项目里：
 - 聊天页里的 **OASIS Town** 实时像素小镇视图
 - 完整 Web UI
 - **OpenClaw** / 外部 API Agent 接入
-- **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)** 本地反代支持（一个端点访问 67+ 模型）
+- **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)** 本地反代（通过 Google One Pro 会员免费使用 67+ 模型）
+- **[MiniMax](https://platform.minimaxi.com/)** M2.7 模型支持（1M context，OpenAI 兼容 API）
 - **Telegram / QQ Bot**
 - **图片 / 文件 / 语音 / TTS**
 - **定时任务**
