@@ -175,13 +175,18 @@ If the user explicitly wants OpenClaw integration and it is missing, use this fl
 7. Sync TeamClaw integration:
    - Linux / macOS: `bash selfskill/scripts/run.sh check-openclaw`
    - Windows: `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw`
-8. If the OpenClaw dashboard shows `gateway token missing`, either:
+8. **Install Weixin plugin** (included by default with OpenClaw):
+   - Linux / macOS: `bash selfskill/scripts/run.sh check-openclaw-weixin`
+   - Windows: `powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 check-openclaw-weixin`
+   - This installs the `@tencent-weixin/openclaw-weixin` plugin, enables it, and prompts for QR code login
+   - After QR login, bind the Weixin account to an agent (see Weixin Channel section below)
+9. If the OpenClaw dashboard shows `gateway token missing`, either:
    - paste `OPENCLAW_GATEWAY_TOKEN` into Control UI settings, or
    - for loopback-only local development, switch to no-auth:
      - `openclaw config set gateway.auth.mode none`
      - `openclaw config unset gateway.auth.token`
      - `openclaw gateway restart`
-9. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
+10. If TeamClaw was already running before OpenClaw was installed or reconfigured, restart TeamClaw so OASIS reloads the `openclaw` CLI.
 
 OpenClaw troubleshooting notes:
 
@@ -214,7 +219,7 @@ OpenClaw troubleshooting notes:
 
 ### OpenClaw Weixin Channel
 
-Use this only when the user explicitly wants Weixin / 微信 integration.
+The Weixin plugin is installed by default as part of the OpenClaw integration (step 8 above). The section below covers manual installation and troubleshooting.
 
 Windows-specific notes:
 
