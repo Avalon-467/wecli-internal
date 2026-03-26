@@ -173,7 +173,7 @@ LLM_MODEL=
 # 不设置时根据模型名自动推断（gemini→google, claude→anthropic, deepseek→deepseek），
 # 推断失败则 fallback 到 openai 兼容格式
 # antigravity: 本地 Antigravity-Manager 反代（http://127.0.0.1:8045），
-#   API Key 固定为 sk-antigravity，支持 67+ 模型
+#   API Key 固定为 sk-antigravity，通过 Google One Pro 会员免费使用 67+ 模型
 # minimax: MiniMax API（https://api.minimaxi.com），
 #   模型名 MiniMax-M2.7 / MiniMax-M2.7-highspeed，1M context
 # LLM_PROVIDER=

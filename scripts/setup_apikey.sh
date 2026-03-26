@@ -1,5 +1,5 @@
 #!/bin/bash
-# LLM API Key 配置脚本（支持 DeepSeek / OpenAI / Gemini / Claude / Antigravity / MiniMax 等，含厂商路由与中转代理）
+# LLM API Key 配置脚本（支持 DeepSeek / OpenAI / Gemini / Claude / Antigravity（Google One Pro 免费） / MiniMax 等，含厂商路由与中转代理）
 
 cd "$(dirname "$0")/.."
 
@@ -22,7 +22,7 @@ fi
 echo "================================================"
 echo "  需要配置 LLM API Key 才能使用"
 echo "  支持 DeepSeek / OpenAI / Gemini / Claude /"
-echo "  MiniMax / Antigravity-Manager 本地反代 等"
+echo "  MiniMax / Antigravity-Manager（Google One Pro 免费反代）等"
 echo "  （自动根据模型名路由厂商，也支持中转代理）"
 echo "================================================"
 echo ""

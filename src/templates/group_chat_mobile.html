@@ -1843,7 +1843,7 @@
 <body>
 
 <!-- LLM 未配置警告横幅（放在 app-container 外面，避免被绝对定位 tab-page 遮挡） -->
-<div id="llm-warning-banner" style="display:none;width:100%;max-width:480px;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings()">
+<div id="llm-warning-banner" style="display:none;width:100%;max-width:480px;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings('llm')">
   ⚠️ <span data-i18n="llm_not_configured">LLM API 未配置，请先前往设置填写 API Key</span>
   <span style="font-size:12px;opacity:0.85;margin-left:4px;">→</span>
 </div>
@@ -1869,7 +1869,7 @@
           <span class="menu-label" data-i18n="create_new_group">创建新群聊</span>
         </button>
       </div>
-      <button class="header-btn with-label" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span><span class="btn-label" data-i18n="team_task_label">Team Task</span></button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span></button>
     </div>
   </div>
   <div class="chat-search-bar">
@@ -1889,7 +1889,7 @@
     </button>
     <div class="header-title" id="chat-title" data-i18n="header_agent_msg">Agent消息</div>
     <div style="display:flex;gap:2px;align-items:center;margin-left:auto;">
-      <button class="header-btn with-label" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span><span class="btn-label" data-i18n="team_task_label">Team Task</span></button>
+      <button class="header-btn" onclick="toggleOasisSidebar()" title="OASIS Tasks"><span>🏛️</span></button>
       <button class="header-btn" id="chat-more-btn" onclick="toggleChatActions()" data-i18n-title="tip_more" title="更多" style="font-size:20px;font-weight:700;min-width:36px;">⋮</button>
     </div>
   </div>
@@ -2631,8 +2631,8 @@ const I18N = {
     tunnel_starting: '⏳ 启动中...',
     tunnel_stopping: '⏳ 停止中...',
 
-    sg_antigravity: '🚀 Antigravity 反代预设',
-    sg_antigravity_hint: '一键填入 Antigravity-Manager 反代配置。确保 Antigravity-Manager 已在本机运行。',
+    sg_antigravity: '🚀 Antigravity 免费模型预设',
+    sg_antigravity_hint: '一键填入 Antigravity-Manager 反代配置，通过 Google One Pro 会员免费使用模型。确保 Antigravity-Manager 已在本机运行。',
     sg_antigravity_apply: '应用预设',
     sg_antigravity_applied: '✅ 已应用 Antigravity 预设，请选择模型后保存',
 
@@ -3026,8 +3026,8 @@ const I18N = {
     tunnel_starting: '⏳ Starting...',
     tunnel_stopping: '⏳ Stopping...',
 
-    sg_antigravity: '🚀 Antigravity Proxy Preset',
-    sg_antigravity_hint: 'Auto-fill Antigravity-Manager config. Make sure it is running locally.',
+    sg_antigravity: '🚀 Antigravity Free Models Preset',
+    sg_antigravity_hint: 'Auto-fill Antigravity-Manager config. Uses Google One Pro membership for free model access. Make sure it is running locally.',
     sg_antigravity_apply: 'Apply Preset',
     sg_antigravity_applied: '✅ Antigravity preset applied. Select a model and save.',
 
@@ -7324,7 +7324,7 @@ function escapeHtml(str) {
     return div.innerHTML.replace(/"/g, '&quot;');
 }
 
-async function openSettings() {
+async function openSettings(scrollToGroup) {
     const modal = document.getElementById('settings-modal');
     const body = document.getElementById('settings-body');
     modal.style.display = 'flex';
@@ -7336,6 +7336,13 @@ async function openSettings() {
         if (data.error || !data.settings) throw new Error(data.error || 'unknown');
         _settingsCache = data.settings;
         renderSettings(data.settings);
+        // Scroll to specific group if requested
+        if (scrollToGroup) {
+            const targetGroup = document.getElementById('settings-' + scrollToGroup + '-group');
+            if (targetGroup) {
+                setTimeout(() => targetGroup.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+            }
+        }
     } catch (e) {
         body.innerHTML = `<div class="settings-error">${t('settings_load_failed')}: ${escapeHtml(e.message)}</div>`;
     }
@@ -7358,25 +7365,6 @@ function renderSettings(settings) {
     html += '</div>';
     html += '</div></div>';
 
-    // Antigravity preset section
-    html += '<div class="settings-group">';
-    html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('sg_antigravity')) + ' <span class="settings-chevron">▼</span></div>';
-    html += '<div class="settings-group-body">';
-    html += '<div style="margin-bottom:10px;font-size:12px;line-height:1.5;color:#6b7280;">' + escapeHtml(t('sg_antigravity_hint')) + '</div>';
-    html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">';
-    html += '<select id="antigravity-model-select" style="flex:1;min-width:140px;padding:10px 12px;border:0.5px solid var(--border);border-radius:8px;font-size:14px;background:var(--bg);color:var(--text);">';
-    html += '<option value="gemini-2.5-pro">gemini-2.5-pro</option>';
-    html += '<option value="gemini-2.5-flash">gemini-2.5-flash</option>';
-    html += '<option value="claude-sonnet-4-20250514">claude-sonnet-4-20250514</option>';
-    html += '<option value="claude-3-5-sonnet-20241022">claude-3-5-sonnet-20241022</option>';
-    html += '<option value="gpt-4o">gpt-4o</option>';
-    html += '<option value="gpt-4.1">gpt-4.1</option>';
-    html += '<option value="">-- ' + escapeHtml(t('sg_other')) + ' --</option>';
-    html += '</select>';
-    html += '<button onclick="applyAntigravityPreset()" style="padding:10px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;">' + escapeHtml(t('sg_antigravity_apply')) + '</button>';
-    html += '</div>';
-    html += '</div></div>';
-
     // Collect all keys
     const allKeys = Object.keys(settings);
     const usedKeys = new Set();
@@ -7387,10 +7375,14 @@ function renderSettings(settings) {
             usedKeys.add(k);
             return true;
         });
-        html += _renderGroup({
-            title: t(group.labelKey),
-            help: SETTINGS_GROUP_HELP[group.id] ? t(SETTINGS_GROUP_HELP[group.id]) : '',
-        }, groupKeys, settings);
+        if (group.id === 'llm') {
+            html += _renderLlmGroup(settings);
+        } else {
+            html += _renderGroup({
+                title: t(group.labelKey),
+                help: SETTINGS_GROUP_HELP[group.id] ? t(SETTINGS_GROUP_HELP[group.id]) : '',
+            }, groupKeys, settings);
+        }
     }
 
     // Remaining keys → "其他"
@@ -7401,6 +7393,7 @@ function renderSettings(settings) {
 
     body.innerHTML = html;
     _refreshTunnelStatus();
+    _initSettingsLlmGroup(settings);
 }
 
 function _renderGroup(groupMeta, keys, settings) {
@@ -7434,28 +7427,320 @@ function closeSettings() {
     setTimeout(() => { modal.style.display = 'none'; }, 300);
 }
 
-function applyAntigravityPreset() {
-    const modelSelect = document.getElementById('antigravity-model-select');
-    const selectedModel = modelSelect ? modelSelect.value : 'gemini-2.5-pro';
+// ── Provider defaults (shared with wizard logic) ──
+const _SETTINGS_PROVIDER_DEFAULTS = {
+    deepseek:    { base_url: 'https://api.deepseek.com',             key_hint: 'sk-...' },
+    openai:      { base_url: 'https://api.openai.com',               key_hint: 'sk-...' },
+    google:      { base_url: 'https://generativelanguage.googleapis.com/v1beta', key_hint: 'AIza...' },
+    anthropic:   { base_url: 'https://api.anthropic.com',            key_hint: 'sk-ant-...' },
+    antigravity: { base_url: 'http://127.0.0.1:8045',               key_hint: 'sk-antigravity', auto_key: 'sk-antigravity' },
+    minimax:     { base_url: 'https://api.minimaxi.com',            key_hint: 'sk-api-...' },
+    ollama:      { base_url: 'http://127.0.0.1:11434',              key_hint: 'ollama', auto_key: 'ollama' },
+    custom:      { base_url: '',                                      key_hint: 'your-api-key' },
+};
 
-    const fields = {
-        'LLM_BASE_URL': 'http://127.0.0.1:8045',
-        'LLM_API_KEY': 'sk-antigravity',
-        'LLM_PROVIDER': 'antigravity',
-    };
-    if (selectedModel) {
-        fields['LLM_MODEL'] = selectedModel;
+/** 渲染 LLM 配置组（一键导入 + Provider 下拉 + API Key + Base URL + Model 检测下拉） */
+function _renderLlmGroup(settings) {
+    const curProvider = settings['LLM_PROVIDER'] || '';
+    const curKey = settings['LLM_API_KEY'] || '';
+    const curUrl = settings['LLM_BASE_URL'] || '';
+    const curModel = settings['LLM_MODEL'] || '';
+    const curVision = settings['LLM_VISION_SUPPORT'] || '';
+
+    let html = '<div class="settings-group" id="settings-llm-group">';
+    html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('sg_llm')) + ' <span class="settings-chevron">▼</span></div>';
+    html += '<div class="settings-group-body">';
+
+    // ── One-click import area ──
+    html += '<div style="margin-bottom:12px;padding:12px;background:var(--bg);border-radius:8px;">';
+    html += '<div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">🔍 一键导入本地配置</div>';
+    html += '<div style="display:flex;flex-direction:column;gap:8px;">';
+    // OpenClaw button
+    html += '<button id="settings-import-openclaw-btn" onclick="settingsImportOpenClaw()" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">';
+    html += '🦞 从 OpenClaw 导入';
+    html += '<span id="settings-openclaw-subtitle" style="display:block;font-size:11px;font-weight:400;color:var(--text-hint);margin-top:2px;">检测中...</span>';
+    html += '</button>';
+    // Antigravity button
+    html += '<button id="settings-use-antigravity-btn" onclick="settingsUseAntigravity()" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">';
+    html += '⚡ 使用 Antigravity 免费模型';
+    html += '<span id="settings-antigravity-subtitle" style="display:block;font-size:11px;font-weight:400;color:var(--text-hint);margin-top:2px;">检测中...</span>';
+    html += '</button>';
+    html += '</div>';
+    html += '<div id="settings-import-status" style="margin-top:6px;font-size:11px;color:var(--text-secondary);"></div>';
+    html += '</div>';
+
+    // ── Provider dropdown ──
+    html += '<div class="settings-field">';
+    html += '<label class="settings-label">LLM_PROVIDER</label>';
+    html += '<select class="settings-input" data-key="LLM_PROVIDER" id="settings-llm-provider" onchange="settingsLlmProviderChanged()">';
+    const providers = [
+        { val: '', label: '-- 自动推断 --' },
+        { val: 'deepseek', label: 'DeepSeek' },
+        { val: 'openai', label: 'OpenAI' },
+        { val: 'google', label: 'Gemini (Google)' },
+        { val: 'anthropic', label: 'Claude (Anthropic)' },
+        { val: 'antigravity', label: 'Antigravity (免费·Google One Pro)' },
+        { val: 'minimax', label: 'MiniMax' },
+        { val: 'ollama', label: 'Ollama (本地)' },
+    ];
+    for (const p of providers) {
+        html += '<option value="' + escapeHtml(p.val) + '"' + (curProvider === p.val ? ' selected' : '') + '>' + escapeHtml(p.label) + '</option>';
     }
+    if (curProvider && !providers.some(p => p.val === curProvider)) {
+        html += '<option value="' + escapeHtml(curProvider) + '" selected>' + escapeHtml(curProvider) + '</option>';
+    }
+    html += '</select>';
+    html += '</div>';
 
-    for (const [key, val] of Object.entries(fields)) {
-        const inp = document.querySelector('#settings-body .settings-input[data-key="' + key + '"]');
-        if (inp) {
-            inp.value = val;
-            inp.type = 'text';  // reveal so user can see what was filled
+    // ── API Key ──
+    html += '<div class="settings-field">';
+    html += '<label class="settings-label">LLM_API_KEY</label>';
+    html += '<input class="settings-input" data-key="LLM_API_KEY" id="settings-llm-key" type="password" value="' + escapeHtml(curKey) + '" placeholder="API Key" autocomplete="off" />';
+    html += '</div>';
+
+    // ── Base URL ──
+    html += '<div class="settings-field">';
+    html += '<label class="settings-label">LLM_BASE_URL</label>';
+    html += '<input class="settings-input" data-key="LLM_BASE_URL" id="settings-llm-url" type="text" value="' + escapeHtml(curUrl) + '" placeholder="https://api.deepseek.com" autocomplete="off" />';
+    html += '</div>';
+
+    // ── Model — dropdown + detect button ──
+    html += '<div class="settings-field">';
+    html += '<label class="settings-label">LLM_MODEL</label>';
+    html += '<div style="display:flex;gap:8px;align-items:center;">';
+    html += '<select class="settings-input" data-key="LLM_MODEL" id="settings-llm-model" style="flex:1;">';
+    if (curModel) {
+        html += '<option value="' + escapeHtml(curModel) + '" selected>' + escapeHtml(curModel) + '</option>';
+    }
+    html += '<option value="">（点击"检测模型"获取列表）</option>';
+    html += '</select>';
+    html += '<button id="settings-detect-models-btn" onclick="settingsDetectModels()" style="padding:10px 14px;border-radius:8px;border:none;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">检测模型</button>';
+    html += '</div>';
+    html += '<div id="settings-detect-status" style="margin-top:4px;font-size:11px;color:var(--text-secondary);"></div>';
+    html += '</div>';
+
+    // ── Vision support ──
+    html += '<div class="settings-field">';
+    html += '<label class="settings-label" title="LLM_VISION_SUPPORT">LLM_VISION_SUPPORT</label>';
+    html += '<input class="settings-input" data-key="LLM_VISION_SUPPORT" type="text" value="' + escapeHtml(curVision) + '" placeholder="留空自动推断" autocomplete="off" />';
+    html += '</div>';
+
+    html += '</div></div>';
+    return html;
+}
+
+/** Settings LLM 组初始化：检测导入按钮可用性，设定 key 输入类型 */
+function _initSettingsLlmGroup(settings) {
+    const provider = (settings || {})['LLM_PROVIDER'] || '';
+    const keyInput = document.getElementById('settings-llm-key');
+    if (keyInput && (provider === 'antigravity' || provider === 'ollama')) {
+        keyInput.type = 'text';
+    }
+    // Async check import button availability
+    fetch('/api/setup_status').then(r => r.json()).then(status => {
+        const openclawBtn = document.getElementById('settings-import-openclaw-btn');
+        const antigravityBtn = document.getElementById('settings-use-antigravity-btn');
+        const openclawSub = document.getElementById('settings-openclaw-subtitle');
+        const antigravitySub = document.getElementById('settings-antigravity-subtitle');
+        if (openclawBtn) {
+            const ok = status && status.openclaw_installed;
+            openclawBtn.disabled = !ok;
+            openclawBtn.style.opacity = ok ? '1' : '0.45';
+            openclawBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
+            if (openclawSub) openclawSub.textContent = ok
+                ? '自动读取已配置的 API Key、模型和 Provider'
+                : '⚠️ 未检测到 OpenClaw（未安装）';
         }
+        if (antigravityBtn) {
+            const ok = status && status.antigravity_running;
+            antigravityBtn.disabled = !ok;
+            antigravityBtn.style.opacity = ok ? '1' : '0.45';
+            antigravityBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
+            if (antigravitySub) antigravitySub.textContent = ok
+                ? '通过 Google One Pro 会员免费访问 Claude / Gemini / GPT'
+                : '⚠️ Antigravity 未运行（未启动或无法连接）';
+        }
+    }).catch(() => {});
+}
+
+/** Provider 切换时自动填充 Base URL 和 API Key */
+function settingsLlmProviderChanged() {
+    const provider = document.getElementById('settings-llm-provider').value;
+    const defaults = _SETTINGS_PROVIDER_DEFAULTS[provider];
+    if (!defaults) return;
+
+    const urlInput = document.getElementById('settings-llm-url');
+    const keyInput = document.getElementById('settings-llm-key');
+
+    // Fill Base URL if empty or is a known default
+    const curUrl = urlInput.value.trim();
+    const isDefaultUrl = !curUrl || Object.values(_SETTINGS_PROVIDER_DEFAULTS).some(d => d.base_url === curUrl);
+    if (isDefaultUrl && defaults.base_url) urlInput.value = defaults.base_url;
+
+    keyInput.placeholder = defaults.key_hint || 'API Key';
+
+    if (defaults.auto_key) {
+        keyInput.value = defaults.auto_key;
+        keyInput.type = 'text';
+    } else {
+        if (keyInput.value === 'sk-antigravity' || keyInput.value === 'ollama') keyInput.value = '';
+        keyInput.type = 'password';
     }
 
-    toast(t('sg_antigravity_applied'));
+    // Reset model dropdown
+    const modelSel = document.getElementById('settings-llm-model');
+    const curModel = modelSel.value;
+    modelSel.innerHTML = '';
+    if (curModel) {
+        const opt = document.createElement('option');
+        opt.value = curModel; opt.textContent = curModel;
+        modelSel.appendChild(opt);
+    }
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = ''; defaultOpt.textContent = '（点击"检测模型"获取列表）';
+    modelSel.appendChild(defaultOpt);
+}
+
+/** 检测模型 */
+async function settingsDetectModels() {
+    const apiKey = document.getElementById('settings-llm-key').value.trim();
+    const baseUrl = document.getElementById('settings-llm-url').value.trim();
+    const statusEl = document.getElementById('settings-detect-status');
+    const modelSel = document.getElementById('settings-llm-model');
+    const detectBtn = document.getElementById('settings-detect-models-btn');
+    const provider = document.getElementById('settings-llm-provider').value;
+
+    if (!apiKey) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
+    if (!baseUrl) { statusEl.textContent = '⚠️ 请先输入 Base URL'; return; }
+
+    const curModel = modelSel.value;
+    detectBtn.disabled = true;
+    detectBtn.textContent = '⏳ 检测中...';
+    statusEl.textContent = '正在连接 API...';
+
+    try {
+        const resp = await fetch('/api/discover_models', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ api_key: apiKey, base_url: baseUrl }),
+        });
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+            statusEl.textContent = '❌ ' + (data.error || '检测失败') + (data.detail ? ': ' + data.detail : '');
+            return;
+        }
+
+        const models = data.models || [];
+        if (models.length === 0) {
+            statusEl.textContent = '⚠️ API 返回了空的模型列表';
+            return;
+        }
+
+        modelSel.innerHTML = '';
+        for (const mid of models) {
+            const opt = document.createElement('option');
+            opt.value = mid; opt.textContent = mid;
+            modelSel.appendChild(opt);
+        }
+        statusEl.textContent = '✅ 检测到 ' + models.length + ' 个可用模型';
+
+        // Auto-select: prefer current model, then smart defaults
+        if (curModel && models.includes(curModel)) {
+            modelSel.value = curModel;
+        } else {
+            const preferredModels = {
+                deepseek: ['deepseek-chat', 'deepseek-coder'],
+                openai: ['gpt-4o', 'gpt-4.1', 'gpt-4-turbo'],
+                google: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+                anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022'],
+                antigravity: ['gemini-2.5-pro', 'claude-sonnet-4-20250514', 'gpt-4o'],
+                minimax: ['MiniMax-M2.7', 'MiniMax-M2.7-highspeed'],
+            };
+            const preferred = preferredModels[provider] || [];
+            for (const pm of preferred) {
+                if (models.includes(pm)) { modelSel.value = pm; break; }
+            }
+        }
+    } catch (e) {
+        statusEl.textContent = '❌ 网络错误: ' + e.message;
+    } finally {
+        detectBtn.disabled = false;
+        detectBtn.textContent = '检测模型';
+    }
+}
+
+/** 一键从 OpenClaw 导入配置 */
+async function settingsImportOpenClaw() {
+    const btn = document.getElementById('settings-import-openclaw-btn');
+    const statusEl = document.getElementById('settings-import-status');
+
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    statusEl.textContent = '正在从 OpenClaw 读取配置...';
+
+    try {
+        const resp = await fetch('/api/import_openclaw_config');
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+            statusEl.textContent = '⚠️ ' + (data.error || '导入失败');
+            return;
+        }
+
+        // Fill provider
+        const providerSel = document.getElementById('settings-llm-provider');
+        if (data.provider && providerSel) {
+            const providerMap = { openai: 'openai', deepseek: 'deepseek', google: 'google', anthropic: 'anthropic', antigravity: 'antigravity', minimax: 'minimax', ollama: 'ollama' };
+            providerSel.value = providerMap[data.provider] || '';
+        }
+        // Fill API Key
+        const keyInput = document.getElementById('settings-llm-key');
+        if (data.api_key && keyInput) {
+            keyInput.value = data.api_key;
+            keyInput.type = 'text';
+        }
+        // Fill Base URL
+        const urlInput = document.getElementById('settings-llm-url');
+        if (data.base_url && urlInput) urlInput.value = data.base_url;
+
+        statusEl.textContent = '✅ 已从 OpenClaw 导入配置' + (data.model ? '（模型: ' + data.model + '）' : '') + '，点击"检测模型"确认';
+
+        // Auto-trigger model detection
+        setTimeout(() => settingsDetectModels(), 300);
+
+    } catch (e) {
+        statusEl.textContent = '⚠️ 网络错误: ' + e.message;
+    } finally {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+    }
+}
+
+/** 一键使用 Antigravity */
+async function settingsUseAntigravity() {
+    const btn = document.getElementById('settings-use-antigravity-btn');
+    const statusEl = document.getElementById('settings-import-status');
+
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    statusEl.textContent = '正在配置 Antigravity...';
+
+    // Set provider to antigravity, which auto-fills key and URL
+    const providerSel = document.getElementById('settings-llm-provider');
+    if (providerSel) {
+        providerSel.value = 'antigravity';
+        settingsLlmProviderChanged();
+    }
+
+    statusEl.textContent = '✅ 已选择 Antigravity，正在检测可用模型...';
+
+    // Auto-trigger model detection
+    setTimeout(() => {
+        settingsDetectModels();
+        btn.disabled = false;
+        btn.style.opacity = '1';
+    }, 300);
 }
 
 async function saveSettings() {
@@ -7773,7 +8058,9 @@ window.location.href = '/studio?redirect=group_chat';
     const r = await fetch('/api/llm_config_status');
     if (r.ok) {
       const d = await r.json();
-      if (!d.configured) document.getElementById('llm-warning-banner').style.display = 'block';
+      if (!d.configured) {
+        document.getElementById('llm-warning-banner').style.display = 'block';
+      }
     }
   } catch(e) {}
 

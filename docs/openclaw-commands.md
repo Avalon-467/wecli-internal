@@ -135,11 +135,11 @@ DeepSeek 这把 key 当前实测可用模型：
 - `deepseek-chat` (V3)
 - `deepseek-reasoner` (R1)
 
-### 4.1 从 DeepSeek/OpenAI 切到 Antigravity-Manager（本地反代）
+### 4.1 从 DeepSeek/OpenAI 切到 Antigravity-Manager（本地反代，免费使用模型）
 
-[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) 是一个本地反向代理，在 `http://127.0.0.1:8045` 提供 OpenAI 兼容 API，支持 67+ 模型（Claude / Gemini / GPT 全系列），API Key 统一为 `sk-antigravity`。
+[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager) 是一个本地反向代理，在 `http://127.0.0.1:8045` 提供 OpenAI 兼容 API，API Key 统一为 `sk-antigravity`。它通过用户已有的 **Google One Pro 会员**（例如通过学生/教育验证获得）来免费访问 Claude / Gemini / GPT 等 67+ 模型，无需额外付费购买 API。
 
-**前提**：Antigravity-Manager 必须已安装并运行。安装方式：
+**前提**：用户需拥有 Google One Pro 会员资格，且 Antigravity-Manager 已安装并运行。安装方式：
 
 ```bash
 # Linux / macOS 一键安装
@@ -223,7 +223,7 @@ openclaw gateway restart                  # 重启 gateway 加载新配置
 > **踩坑记录**：
 > - Antigravity 的 `baseUrl` 必须带 `/v1` 后缀（`http://127.0.0.1:8045/v1`），OpenClaw 的 `openai-completions` API 会在此基础上拼接 `/chat/completions`。
 > - Antigravity-Manager 默认固定在端口 8045，如果端口被占用需要先停掉占用进程。
-> - `sk-antigravity` 是 Antigravity-Manager 的固定 API Key，不需要注册或申请。
+> - `sk-antigravity` 是 Antigravity-Manager 的固定 API Key，不需要注册或申请额外的 API 密钥。模型访问通过用户已有的 Google One Pro 会员实现，完全免费。
 > - Antigravity 转发的 Gemini/Claude/GPT 模型名会被 TeamClaw 的 `_is_vision_model()` 自动识别为视觉模型，无需额外设置 `LLM_VISION_SUPPORT`。
 > - `LLM_PROVIDER=antigravity` 在 TeamClaw 内部会映射到 `openai` 兼容格式（通过 `llm_factory.py` 的 `_PROVIDER_ALIASES`）。
 > - **OpenClaw gateway auth=token 会导致 HTTP 401**：配置完 Antigravity provider 后，如果 `curl` 测试 `http://127.0.0.1:18789/v1/chat/completions` 返回 401，说明 gateway 鉴权模式为 `token`。仅本地使用时建议关闭鉴权：
@@ -234,7 +234,7 @@ openclaw gateway restart                  # 重启 gateway 加载新配置
 >   ```
 >   验证方式：`openclaw config get gateway.auth` 应显示 `"mode": "none"`。
 
-Antigravity 常用推荐模型：
+Antigravity 常用推荐模型（均通过 Google One Pro 会员免费使用）：
 
 - `gemini-3.1-pro` — 最新 Gemini，2M context，推荐首选
 - `claude-opus-4-6` — Claude 最强推理模型

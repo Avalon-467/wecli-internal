@@ -269,10 +269,16 @@ for agent in agents:
 case "${1:-help}" in
 
     start)
+        # Auto-create .env if missing
         if [ ! -f config/.env ]; then
-            echo "❌ 未找到 config/.env，请先运行: $0 configure --init 并配置必要参数" >&2
-            exit 1
+            echo "📋 config/.env 不存在，自动从模板初始化..."
+            python selfskill/scripts/configure.py --init
         fi
+
+        # NOTE: OpenClaw / Antigravity detection is now handled by the
+        # frontend first-login Setup Wizard, not silently at start time.
+        # Users can click "从 OpenClaw 导入" or "使用 Antigravity" buttons
+        # in the wizard to import configuration interactively.
 
         stop_teamclaw_service_processes || true
         rm -f "$PIDFILE"
@@ -316,9 +322,10 @@ case "${1:-help}" in
         ;;
 
     start-foreground|start-fg)
+        # Auto-create .env if missing
         if [ ! -f config/.env ]; then
-            echo "❌ 未找到 config/.env，请先运行: $0 configure --init 并配置必要参数" >&2
-            exit 1
+            echo "📋 config/.env 不存在，自动从模板初始化..."
+            python selfskill/scripts/configure.py --init
         fi
 
         stop_teamclaw_service_processes || true

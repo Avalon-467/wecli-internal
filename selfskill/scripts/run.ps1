@@ -421,11 +421,15 @@ switch ($Command) {
     }
 
     "start" {
+        # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
-            Write-Host "config/.env is missing. Run:"
-            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure --init"
-            exit 1
+            Write-Host "config/.env is missing, auto-initializing from template..."
+            Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
+
+        # NOTE: OpenClaw / Antigravity detection is now handled by the
+        # frontend first-login Setup Wizard, not silently at start time.
+        # Users can click import buttons in the wizard interactively.
 
         Stop-TeamClawServiceProcesses | Out-Null
         Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
@@ -509,10 +513,10 @@ switch ($Command) {
     }
 
     "start-foreground" {
+        # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
-            Write-Host "config/.env is missing. Run:"
-            Write-Host "  powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 configure --init"
-            exit 1
+            Write-Host "config/.env is missing, auto-initializing from template..."
+            Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
         Stop-TeamClawServiceProcesses | Out-Null
