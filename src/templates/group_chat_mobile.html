@@ -335,10 +335,14 @@
   }
   .msg-row.self .msg-avatar { background: var(--primary); }
 
-  .msg-body { max-width: 65%; margin: 0 10px; overflow: hidden; }
+  .msg-body { flex: 1; min-width: 0; margin: 0 10px; overflow: hidden; max-width: calc(100% - 50px); }
   .msg-sender {
     font-size: 12px; color: var(--text-secondary);
     margin-bottom: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
   }
   .msg-row.self .msg-sender { text-align: right; }
 
@@ -6832,34 +6836,132 @@ async function loadContactsForTeam() {
       } catch(e) { /* experts load failed, not critical */ }
     } else {
       // Public agents (no team) — load internal + external + experts in parallel
-      const [intData, extData, expertData] = await Promise.all([
-        api('GET', '/internal_agents'),
-        api('GET', '/proxy_openclaw_sessions').catch(() => ({agents: [], available: false})),
-        api('GET', '/proxy_visual/experts').catch(() => [])
-      ]);
-      internalAgents = (intData.agents || []).map(a => ({
-        name: (a.meta && a.meta.name) || a.session || t('unnamed'),
-        type: 'oasis',
-        tag: (a.meta && a.meta.tag) || '',
-        global_name: a.session || ''
-      }));
-      externalAgents = (extData.agents || []).map(s => ({
-        name: s.name || s.global_name || t('unnamed'),
-        type: 'ext',
-        tag: s.tag || 'openclaw',
-        global_name: s.global_name || s.name || ''
-      }));
-      // Separate experts into preset vs custom
-      const experts = Array.isArray(expertData) ? expertData : [];
-      experts.forEach(exp => {
-        if (exp.source === 'custom' || exp.source === 'team') {
-          customExperts.push(exp);
-        } else {
-          const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
-          exp._cat = cat;
-          presetExperts.push(exp);
+      // First render section headers with placeholder containers
+      container.innerHTML = `
+        <div class="contact-section-title">🤖 ${t('internal_agent')} (<span id="int-count">-</span>)</div>
+        <div id="int-agents-list"><div style="text-align:center;padding:20px"><div class="spinner"></div></div></div>
+        <div class="contact-section-title">🦞 ${t('external_agent')} (<span id="ext-count">-</span>)</div>
+        <div id="ext-agents-list"><div style="text-align:center;padding:20px"><div class="spinner"></div></div></div>
+        <div class="contact-section-title">🛠️ ${t('custom_experts')} (<span id="custom-exp-count">-</span>)</div>
+        <div id="custom-experts-list"><div style="text-align:center;padding:20px"><div class="spinner"></div></div></div>
+        <div class="contact-section-title">🌟 ${t('preset_experts')} (<span id="preset-exp-count">-</span>)</div>
+        <div id="preset-experts-list"><div style="text-align:center;padding:20px"><div class="spinner"></div></div></div>
+      `;
+
+      // Helper to render internal agents
+      const renderInternalAgents = (agents) => {
+        document.getElementById('int-count').textContent = agents.length;
+        if (agents.length === 0) {
+          document.getElementById('int-agents-list').innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-secondary)">${t('no_agents')}</div>`;
+          return;
         }
+        document.getElementById('int-agents-list').innerHTML = agents.map(a => {
+          const name = a.name || a.global_name || t('unnamed');
+          const initial = (name[0] || '?').toUpperCase();
+          const info = JSON.stringify({name: a.name, type: a.type, global_id: a.session || a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
+          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar oasis">${initial}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
+        }).join('');
+      };
+
+      // Helper to render external agents
+      const renderExternalAgents = (agents) => {
+        document.getElementById('ext-count').textContent = agents.length;
+        if (agents.length === 0) {
+          document.getElementById('ext-agents-list').innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-secondary)">${t('no_agents')}</div>`;
+          return;
+        }
+        document.getElementById('ext-agents-list').innerHTML = agents.map(a => {
+          const name = a.name || a.global_name || t('unnamed');
+          const initial = (name[0] || '?').toUpperCase();
+          const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
+          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar ext">${initial}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
+        }).join('');
+      };
+
+      // Load internal agents
+      api('GET', '/internal_agents').then(intData => {
+        internalAgents = (intData.agents || []).map(a => ({
+          name: (a.meta && a.meta.name) || a.session || t('unnamed'),
+          type: 'oasis',
+          tag: (a.meta && a.meta.tag) || '',
+          global_name: a.session || ''
+        }));
+        renderInternalAgents(internalAgents);
+      }).catch(() => renderInternalAgents([]));
+
+      // Load external agents
+      api('GET', '/proxy_openclaw_sessions').then(extData => {
+        externalAgents = (extData.agents || []).map(s => ({
+          name: s.name || s.global_name || t('unnamed'),
+          type: 'ext',
+          tag: s.tag || 'openclaw',
+          global_name: s.global_name || s.name || ''
+        }));
+        renderExternalAgents(externalAgents);
+      }).catch(() => renderExternalAgents([]));
+
+      // Load experts
+      api('GET', '/proxy_visual/experts').then(expertData => {
+        const experts = Array.isArray(expertData) ? expertData : [];
+        experts.forEach(exp => {
+          if (exp.source === 'custom' || exp.source === 'team') {
+            customExperts.push(exp);
+          } else {
+            const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
+            exp._cat = cat;
+            presetExperts.push(exp);
+          }
+        });
+        // Render custom experts
+        document.getElementById('custom-exp-count').textContent = customExperts.length;
+        if (customExperts.length === 0) {
+          document.getElementById('custom-experts-list').innerHTML = '';
+        } else {
+          document.getElementById('custom-experts-list').innerHTML = customExperts.map(exp => {
+            const isZh = (_currentLang === 'zh');
+            const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+            const emoji = exp.emoji || '🛠️';
+            const expertInfo = JSON.stringify({name: dname, type: 'expert', subtype: 'custom', global_id: exp.tag || exp.name || '', short_name: dname, tag: exp.tag || '', emoji: emoji, persona: exp.persona || '', temperature: exp.temperature || ''}).replace(/"/g, '&quot;');
+            return `<div class="contact-item expert-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}"><div class="contact-avatar custom">${emoji}</div><div class="contact-name">${esc(dname)}</div><span class="contact-type-pill prompt">Prompt</span>${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}</div>`;
+          }).join('');
+        }
+        // Render preset experts by category
+        document.getElementById('preset-exp-count').textContent = presetExperts.length;
+        if (presetExperts.length === 0) {
+          document.getElementById('preset-experts-list').innerHTML = '';
+        } else {
+          const byCat = {};
+          presetExperts.forEach(exp => {
+            const cat = exp._cat || '_public';
+            if (!byCat[cat]) byCat[cat] = [];
+            byCat[cat].push(exp);
+          });
+          const sortedCats = Object.keys(byCat).sort((a, b) => {
+            if (a === '_public') return -1;
+            if (b === '_public') return 1;
+            return a.localeCompare(b);
+          });
+          document.getElementById('preset-experts-list').innerHTML = sortedCats.map(cat => {
+            const items = byCat[cat];
+            const info = _catLabels[cat] || {icon: '📂', key: null};
+            const catName = info.key ? t(info.key) : cat;
+            const isPublic = (cat === '_public');
+            const uid = 'contacts-cat-' + cat.replace(/[^a-zA-Z0-9]/g, '_');
+            return `<div class="contacts-cat-group"><div class="contacts-cat-header${isPublic ? ' expanded' : ''}" onclick="(function(h){var l=document.getElementById('${uid}');h.classList.toggle('expanded');l.classList.toggle('expanded');})(this)"><span class="cat-icon">${info.icon}</span><span class="cat-name">${esc(catName)}</span><span class="cat-count">${items.length}</span><span class="cat-arrow">▶</span></div><div id="${uid}" class="contacts-cat-list${isPublic ? ' expanded' : ''}">` + items.map(exp => {
+              const isZh = (_currentLang === 'zh');
+              const dname = isZh ? (exp.name_zh || exp.name) : (exp.name_en || exp.name);
+              const emoji = exp.emoji || '🌟';
+              const expertInfo = JSON.stringify({name: dname, type: 'expert', subtype: 'preset', global_id: exp.tag || exp.name || '', short_name: dname, tag: exp.tag || '', emoji: emoji, persona: exp.persona || '', temperature: exp.temperature || ''}).replace(/"/g, '&quot;');
+              return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${expertInfo}"><div class="contact-avatar preset">${emoji}</div><div class="contact-name">${esc(dname)}</div><span class="contact-type-pill prompt">Prompt</span>${exp.tag ? `<span class="contact-tag">${esc(exp.tag)}</span>` : ''}</div>`;
+            }).join('') + '</div></div>';
+          }).join('');
+        }
+      }).catch(() => {
+        document.getElementById('custom-exp-count').textContent = '0';
+        document.getElementById('preset-exp-count').textContent = '0';
       });
+
+      return; // async rendering done via callbacks
     }
 
     let html = '';
