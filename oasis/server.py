@@ -82,6 +82,7 @@ def _get_env(key: str, default: str = "") -> str:
     return default
 
 from oasis.models import (
+    AgentCallbackRequest,
     CreateTopicRequest,
     ManualPostRequest,
     TopicDetail,
@@ -92,6 +93,7 @@ from oasis.models import (
 )
 from oasis.forum import DiscussionForum
 from oasis.engine import DiscussionEngine
+from oasis.experts import _apply_response
 from oasis.openclaw_cli import (
     build_agent_detail as _build_agent_detail_helper,
     fetch_openclaw_channels as _fetch_openclaw_channels_helper,
@@ -429,6 +431,49 @@ async def add_manual_post(topic_id: str, req: ManualPostRequest):
         timestamp=post.timestamp,
         elapsed=post.elapsed,
     )
+
+
+@app.post("/topics/{topic_id}/callback", response_model=dict)
+async def add_agent_callback(topic_id: str, req: AgentCallbackRequest):
+    """Apply a structured OASIS callback submitted by an agent itself."""
+    forum = _get_forum_or_404(topic_id)
+    _check_owner(forum, req.user_id)
+
+    task = tasks.get(topic_id)
+    engine = engines.get(topic_id)
+    if forum.status != "discussing" or not engine or not task or task.done():
+        raise HTTPException(409, "Only actively running discussions accept agent callbacks")
+    if req.round_num != forum.current_round:
+        raise HTTPException(
+            409,
+            f"Round mismatch: callback for round {req.round_num}, current round is {forum.current_round}",
+        )
+
+    author = (req.author or "").strip()
+    if not author:
+        raise HTTPException(400, "Author cannot be empty")
+    if not isinstance(req.result, dict) or not req.result:
+        raise HTTPException(400, "Callback result must be a non-empty object")
+
+    others = await forum.browse(viewer=author, exclude_self=True)
+    await _apply_response(req.result, author[:200], forum, others)
+    forum.log_event(
+        "agent_callback",
+        agent=author[:200],
+        detail=f"round={req.round_num}, type={req.result.get('teamclaw_type', 'oasis reply')}",
+    )
+    forum.save()
+
+    posts = await forum.browse()
+    latest = posts[-1] if posts else None
+    return {
+        "status": "applied",
+        "topic_id": topic_id,
+        "author": author[:200],
+        "round_num": req.round_num,
+        "teamclaw_type": req.result.get("teamclaw_type", "oasis reply"),
+        "post_id": latest.id if latest and latest.author == author[:200] else None,
+    }
 
 
 @app.get("/topics/{topic_id}", response_model=TopicDetail)

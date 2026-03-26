@@ -38,6 +38,7 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 
@@ -469,6 +470,51 @@ def _build_discuss_prompt(
         return f"{system_prompt}\n\n{user_prompt}"
 
 
+def _build_discuss_callback_prompt(
+    expert_name: str,
+    persona: str,
+    question: str,
+    posts_text: str,
+    callback_hint: str,
+    instruction: str = "",
+) -> tuple[str, str]:
+    """Build the prompt for ACP agents that must callback via CLI/API."""
+    _is_rich_persona = persona and ("## " in persona or "# " in persona)
+    if _is_rich_persona:
+        identity = (
+            f"你在 OASIS 论坛中的显示名称是「{expert_name}」。\n\n"
+            f"以下是你的完整身份与行为指南：\n\n{persona}"
+        )
+    else:
+        identity = f"你是论坛专家「{expert_name}」。{persona}" if persona else ""
+    system_prompt = "\n".join(
+        p for p in [
+            identity,
+            "你正在通过 ACP 长连接被 OASIS 调度。",
+            "公开发言/投票/选择必须由你主动调用 CLI 回传到 OASIS，系统不会解析你的 ACP 文本并代发。",
+            "如果你决定本轮不发言，可以只返回一句很短的确认，不要提交 callback。",
+            "**重要行为规则：**\n"
+            "0. **子 Agent 身份**：你是被上级调度系统（OASIS 工作流引擎）调用的子 Agent，只负责当前轮次的思考与回传\n"
+            "1. **禁止自动开启子工作流**：除非明确点名，否则不得自行开启任何子讨论或子工作流\n"
+            "2. **单级讨论原则**：保持当前讨论层级，不创建多级嵌套讨论\n"
+            "3. **任务专注**：专注于当前论坛主题，不偏离到其他无关话题",
+        ] if p
+    )
+    user_parts = [
+        f"讨论主题: {question}",
+        f"\n当前论坛内容:\n{posts_text}",
+        "\n如果你要公开发言、投票或做分支选择，请主动执行以下命令回传：",
+        callback_hint,
+        "\n回传 JSON 格式示例：",
+        '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点（200字以内，观点鲜明）", "votes": [{"post_id": 1, "direction": "up"}]}',
+        '{"teamclaw_type": "oasis choose", "choose": {"option": "A", "reason": "理由"}, "content": "补充说明"}',
+        "\n注意：不要把最终 JSON 直接放在 ACP 回复正文里，ACP 回复正文只用于简短确认。",
+    ]
+    if instruction:
+        user_parts.append(f"\n📋 本轮你的专项指令：{instruction}\n请在 callback 的内容里体现这个指令。")
+    return system_prompt, "\n".join(user_parts)
+
+
 def _build_identity_prompt(expert_name: str, persona: str) -> str:
     """Build identity text for execute mode. Handles both short and rich personas."""
     if not persona:
@@ -481,6 +527,31 @@ def _build_identity_prompt(expert_name: str, persona: str) -> str:
         )
     else:
         return f"你是「{expert_name}」。{persona}\n\n"
+
+
+def _build_execute_callback_prompt(
+    question: str,
+    prior_posts_text: str,
+    callback_hint: str,
+    instruction: str = "",
+    *,
+    first_turn: bool,
+) -> str:
+    """Build execute-mode prompt for ACP agents that callback explicitly."""
+    parts = [f"任务主题: {question}"]
+    if instruction:
+        parts.append(f"\n执行指令: {instruction}")
+    if prior_posts_text:
+        label = "前序 agent 的执行结果" if first_turn else "其他 agent 的新结果"
+        parts.append(f"\n{label}:\n{prior_posts_text}")
+    parts.append("\n如果你产出了执行结果，请不要把最终 JSON 直接写在 ACP 回复正文里。")
+    parts.append("请主动执行以下命令，把结构化结果回传到 OASIS：")
+    parts.append(callback_hint)
+    parts.append("\n回传 JSON 示例：")
+    parts.append('{"teamclaw_type": "oasis reply", "reply_to": null, "content": "你的执行结果", "votes": []}')
+    parts.append("\n如果本轮没有新增结果，可以只返回一句很短的确认，不要提交 callback。")
+    parts.append(_BEHAVIOR_RULES)
+    return "\n".join(parts)
 
 
 def _format_posts(posts) -> str:
@@ -1262,6 +1333,7 @@ class ExternalExpert:
         # Track state for incremental context (external service holds history)
         self._initialized = False
         self._seen_post_ids: set[int] = set()
+        self._acp_dispatch_tasks: set[asyncio.Task] = set()
 
     def _headers(self) -> dict:
         h = {"Content-Type": "application/json"}
@@ -1407,7 +1479,7 @@ class ExternalExpert:
         """
         effective_timeout = self.timeout if timeout_override is ... else timeout_override
 
-        # ── ACP agent type: prefer ACP, fallback to HTTP ──
+        # ── ACP agent type: keep legacy user-only extraction for sync paths ──
         if self._is_acp_agent:
             cli_message = ""
             for msg in reversed(messages):
@@ -1458,6 +1530,121 @@ class ExternalExpert:
             if msg.get("role") == "user":
                 msg["content"] = msg["content"] + self._OASIS_REPLY_INSTRUCTION
                 return
+
+    def _build_callback_hint(self, forum: DiscussionForum, round_num: int) -> str:
+        """Return the CLI template ACP agents should use for explicit OASIS callback."""
+        project_root = os.path.dirname(os.path.dirname(__file__))
+        topic_id = shlex.quote(forum.topic_id)
+        user_id = shlex.quote(forum.user_id or "anonymous")
+        author = shlex.quote(self.name)
+        return (
+            f"cd {shlex.quote(project_root)}\n"
+            f"uv run scripts/cli.py -u {user_id} topics callback --topic-id {topic_id} --author {author} "
+            f"--round-num {round_num} --data '<JSON对象>'"
+        )
+
+    def _compose_acp_prompt(self, messages: list[dict]) -> str:
+        """Compose the transient ACP prompt for one round without replaying old turns."""
+        parts: list[str] = []
+        for msg in messages:
+            content = (msg.get("content") or "").strip()
+            if not content:
+                continue
+            if msg.get("role") == "system":
+                parts.append(f"[系统设定]\n{content}")
+            else:
+                parts.append(content)
+        return "\n\n".join(parts).strip()
+
+    async def _run_ephemeral_acp_prompt(self, prompt_text: str) -> None:
+        """Dispatch one ACP prompt, then close immediately without waiting for reply."""
+        if not self._acp_available or not self._acp_bin:
+            raise RuntimeError(f"ACP unavailable for {self.name}")
+
+        proc = None
+        prompt_task: asyncio.Task | None = None
+        try:
+            acp_session_arg = f"agent:{self._oc_agent_name}:{self._acp_session_suffix}"
+            cmd = [self._acp_bin, "acp", "--session", acp_session_arg, "--no-prefix-cwd"]
+            print(f"  [OASIS] 🚀 Dispatch ACP prompt for {self.name}: {' '.join(cmd)}")
+
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            safe_stdout = _SecureStreamReader(proc.stdout)
+            client = _ACPClient()
+            conn = connect_to_agent(client, proc.stdin, safe_stdout)
+            await conn.initialize(
+                protocol_version=PROTOCOL_VERSION,
+                client_capabilities=ClientCapabilities(),
+                client_info=Implementation(name=f"oasis-expert-{self.ext_id}", version="1.0"),
+            )
+            session = await conn.new_session(mcp_servers=[], cwd=os.getcwd())
+            prompt_task = asyncio.create_task(
+                conn.prompt(
+                    session_id=session.session_id,
+                    prompt=[text_block(prompt_text)],
+                )
+            )
+            # Give the protocol layer a brief chance to flush the outgoing prompt,
+            # then close the ACP process regardless of whether the agent replied.
+            await asyncio.sleep(0.15)
+        except Exception as e:
+            print(f"  [OASIS] ❌ ACP dispatch failed for {self.name}: {e}")
+        finally:
+            if prompt_task and not prompt_task.done():
+                prompt_task.cancel()
+            if proc is not None and proc.returncode is None:
+                try:
+                    proc.stdout.feed_eof()
+                    if proc.stdin:
+                        proc.stdin.close()
+                    proc.terminate()
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=0.5)
+                    except asyncio.TimeoutError:
+                        proc.kill()
+                        await proc.wait()
+                except Exception as cleanup_err:
+                    print(f"  [OASIS] ⚠️ ACP cleanup error for {self.name}: {cleanup_err}")
+
+    def _dispatch_acp_prompt(self, prompt_text: str) -> asyncio.Task:
+        """Start one transient ACP dispatch task and keep a reference until completion."""
+        task = asyncio.create_task(self._run_ephemeral_acp_prompt(prompt_text))
+        self._acp_dispatch_tasks.add(task)
+        task.add_done_callback(lambda t: self._acp_dispatch_tasks.discard(t))
+        return task
+
+    async def _call_api_with_agent_callback(
+        self,
+        forum: DiscussionForum,
+        messages: list[dict],
+        timeout_override: float | None = ...,
+    ) -> None:
+        """Dispatch ACP work, then wait until the agent callbacks or times out."""
+        effective_timeout = self.timeout if timeout_override is ... else timeout_override
+        round_num = forum.current_round
+        before_count = await forum.count_posts_by_author(self.name, round_num=round_num)
+        prompt_text = self._compose_acp_prompt(messages)
+        dispatch_task = self._dispatch_acp_prompt(prompt_text)
+        wait_timeout = effective_timeout if effective_timeout is not None else self.timeout
+        callback_ok = await forum.wait_for_author_post(
+            self.name,
+            round_num=round_num,
+            min_count=before_count + 1,
+            timeout=max(float(wait_timeout or 0.0), 0.0),
+        )
+
+        if callback_ok:
+            print(f"  [OASIS] ✅ {self.name} callback applied for round {round_num}")
+            return
+
+        print(f"  [OASIS] ⏰ {self.name} callback timeout at round {round_num}")
+        if dispatch_task.done() and dispatch_task.exception():
+            print(f"  [OASIS] ⚠️ {self.name} ACP task exception: {dispatch_task.exception()}")
 
     # Regex to strip [end padding] lines (may be partially truncated)
     _END_PADDING_RE = re.compile(r"\[end\s*padding\]", re.IGNORECASE)
@@ -1596,6 +1783,42 @@ class ExternalExpert:
             new_posts = [p for p in others if p.id not in self._seen_post_ids]
             self._seen_post_ids.update(p.id for p in others)
 
+            if self._is_acp_agent:
+                callback_hint = self._build_callback_hint(forum, forum.current_round)
+                messages: list[dict] = []
+                if not self._initialized:
+                    identity_prompt = _build_identity_prompt(self.title, self.persona).strip()
+                    if identity_prompt:
+                        messages.append({"role": "system", "content": identity_prompt})
+                    messages.append({
+                        "role": "user",
+                        "content": _build_execute_callback_prompt(
+                            forum.question,
+                            _format_posts(others) if others else "",
+                            callback_hint,
+                            instruction=instruction,
+                            first_turn=True,
+                        ),
+                    })
+                    self._initialized = True
+                else:
+                    messages.append({
+                        "role": "user",
+                        "content": _build_execute_callback_prompt(
+                            forum.question,
+                            _format_posts(new_posts) if new_posts else "",
+                            callback_hint,
+                            instruction=instruction,
+                            first_turn=False,
+                        ),
+                    })
+
+                try:
+                    await self._call_api_with_agent_callback(forum, messages, timeout_override=None)
+                except Exception as e:
+                    print(f"  [OASIS] ❌ {self.name} (external ACP execute) error: {e}")
+                return
+
             _EXEC_JSON_HINT = (
                 '\n\n请将你的执行结果用以下 JSON 格式返回'
                 '（不要包含 markdown 代码块标记，不要包含注释）：\n'
@@ -1654,6 +1877,46 @@ class ExternalExpert:
         # ── Discussion mode ──
         new_posts = [p for p in others if p.id not in self._seen_post_ids]
         self._seen_post_ids.update(p.id for p in others)
+
+        if self._is_acp_agent:
+            callback_hint = self._build_callback_hint(forum, forum.current_round)
+            messages: list[dict] = []
+            if not self._initialized:
+                posts_text = _format_posts(others) if others else "(还没有其他人发言，你来开启讨论吧)"
+                system_prompt, user_prompt = _build_discuss_callback_prompt(
+                    self.title,
+                    self.persona,
+                    forum.question,
+                    posts_text,
+                    callback_hint,
+                    instruction=instruction,
+                )
+                if system_prompt:
+                    messages.append({"role": "system", "content": system_prompt})
+                messages.append({"role": "user", "content": user_prompt})
+                self._initialized = True
+            else:
+                if new_posts:
+                    posts_text = _format_posts(new_posts)
+                else:
+                    posts_text = "本轮没有新的帖子。如果你没有新的观点，可以跳过本轮 callback。"
+                system_prompt, user_prompt = _build_discuss_callback_prompt(
+                    self.title,
+                    self.persona,
+                    forum.question,
+                    posts_text,
+                    callback_hint,
+                    instruction=instruction,
+                )
+                if system_prompt:
+                    messages.append({"role": "system", "content": system_prompt})
+                messages.append({"role": "user", "content": user_prompt})
+
+            try:
+                await self._call_api_with_agent_callback(forum, messages)
+            except Exception as e:
+                print(f"  [OASIS] ❌ {self.name} (external ACP discussion) error: {e}")
+            return
 
         messages: list[dict] = []
         if not self._initialized:
