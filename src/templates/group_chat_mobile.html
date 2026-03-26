@@ -2002,6 +2002,11 @@
       </div>
       <input type="file" id="contacts-import-upload-input" accept=".zip" style="display:none;" onchange="importTeamFromZip(this)">
     </div>
+    <!-- 添加 Agent -->
+    <div onclick="showCreateAgentModal(document.getElementById('contacts-team-select').value)" style="display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;user-select:none;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
+      <span style="font-size:18px;">🤖</span>
+      <span style="font-size:15px;font-weight:500;color:var(--text);" data-i18n="contacts_experts_btn">添加 Agent</span>
+    </div>
     <div class="contacts-team-switcher">
       <span class="contacts-team-label" data-i18n="select_team_label">选择team</span>
       <select id="contacts-team-select" onchange="loadContactsForTeam()">
