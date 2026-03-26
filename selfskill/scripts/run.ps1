@@ -477,29 +477,62 @@ switch ($Command) {
             Write-Host "==================================================="
             Invoke-TeamClawPython -Arguments @("scripts\cli.py", "status") | Out-Null
             Write-Host ""
-            Write-Host "Docs (read before creating/managing Teams):"
-            Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"
-            Write-Host "  docs/create_workflow.md  - Create OASIS workflow YAML (graph, persona types, examples)"
-            Write-Host "  docs/cli.md              - Complete CLI command reference and examples"
-            Write-Host "  docs/example_team.md     - Example Team file structure and content"
-            Write-Host "  docs/openclaw-commands.md - OpenClaw agent integration commands"
+        } else {
+            Start-Sleep -Seconds 1
+            if (-not (Test-TrackedProcessRunning -PidFile $pidFile)) {
+                Write-Host "Service exited during startup."
+                Show-StartupFailureDiagnostics -StdOutLog $stdoutLog -StdErrLog $stderrLog
+                exit 1
+            }
+            Write-Host "Service is still starting. Check status or logs if it does not become ready soon."
+            Write-Host "Web UI (when ready): http://127.0.0.1:$frontendPort"
             Write-Host ""
-            Write-Host "Tip: Use 'uv run scripts/cli.py <command> --help' for detailed usage"
-            exit 0
+            Write-Host "==================================================="
+            Invoke-TeamClawPython -Arguments @("scripts\cli.py", "status") | Out-Null
+            Write-Host ""
         }
 
-        Start-Sleep -Seconds 1
-        if (-not (Test-TrackedProcessRunning -PidFile $pidFile)) {
-            Write-Host "Service exited during startup."
-            Show-StartupFailureDiagnostics -StdOutLog $stdoutLog -StdErrLog $stderrLog
-            exit 1
+        # Auto-start Cloudflare Tunnel for mobile remote access
+        if (Test-TrackedProcessRunning -PidFile $tunnelPidFile) {
+            Write-Host "Tunnel is already running."
+            $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
+            if ($envContent -match 'PUBLIC_DOMAIN=(\S+)') {
+                $publicDomain = $matches[1]
+                if ($publicDomain -and $publicDomain -ne "wait to set") {
+                    Write-Host "Mobile access: $publicDomain/mobile_group_chat"
+                }
+            }
+        } else {
+            Write-Host "Starting Cloudflare Tunnel for mobile remote access..."
+            $python = Ensure-VenvPython -ProjectRoot $projectRoot
+            $tunnelStdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
+            $tunnelStderrLog = Join-Path $projectRoot "logs\tunnel.err.log"
+            $tunnelProcess = Start-BackgroundPythonProcess `
+                -ProjectRoot $projectRoot `
+                -PythonPath $python `
+                -Arguments @("scripts\tunnel.py") `
+                -StdOutLog $tunnelStdoutLog `
+                -StdErrLog $tunnelStderrLog
+            Set-Content -Path $tunnelPidFile -Value $tunnelProcess.Id -Encoding UTF8
+            Write-Host "Tunnel started. PID: $($tunnelProcess.Id)"
+
+            # Wait for PUBLIC_DOMAIN to appear
+            $tunnelReady = $false
+            for ($i = 0; $i -lt 20; $i++) {
+                Start-Sleep -Seconds 2
+                $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
+                if ($envContent -match 'PUBLIC_DOMAIN=(https://\S+trycloudflare\.com\S*)') {
+                    $publicDomain = $matches[1]
+                    Write-Host "Mobile access: $publicDomain/mobile_group_chat"
+                    $tunnelReady = $true
+                    break
+                }
+            }
+            if (-not $tunnelReady) {
+                Write-Host "Tunnel is still starting. Check later: powershell -File selfskill\scripts\run.ps1 tunnel-status"
+            }
         }
 
-        Write-Host "Service is still starting. Check status or logs if it does not become ready soon."
-        Write-Host "Web UI (when ready): http://127.0.0.1:$frontendPort"
-        Write-Host ""
-        Write-Host "==================================================="
-        Invoke-TeamClawPython -Arguments @("scripts\cli.py", "status") | Out-Null
         Write-Host ""
         Write-Host "Docs (read before creating/managing Teams):"
         Write-Host "  docs/build_team.md       - Create/configure Team (members, personas, JSON)"

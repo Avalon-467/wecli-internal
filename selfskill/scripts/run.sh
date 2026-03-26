@@ -296,26 +296,62 @@ case "${1:-help}" in
         # 等待服务就绪
         source config/.env 2>/dev/null || true
         AGENT_PORT=${PORT_AGENT:-51200}
+        FRONTEND_PORT=${PORT_FRONTEND:-51209}
         echo -n "   等待服务就绪"
+        SERVICE_READY=false
         for i in $(seq 1 30); do
             if curl -sf "http://127.0.0.1:$AGENT_PORT/v1/models" > /dev/null 2>&1; then
                 echo " ✅"
-                print_wsl_access_hint
-                echo ""
-                echo "═══════════════════════════════════════════════════"
-                python scripts/cli.py status
-                echo ""
-                print_teamclaw_docs_hint
-                exit 0
+                SERVICE_READY=true
+                break
             fi
             echo -n "."
             sleep 2
         done
-        echo ""
-        echo "⚠️  服务可能仍在启动中，请查看日志确认"
+        if [ "$SERVICE_READY" = false ]; then
+            echo ""
+            echo "⚠️  服务可能仍在启动中，请查看日志确认"
+        fi
+
+        print_wsl_access_hint
         echo ""
         echo "═══════════════════════════════════════════════════"
         python scripts/cli.py status
+        echo ""
+
+        # 自动启动公网隧道（方便手机远程访问）
+        TUNNEL_PIDFILE="$PROJECT_ROOT/.tunnel.pid"
+        if [ -f "$TUNNEL_PIDFILE" ] && kill -0 "$(cat "$TUNNEL_PIDFILE")" 2>/dev/null; then
+            source config/.env 2>/dev/null || true
+            echo "🌐 Tunnel 已在运行"
+            if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ]; then
+                echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
+            fi
+        else
+            echo "🌐 正在启动 Cloudflare Tunnel（手机远程访问）..."
+            mkdir -p "$PROJECT_ROOT/logs"
+            nohup python scripts/tunnel.py > "$PROJECT_ROOT/logs/tunnel.log" 2>&1 &
+            TUNNEL_PID=$!
+            echo "$TUNNEL_PID" > "$TUNNEL_PIDFILE"
+            echo -n "   等待公网地址"
+            for i in $(seq 1 20); do
+                source config/.env 2>/dev/null || true
+                if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ] && echo "$PUBLIC_DOMAIN" | grep -q "trycloudflare.com"; then
+                    echo " ✅"
+                    echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
+                    break
+                fi
+                echo -n "."
+                sleep 2
+            done
+            # If tunnel didn't become ready in time, still continue
+            source config/.env 2>/dev/null || true
+            if [ -z "$PUBLIC_DOMAIN" ] || [ "$PUBLIC_DOMAIN" = "wait to set" ]; then
+                echo ""
+                echo "⏳ Tunnel 仍在启动中，稍后可执行: bash selfskill/scripts/run.sh tunnel-status"
+            fi
+        fi
+
         echo ""
         print_teamclaw_docs_hint
         exit 0

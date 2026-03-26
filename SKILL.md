@@ -12,7 +12,7 @@ compatibility:
   - "antigravity"
   - "minimax"
 
-argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] PUBLIC_DOMAIN only when the user explicitly asks for public access."
+argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] Cloudflare Tunnel starts automatically with 'start' command for mobile access; PUBLIC_DOMAIN is set by tunnel.py."
 
 metadata:
   version: "1.0.4"
@@ -83,8 +83,13 @@ The goal is a **silent, non-interactive install**. The AI code CLI agent should 
    - Creates a default `.env` if missing
    - Starts all services even if LLM is not yet configured
    - Does NOT silently import OpenClaw/Antigravity config — that's left to the user via the Setup Wizard
+   - **Automatically starts Cloudflare Tunnel** for mobile remote access and prints the public URL
 2. **Do NOT ask the user for LLM credentials before starting**. The frontend provides a first-login setup wizard where the user can configure API Key, select provider, and choose a model from a dropdown — all from the web UI.
-3. After `start`, open `http://127.0.0.1:<PORT_FRONTEND>` for the user. The first-login flow handles everything:
+3. After `start`, the console will print the public tunnel URL. **Always tell the user the mobile access URL**:
+   - Local: `http://127.0.0.1:<PORT_FRONTEND>/mobile_group_chat`
+   - Public (phone): `<PUBLIC_DOMAIN>/mobile_group_chat` — this is the URL to open on a phone browser
+   - Tell the user: "在手机浏览器打开以下地址即可远程访问消息中心：`<PUBLIC_DOMAIN>/mobile_group_chat`"
+4. The first-login flow handles everything:
    - Passwordless localhost login (no password needed)
    - If LLM is not configured, a setup wizard modal appears automatically
    - The wizard auto-detects local resources and shows import buttons:
@@ -96,7 +101,7 @@ The goal is a **silent, non-interactive install**. The AI code CLI agent should 
 ### General Rules
 
 4. Do not install or configure OpenClaw unless the user explicitly asks for it.
-5. Do not start Cloudflare Tunnel unless the user explicitly asks for public access.
+5. Cloudflare Tunnel is started **automatically** by the `start` command for mobile remote access. No manual `start-tunnel` is needed. The `stop-tunnel` / `tunnel-status` commands remain available if the user wants to manage it manually.
 6. On Windows, prefer the PowerShell flow. Use WSL only if the user prefers it or native Windows tooling is unsuitable.
 7. Audio settings should follow the detected LLM provider when left blank:
    - OpenAI: `TTS_MODEL=gpt-4o-mini-tts`, `TTS_VOICE=alloy`, `STT_MODEL=whisper-1`
