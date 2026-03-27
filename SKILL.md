@@ -345,6 +345,10 @@ bash selfskill/scripts/run.sh stop
 bash selfskill/scripts/run.sh configure --show
 ```
 
+**status 输出包含 Magic Link:**
+- 状态检查时会输出远程访问链接，格式如：`🔗 远程访问链接: https://xxx.trycloudflare.com/login-link/xxx?user=default`
+- 该链接可用于远程登录 TeamClaw 前端
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 status
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 stop

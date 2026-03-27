@@ -99,6 +99,17 @@ print_wsl_access_hint() {
     echo "   If Windows localhost forwarding does not work, open these WSL IP URLs from Windows."
 }
 
+print_magic_link() {
+    # 生成 default 用户的 magic link (使用 CLI 生成正确的 HMAC 签名 token)
+    local cli_output
+    cli_output=$(cd "$PROJECT_ROOT" && uv run scripts/cli.py token generate -u default --valid-hours 24 2>/dev/null)
+    local token=$(echo "$cli_output" | grep "Token:" | awk '{print $2}')
+
+    if [ -n "$token" ] && [ -n "$PUBLIC_DOMAIN" ]; then
+        echo "🔗 远程访问链接: ${PUBLIC_DOMAIN}/login-link/${token}?user=default"
+    fi
+}
+
 print_teamclaw_docs_hint() {
     echo "📖 创建/管理 Team 前请先阅读以下文档:"
     echo "   docs/build_team.md       - 创建/配置 Team (成员、人设、JSON 文件)"
@@ -314,6 +325,7 @@ case "${1:-help}" in
         fi
 
         print_wsl_access_hint
+        print_magic_link
         echo ""
         echo "═══════════════════════════════════════════════════"
         python scripts/cli.py status
@@ -415,6 +427,7 @@ case "${1:-help}" in
             fi
         done
         print_wsl_access_hint
+        print_magic_link
         echo ""
         print_teamclaw_docs_hint
         exit 0
@@ -674,6 +687,7 @@ case "${1:-help}" in
             source config/.env 2>/dev/null || true
             if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ]; then
                 echo "🌍 公网地址: $PUBLIC_DOMAIN"
+                print_magic_link
             fi
             exit 0
         fi
@@ -742,6 +756,7 @@ case "${1:-help}" in
             source config/.env 2>/dev/null || true
             if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ]; then
                 echo "🌍 公网地址: $PUBLIC_DOMAIN"
+                print_magic_link
             else
                 echo "⏳ 公网地址尚未就绪"
             fi
