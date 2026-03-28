@@ -1,5 +1,7 @@
 """
-OASIS Forum - Thread-safe discussion board with persistence
+OASIS Forum - 线程安全的讨论论坛（带持久化）
+
+提供帖子发布、投票、浏览等操作，支持多专家并发访问。
 """
 
 import asyncio
@@ -8,7 +10,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
-# Persistence directory (relative to project root)
+# 持久化存储目录（相对于项目根目录）
 _this_dir = os.path.dirname(os.path.abspath(__file__))
 _project_root = os.path.dirname(_this_dir)
 DISCUSSIONS_DIR = os.path.join(_project_root, "data", "oasis_discussions")
@@ -16,11 +18,11 @@ DISCUSSIONS_DIR = os.path.join(_project_root, "data", "oasis_discussions")
 
 @dataclass
 class TimelineEvent:
-    """A timestamped event in the discussion lifecycle."""
-    elapsed: float          # seconds since discussion started
-    event: str              # e.g. "start", "agent_call", "agent_done", "round", "conclude"
-    agent: str = ""         # expert name (if applicable)
-    detail: str = ""        # extra info
+    """讨论生命周期中的带时间戳事件"""
+    elapsed: float   # 距离讨论开始的秒数
+    event: str       # 事件类型，如 "start", "agent_call", "agent_done", "round", "conclude"
+    agent: str = ""  # 关联的专家名称（如适用）
+    detail: str = "" # 附加信息
 
     def to_dict(self) -> dict:
         return {"elapsed": round(self.elapsed, 2), "event": self.event,
@@ -33,17 +35,17 @@ class TimelineEvent:
 
 @dataclass
 class Post:
-    """A single post / reply in a discussion thread."""
-    id: int
-    author: str
-    content: str
-    reply_to: int | None = None
-    upvotes: int = 0
-    downvotes: int = 0
-    timestamp: float = field(default_factory=time.time)
-    elapsed: float = 0.0    # seconds since discussion started
-    voters: dict[str, str] = field(default_factory=dict)  # voter_name -> "up"/"down"
-    round_num: int = 0       # round number when this post was published
+    """讨论线程中的单个帖子/回复"""
+    id: int                      # 帖子ID
+    author: str                  # 作者名称
+    content: str                 # 内容
+    reply_to: int | None = None  # 回复的目标帖子ID
+    upvotes: int = 0            # 点赞数
+    downvotes: int = 0          # 点踩数
+    timestamp: float = field(default_factory=time.time)  # 发布时间戳
+    elapsed: float = 0.0         # 距离讨论开始的秒数
+    voters: dict[str, str] = field(default_factory=dict)   # 投票者 -> "up"/"down"
+    round_num: int = 0           # 发布时所在的轮次
 
     def to_dict(self) -> dict:
         return {
@@ -65,47 +67,47 @@ class Post:
 
 class DiscussionForum:
     """
-    Thread-safe shared discussion board for a single topic.
-    All experts read/write through this instance concurrently.
+    线程安全的单主题共享讨论板。
+    所有专家通过此实例并发读写。
     """
 
     def __init__(self, topic_id: str, question: str, user_id: str = "anonymous", max_rounds: int = 5):
-        self.topic_id = topic_id
-        self.question = question
-        self.user_id = user_id
-        self.max_rounds = max_rounds
-        self.current_round = 0
-        self.posts: list[Post] = []
-        self.timeline: list[TimelineEvent] = []
-        self.conclusion: str | None = None
-        self.status = "pending"
-        self.discussion: bool = True    # True=讨论模式, False=执行模式
-        self.created_at = time.time()
-        self._start_time: float = 0.0   # set when discussion actually starts
-        self._lock = asyncio.Lock()
-        self._changed = asyncio.Condition(self._lock)
-        self._counter = 0
+        self.topic_id = topic_id           # 主题ID
+        self.question = question           # 讨论问题
+        self.user_id = user_id             # 用户ID
+        self.max_rounds = max_rounds       # 最大轮数
+        self.current_round = 0             # 当前轮次
+        self.posts: list[Post] = []        # 帖子列表
+        self.timeline: list[TimelineEvent] = []  # 时间线事件
+        self.conclusion: str | None = None  # 最终结论
+        self.status = "pending"            # 状态
+        self.discussion: bool = True       # True=讨论模式, False=执行模式
+        self.created_at = time.time()      # 创建时间
+        self._start_time: float = 0.0      # 讨论实际开始时间（T=0）
+        self._lock = asyncio.Lock()       # 异步锁
+        self._changed = asyncio.Condition(self._lock)  # 条件变量
+        self._counter = 0                 # 帖子ID计数器
 
     def start_clock(self):
-        """Mark the discussion start time (T=0 for all elapsed calculations)."""
+        """标记讨论开始时间（T=0，用于所有 elapsed 计算）"""
         self._start_time = time.time()
         self.log_event("start", detail="Discussion started")
 
     def elapsed(self) -> float:
-        """Seconds since start_clock(), or 0 if not started."""
+        """返回从 start_clock() 起的秒数，未开始则返回 0"""
         if self._start_time <= 0:
             return 0.0
         return time.time() - self._start_time
 
     def log_event(self, event: str, agent: str = "", detail: str = ""):
-        """Append a timestamped event to the timeline."""
+        """向时间线追加带时间戳的事件"""
         ev = TimelineEvent(elapsed=self.elapsed(), event=event, agent=agent, detail=detail)
         self.timeline.append(ev)
         print(f"  [OASIS] ⏱ T+{ev.elapsed:.1f}s  {event}"
               + (f"  [{agent}]" if agent else "")
               + (f"  {detail}" if detail else ""))
 
-    # ── Serialisation ──
+    # ── 序列化 ──
 
     def to_dict(self) -> dict:
         return {
@@ -140,7 +142,7 @@ class DiscussionForum:
         forum._counter = max((p.id for p in forum.posts), default=0)
         return forum
 
-    # ── Persistence ──
+    # ── 持久化 ──
 
     def _storage_path(self) -> str:
         user_dir = os.path.join(DISCUSSIONS_DIR, self.user_id)
@@ -148,14 +150,14 @@ class DiscussionForum:
         return os.path.join(user_dir, f"{self.topic_id}.json")
 
     def save(self):
-        """Persist current state to disk."""
+        """将当前状态持久化到磁盘"""
         path = self._storage_path()
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)
 
     @classmethod
     def load_all(cls) -> dict[str, "DiscussionForum"]:
-        """Load all persisted discussions from disk. Returns {topic_id: forum}."""
+        """从磁盘加载所有已持久化的讨论。返回 {topic_id: forum}"""
         result: dict[str, DiscussionForum] = {}
         if not os.path.isdir(DISCUSSIONS_DIR):
             return result
@@ -172,11 +174,11 @@ class DiscussionForum:
                     forum = cls.from_dict(data)
                     result[forum.topic_id] = forum
                 except Exception as e:
-                    print(f"[OASIS] ⚠️ Failed to load {fname}: {e}")
+                    print(f"[OASIS] ⚠️ 加载 {fname} 失败: {e}")
         return result
 
     async def publish(self, author: str, content: str, reply_to: int | None = None) -> Post:
-        """Publish a new post to the forum (thread-safe)."""
+        """向论坛发布新帖子（线程安全）"""
         async with self._changed:
             self._counter += 1
             post = Post(
@@ -192,7 +194,7 @@ class DiscussionForum:
             return post
 
     async def vote(self, voter: str, post_id: int, direction: str):
-        """Vote on a post. Each voter can only vote once per post, cannot vote on own posts."""
+        """对帖子投票。每个投票者每帖只能投一次，不能给自己的帖子投票"""
         async with self._changed:
             post = self._find(post_id)
             if post and voter != post.author and voter not in post.voters:
@@ -210,13 +212,13 @@ class DiscussionForum:
         visible_authors: set[str] | None = None,
         from_round: int | None = None,
     ) -> list[Post]:
-        """Browse posts with optional visibility filtering.
+        """浏览帖子，支持可选的可见性过滤
 
         Args:
-            viewer: Current viewer's name.
-            exclude_self: If True, exclude the viewer's own posts.
-            visible_authors: If set, only include posts by these authors (execute mode DAG).
-            from_round: If set, only include posts from this round onward (execute mode non-DAG).
+            viewer: 当前查看者名称
+            exclude_self: 是否排除查看者自己的帖子
+            visible_authors: 如果设置，只包含这些作者的帖子（执行模式DAG）
+            from_round: 如果设置，只包含此轮及之后的帖子（执行模式非DAG）
         """
         async with self._lock:
             result = list(self.posts)
@@ -229,7 +231,7 @@ class DiscussionForum:
             return result
 
     async def get_top_posts(self, n: int = 3) -> list[Post]:
-        """Get the top N posts ranked by net upvotes."""
+        """获取按净点赞数排名前N的帖子"""
         async with self._lock:
             return sorted(
                 self.posts,
@@ -238,12 +240,12 @@ class DiscussionForum:
             )[:n]
 
     async def get_post_count(self) -> int:
-        """Get total number of posts."""
+        """获取帖子总数"""
         async with self._lock:
             return len(self.posts)
 
     async def count_posts_by_author(self, author: str, round_num: int | None = None) -> int:
-        """Count posts from a specific author, optionally limited to one round."""
+        """统计特定作者的帖子数，可选限制为某一轮"""
         async with self._lock:
             return sum(
                 1
@@ -259,7 +261,7 @@ class DiscussionForum:
         min_count: int,
         timeout: float,
     ) -> bool:
-        """Wait until the author has posted again in the target round or timeout expires."""
+        """等待作者在新目标轮次发布帖子，或超时返回False"""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(timeout, 0.0)
 
@@ -283,5 +285,5 @@ class DiscussionForum:
                     return _predicate()
 
     def _find(self, post_id: int) -> Post | None:
-        """Find a post by ID (caller must hold lock)."""
+        """根据ID查找帖子（调用者须持有锁）"""
         return next((p for p in self.posts if p.id == post_id), None)

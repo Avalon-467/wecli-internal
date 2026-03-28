@@ -1,37 +1,37 @@
 """
-OASIS Forum - Expert Agent definitions
+OASIS Forum - 专家代理定义
 
-Three expert backends:
-  1. ExpertAgent  — direct LLM call (stateless, single-shot)
-     name = "display_name#temp#N" (display_name from preset by tag)
-  2. SessionExpert — calls mini_timebot's /v1/chat/completions endpoint
-     using an existing or auto-created session_id.
-     - session_id format "tag#oasis#id" → oasis-managed session, first-round
-       identity injection (tag → name/persona from preset configs)
-     - other session_id (e.g. "助手#default") → regular agent,
-       no identity injection, relies on session's own system prompt
-  3. ExternalExpert — direct call to any external OpenAI-compatible API
+三种专家后端：
+  1. ExpertAgent  — 直接 LLM 调用（无状态，单次）
+     name = "display_name#temp#N"（display_name 从预设通过 tag 查找）
+  2. SessionExpert — 调用 mini_timebot 的 /v1/chat/completions 端点
+     使用已存在或自动创建的 session_id。
+     - session_id 格式 "tag#oasis#id" → oasis 管理的会话，第一轮注入身份
+       （tag → 预设配置中的 name/persona）
+     - 其他 session_id（如 "助手#default"）→ 常规代理，
+       无身份注入，依赖会话自身的系统 prompt
+  3. ExternalExpert — 直接调用任意外部 OpenAI 兼容 API
      name = "display_name#ext#id"
-     Connects to external endpoints (DeepSeek, GPT-4, Moonshot, Ollama, etc)
-     with their own URL and API key. External service is assumed stateful
-     (holds conversation history server-side); only incremental context is sent.
-    **ACP agent support**: When model matches "agent:<name>[:<session>]" and
-    the tag is an ACP-capable tool (openclaw, codex, etc), prefers ACP persistent
-    connection; falls back to HTTP API if ACP is unavailable and api_url is set.
-    The tag determines which CLI binary is used for the ACP subprocess.
-    Session defaults to team name if not specified in the model string.
+     连接到外部端点（DeepSeek、GPT-4、Moonshot、Ollama 等），
+     使用自己的 URL 和 API key。外部服务被认为是有状态的
+     （在服务器端保存对话历史）；只发送增量上下文。
+    **ACP 代理支持**：当 model 匹配 "agent:<name>[:<session>]" 且
+    tag 是支持 ACP 的工具（openclaw、codex 等）时，优先使用 ACP 持久连接；
+    若 ACP 不可用且设置了 api_url，则回退到 HTTP API。
+    tag 决定使用哪个 CLI 二进制文件作为 ACP 子进程。
+    若 model 字符串中未指定 session，默认为团队名称。
 
-Expert pool is built from schedule_yaml or schedule_file (YAML-only mode).
-schedule_file takes priority if both provided.
-Session IDs can be freely chosen; new IDs auto-create sessions on first use.
-Append "#new" to any session name in YAML to force a fresh session (ID
-replaced with random UUID, guaranteeing no reuse).
-No separate expert-session storage: oasis sessions are identified by the
-"#oasis#" pattern in their session_id and live in the normal Agent
-checkpoint DB.
+专家池由 schedule_yaml 或 schedule_file 构建（仅 YAML 模式）。
+若两者同时提供，schedule_file 优先。
+Session ID 可以自由选择；新 ID 在首次使用时自动创建会话。
+在 YAML 中任意会话名称后追加 "#new" 以强制创建新会话
+（ID 替换为随机 UUID，保证不重用）。
 
-Both participate() methods accept an optional `instruction` parameter,
-which is injected into the expert's prompt to guide their focus.
+不使用单独的专家-会话存储：oasis 会话通过 session_id 中的
+"#oasis#" 模式标识，位于正常的 Agent checkpoint DB 中。
+
+两个 participate() 方法都接受可选的 `instruction` 参数，
+用于注入到专家 prompt 中引导其焦点。
 """
 
 import asyncio
@@ -45,7 +45,7 @@ import sys
 import httpx
 from langchain_core.messages import HumanMessage
 
-# ACP long-lived connection support (from acptest4)
+# ACP 持久连接支持
 try:
     from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block
     from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
@@ -53,24 +53,24 @@ try:
 except ImportError:
     _ACP_AVAILABLE = False
 
-# 确保 src/ 在 import 路径中，以便导入 llm_factory
+# 确保 src/ 在 import 路径中
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 from llm_factory import create_chat_model, extract_text
 
 from oasis.forum import DiscussionForum
 
 
-# --- 加载 prompt 和专家配置（模块级别，导入时执行一次） ---
+# --- 模块级变量：prompt 和专家配置（导入时加载一次） ---
 _data_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
 _prompts_dir = os.path.join(_data_dir, "prompts")
 _agency_prompts_dir = os.path.join(_prompts_dir, "agency_agents")
 
 
 def _load_prompt_file(prompt_file: str) -> str:
-    """Load the full prompt content from an agency_agents .md file.
+    """从 agency_agents .md 文件加载完整 prompt 内容
 
-    Strips YAML frontmatter (--- ... ---) and returns the body text.
-    Returns empty string if file not found.
+    剥离 YAML frontmatter (--- ... ---) 并返回正文。
+    文件未找到时返回空字符串。
     """
     import re as _re
     fpath = os.path.join(_agency_prompts_dir, prompt_file)
@@ -79,7 +79,7 @@ def _load_prompt_file(prompt_file: str) -> str:
     try:
         with open(fpath, "r", encoding="utf-8") as f:
             content = f.read()
-        # Strip YAML frontmatter
+        # 剥离 YAML frontmatter
         fm_match = _re.match(r'^---\s*\n.*?\n---\s*\n', content, _re.DOTALL)
         body = content[fm_match.end():] if fm_match else content
         return body.strip()
@@ -87,7 +87,7 @@ def _load_prompt_file(prompt_file: str) -> str:
         return ""
 
 
-# 加载公共专家配置（原始简版）
+# 加载公共专家配置（简版）
 _experts_json_path = os.path.join(_prompts_dir, "oasis_experts.json")
 try:
     with open(_experts_json_path, "r", encoding="utf-8") as f:
@@ -158,11 +158,11 @@ try:
     _existing_tags = {c["tag"] for c in EXPERT_CONFIGS}
     for item in _raw_agency:
         if item["tag"] in _existing_tags:
-            continue  # 跳过与原始专家 tag 冲突的（不应出现）
+            continue  # 跳过与原始专家 tag 冲突的
         prompt_body = _load_prompt_file(item["prompt_file"])
         if not prompt_body:
             continue  # 跳过加载失败的
-        item["persona"] = prompt_body  # 用完整 md 正文作为 persona
+        item["persona"] = prompt_body
         AGENCY_EXPERT_CONFIGS.append(item)
     print(f"[prompts] ✅ oasis 已加载 agency_experts.json ({len(AGENCY_EXPERT_CONFIGS)} 位 Agency 专家)")
 except FileNotFoundError:
@@ -170,20 +170,20 @@ except FileNotFoundError:
 
 
 # ======================================================================
-# Per-user custom expert storage (persona definitions)
+# 用户自定义专家存储
 # ======================================================================
 _USER_EXPERTS_DIR = os.path.join(_data_dir, "oasis_user_experts")
 os.makedirs(_USER_EXPERTS_DIR, exist_ok=True)
 
 
 def _user_experts_path(user_id: str) -> str:
-    """Return the JSON file path for a user's custom experts."""
+    """返回用户自定义专家的 JSON 文件路径"""
     safe = user_id.replace("/", "_").replace("\\", "_").replace("..", "_")
     return os.path.join(_USER_EXPERTS_DIR, f"{safe}.json")
 
 
 def load_user_experts(user_id: str) -> list[dict]:
-    """Load a user's custom expert list (returns [] if none)."""
+    """加载用户的自定义专家列表（无则返回 []）"""
     path = _user_experts_path(user_id)
     if not os.path.exists(path):
         return []
@@ -195,12 +195,13 @@ def load_user_experts(user_id: str) -> list[dict]:
 
 
 def _save_user_experts(user_id: str, experts: list[dict]) -> None:
+    """保存用户自定义专家列表"""
     with open(_user_experts_path(user_id), "w", encoding="utf-8") as f:
         json.dump(experts, f, ensure_ascii=False, indent=2)
 
 
 def _validate_expert(data: dict) -> dict:
-    """Validate and normalize an expert config dict. Raises ValueError on bad input."""
+    """验证并规范化专家配置字典。输入无效时抛出 ValueError"""
     name = data.get("name", "").strip()
     tag = data.get("tag", "").strip()
     persona = data.get("persona", "").strip()
@@ -224,7 +225,7 @@ def _validate_expert(data: dict) -> dict:
 
 
 def add_user_expert(user_id: str, data: dict) -> dict:
-    """Add a custom expert for a user. Returns the normalized expert dict."""
+    """为用户添加自定义专家。返回规范化的专家字典"""
     expert = _validate_expert(data)
     experts = load_user_experts(user_id)
     if any(e["tag"] == expert["tag"] for e in experts):
@@ -239,7 +240,7 @@ def add_user_expert(user_id: str, data: dict) -> dict:
 
 
 def update_user_expert(user_id: str, tag: str, data: dict) -> dict:
-    """Update an existing custom expert by tag. Returns the updated dict."""
+    """根据 tag 更新已存在的自定义专家。返回更新后的字典"""
     experts = load_user_experts(user_id)
     # 过滤掉空字符串值的可选字段，避免覆盖已有值
     _skip = {"user_id", "team", "tag"}
@@ -254,7 +255,7 @@ def update_user_expert(user_id: str, tag: str, data: dict) -> dict:
 
 
 def delete_user_expert(user_id: str, tag: str) -> dict:
-    """Delete a custom expert by tag. Returns the deleted dict."""
+    """根据 tag 删除自定义专家。返回已删除的字典"""
     experts = load_user_experts(user_id)
     for i, e in enumerate(experts):
         if e["tag"] == tag:
@@ -265,9 +266,9 @@ def delete_user_expert(user_id: str, tag: str) -> dict:
 
 
 def load_team_experts(user_id: str, team: str) -> list[dict]:
-    """Load team-specific custom experts from {user}/teams/{team}/oasis_experts.json.
+    """从 {user}/teams/{team}/oasis_experts.json 加载团队自定义专家
 
-    Returns [] if file missing or unreadable.
+    文件缺失或不可读时返回 []。
     """
     if not user_id or not team:
         return []
@@ -283,7 +284,7 @@ def load_team_experts(user_id: str, team: str) -> list[dict]:
 
 
 def _save_team_experts(user_id: str, team: str, experts: list[dict]) -> None:
-    """Save team-specific custom experts to {user}/teams/{team}/oasis_experts.json."""
+    """保存团队自定义专家到 {user}/teams/{team}/oasis_experts.json"""
     dir_path = os.path.join(_data_dir, "user_files", user_id, "teams", team)
     os.makedirs(dir_path, exist_ok=True)
     path = os.path.join(dir_path, "oasis_experts.json")
@@ -292,7 +293,7 @@ def _save_team_experts(user_id: str, team: str, experts: list[dict]) -> None:
 
 
 def add_team_expert(user_id: str, team: str, data: dict) -> dict:
-    """Add a custom expert under a specific team. Returns the normalized expert dict."""
+    """在特定团队下添加自定义专家。返回规范化的专家字典"""
     expert = _validate_expert(data)
     experts = load_team_experts(user_id, team)
     if any(e["tag"] == expert["tag"] for e in experts):
@@ -303,9 +304,8 @@ def add_team_expert(user_id: str, team: str, data: dict) -> dict:
 
 
 def update_team_expert(user_id: str, team: str, tag: str, data: dict) -> dict:
-    """Update an existing team expert by tag. Returns the updated dict."""
+    """根据 tag 更新已存在的团队专家。返回更新后的字典"""
     experts = load_team_experts(user_id, team)
-    # 过滤掉空字符串值的可选字段，避免覆盖已有值
     _skip = {"user_id", "team", "tag"}
     patch = {k: v for k, v in data.items() if k not in _skip and v not in ("", None)}
     for i, e in enumerate(experts):
@@ -318,7 +318,7 @@ def update_team_expert(user_id: str, team: str, tag: str, data: dict) -> dict:
 
 
 def delete_team_expert(user_id: str, team: str, tag: str) -> dict:
-    """Delete a team expert by tag. Returns the deleted dict."""
+    """根据 tag 删除团队专家。返回已删除的字典"""
     experts = load_team_experts(user_id, team)
     for i, e in enumerate(experts):
         if e["tag"] == tag:
@@ -329,15 +329,14 @@ def delete_team_expert(user_id: str, team: str, tag: str) -> dict:
 
 
 def get_all_experts(user_id: str | None = None, team: str = "") -> list[dict]:
-    """Return public experts + agency experts + user's custom experts + team experts.
+    """返回所有专家：公共专家 + agency 专家 + 用户自定义专家 + 团队专家
 
-    When *team* is provided, team-specific experts are appended last with
-    source="team".  Because _lookup_by_tag iterates in order and returns the
-    first match, team experts effectively **override** public/agency/custom
-    experts with the same tag — so we prepend them instead.
+    当提供 *team* 时，团队专家以 source="team" 追加到最后。
+    因为 _lookup_by_tag 按顺序迭代并返回第一个匹配，
+    团队专家实际上**覆盖**同 tag 的公共/agency/自定义专家——所以我们将其前置。
     """
     result: list[dict] = []
-    # Team experts first (highest priority for tag lookup)
+    # 团队专家优先（tag 查找时优先级最高）
     if user_id and team:
         result.extend(
             {**c, "source": "team"} for c in load_team_experts(user_id, team)
@@ -356,7 +355,7 @@ def get_all_experts(user_id: str | None = None, team: str = "") -> list[dict]:
 
 
 # ======================================================================
-# Prompt helpers (shared by both backends)
+# Prompt 辅助函数（两个后端共用）
 # ======================================================================
 
 # 加载讨论 prompt 模板
@@ -370,7 +369,7 @@ except FileNotFoundError:
     _DISCUSS_PROMPT_TPL = ""
 
 
-# Common behavior rules injected into all expert prompts (discussion & execute mode)
+# 通用行为规则（注入到所有专家 prompt 中，讨论和执行模式共用）
 _BEHAVIOR_RULES = (
     '\n\n**重要行为规则：**\n'
     '0. **子 Agent 身份**：你是被上级调度系统（OASIS 工作流引擎）调用的子 Agent，你的职责是按照指令完成当前任务并返回结果，不要试图接管整个讨论流程或代替其他专家发言\n'
@@ -388,10 +387,10 @@ def _get_llm(
     base_url: str | None = None,
     provider: str | None = None,
 ):
-    """Create an LLM instance.
+    """创建 LLM 实例
 
-    When *model*/*api_key*/*base_url*/*provider* are given they override the
-    global ``LLM_*`` env vars, enabling per-expert model routing.
+    当提供 *model*/*api_key*/*base_url*/*provider* 时，它们会覆盖全局
+    ``LLM_*`` 环境变量，实现按专家的模型路由。
     """
     return create_chat_model(
         temperature=temperature,
@@ -410,11 +409,11 @@ def _build_discuss_prompt(
     posts_text: str,
     split: bool = False,
 ) -> str | tuple[str, str]:
-    """Build the prompt that asks the expert to respond with JSON.
+    """构建要求专家以 JSON 格式回复的 prompt
 
     Args:
-        split: If True, return (system_prompt, user_prompt) tuple for session mode.
-               If False, return a single combined string for direct LLM mode.
+        split: 若为 True，返回 (system_prompt, user_prompt) 元组（会话模式）
+               若为 False，返回组合字符串（直接 LLM 模式）
     """
     if _DISCUSS_PROMPT_TPL and not split:
         return _DISCUSS_PROMPT_TPL.format(
@@ -424,7 +423,7 @@ def _build_discuss_prompt(
             posts_text=posts_text,
         )
 
-    # --- Build system part (identity + behavior) ---
+    # --- 构建系统部分（身份 + 行为） ---
     # 判断是否是丰富的 agency 专家 prompt（含 markdown 标题）
     _is_rich_persona = persona and ("## " in persona or "# " in persona)
     if _is_rich_persona:
@@ -448,7 +447,7 @@ def _build_discuss_prompt(
     ] if p]
     system_prompt = "\n".join(sys_parts)
 
-    # --- Build user part (topic + forum content + JSON format) ---
+    # --- 构建用户部分（主题 + 论坛内容 + JSON 格式） ---
     user_prompt = (
         f"讨论主题: {question}\n\n"
         f"当前论坛内容:\n{posts_text}\n\n"
@@ -478,7 +477,7 @@ def _build_discuss_callback_prompt(
     callback_hint: str,
     instruction: str = "",
 ) -> tuple[str, str]:
-    """Build the prompt for ACP agents that must callback via CLI/API."""
+    """为必须通过 CLI/API 回传的 ACP 代理构建 prompt"""
     _is_rich_persona = persona and ("## " in persona or "# " in persona)
     if _is_rich_persona:
         identity = (
@@ -516,7 +515,7 @@ def _build_discuss_callback_prompt(
 
 
 def _build_identity_prompt(expert_name: str, persona: str) -> str:
-    """Build identity text for execute mode. Handles both short and rich personas."""
+    """为执行模式构建身份文本。处理简版和丰富版 persona"""
     if not persona:
         return ""
     _is_rich = "## " in persona or "# " in persona
@@ -537,7 +536,7 @@ def _build_execute_callback_prompt(
     *,
     first_turn: bool,
 ) -> str:
-    """Build execute-mode prompt for ACP agents that callback explicitly."""
+    """为显式回传的 ACP 代理构建执行模式 prompt"""
     parts = [f"任务主题: {question}"]
     if instruction:
         parts.append(f"\n执行指令: {instruction}")
@@ -555,7 +554,7 @@ def _build_execute_callback_prompt(
 
 
 def _format_posts(posts) -> str:
-    """Format posts for display in the prompt."""
+    """格式化帖子列表以在 prompt 中展示"""
     lines = []
     for p in posts:
         prefix = f"  ↳ 回复#{p.reply_to}" if p.reply_to else "📌"
@@ -567,11 +566,10 @@ def _format_posts(posts) -> str:
 
 
 def _fix_json_control_chars(text: str) -> str:
-    """Fix raw control characters (\n, \r, \t, etc.) inside JSON string values.
+    """修复 JSON 字符串值内的原始控制字符（\n, \r, \t 等）
 
-    Walks through *text*; when inside a JSON string (between unescaped
-    double-quotes), replaces literal control characters with their
-    JSON-escaped equivalents so that ``json.loads`` can succeed.
+    遍历 *text*；当处于 JSON 字符串内（未转义双引号之间）时，
+    将字面控制字符替换为 JSON 转义等价物，使 ``json.loads`` 能够成功。
     """
     _CTRL_MAP = {
         '\n': '\\n',
@@ -586,7 +584,7 @@ def _fix_json_control_chars(text: str) -> str:
     while i < len(text):
         ch = text[i]
         if ch == '\\' and in_str and i + 1 < len(text):
-            # Already-escaped char — keep as-is
+            # 已是转义字符 — 保持不变
             chars.append(ch)
             chars.append(text[i + 1])
             i += 2
@@ -603,33 +601,33 @@ def _fix_json_control_chars(text: str) -> str:
 
 
 def _parse_expert_response(raw: str):
-    """Strip markdown fences / oasis reply tags and parse JSON.
+    """剥离 markdown 围栏/oasis reply 标签并解析 JSON
 
-    Tries multiple strategies to extract valid JSON:
-      1. Strip markdown code fences (```...```)
-      2. Strip [oasis reply start/end] tags
-      3. Direct json.loads
-      4. Regex extraction of first {...} object from the text
-    Raises json.JSONDecodeError if all strategies fail.
+    尝试多种策略提取有效 JSON：
+      1. 剥离 markdown 代码围栏（```...```）
+      2. 剥离 [oasis reply start/end] 标签
+      3. 直接 json.loads
+      4. 正则提取文本中第一个 {...} 对象
+    所有策略都失败时抛出 json.JSONDecodeError。
     """
     raw = raw.strip()
-    # Strip markdown code fences
+    # 剥离 markdown 代码围栏
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[-1]
     if raw.endswith("```"):
         raw = raw.rsplit("```", 1)[0]
     raw = raw.strip()
 
-    # Strip [end padding] lines
+    # 剥离 [end padding] 行
     raw = re.sub(r"\[end\s*padding\]", "", raw, flags=re.IGNORECASE).strip()
 
-    # Attempt 1: direct parse
+    # 尝试 1：直接解析
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
         pass
 
-    # Attempt 1.5: try to fix raw control chars (\n, \r, \t …) inside JSON strings
+    # 尝试 1.5：尝试修复 JSON 字符串内的原始控制字符（\n, \r, \t …）
     try:
         fixed = _fix_json_control_chars(raw)
         if fixed != raw:
@@ -637,7 +635,7 @@ def _parse_expert_response(raw: str):
     except (json.JSONDecodeError, Exception):
         pass
 
-    # Attempt 2: tolerant extraction — find all top-level { ... } candidates
+    # 尝试 2：宽容提取 — 查找所有顶层 { ... } 候选
     candidates = []
     depth = 0
     start_idx = -1
@@ -657,7 +655,7 @@ def _parse_expert_response(raw: str):
         except json.JSONDecodeError:
             continue
 
-    # Attempt 3: regex fallback for nested/malformed cases
+    # 尝试 3：正则表达式后备（用于嵌套/畸形情况）
     m = re.search(r"\{[\s\S]*\}", raw)
     if m:
         try:
@@ -665,7 +663,7 @@ def _parse_expert_response(raw: str):
         except json.JSONDecodeError:
             pass
 
-    # All strategies failed — raise for caller to handle
+    # 所有策略都失败 — 抛出异常
     raise json.JSONDecodeError("No valid JSON found in response", raw, 0)
 
 
@@ -675,23 +673,20 @@ async def _apply_response(
     forum: DiscussionForum,
     others: list,
 ):
-    """Apply the parsed JSON response: publish post + cast votes.
+    """应用解析后的 JSON 响应：发布帖子 + 投票
 
-    Supports two teamclaw_type values:
-      - "oasis reply": publish post + cast votes
-      - "oasis choose": publish choice as a post
+    支持两种 teamclaw_type 值：
+      - "oasis reply": 发布帖子 + 投票
+      - "oasis choose": 将选择发布为帖子
     """
     resp_type = result.get("teamclaw_type", "oasis reply")
 
     if resp_type == "oasis choose":
-        # Choice mode: publish the choice info as a post.
-        # We embed the full JSON in the post content so that engine.py's
-        # _extract_selector_choice() can parse it back for selector branching.
+        # 选择模式：将选择信息作为帖子发布
         choose = result.get("choose", {})
         content = result.get("content", "")
 
-        # Build the published text: embed the original JSON for machine parsing,
-        # followed by a human-readable summary.
+        # 构建发布文本：嵌入原始 JSON 供机器解析，后跟人类可读摘要
         json_str = json.dumps(result, ensure_ascii=False)
         if content:
             choice_text = f"{json_str}\n{content}"
@@ -709,7 +704,7 @@ async def _apply_response(
         print(f"  [OASIS] ✅ {expert_name} 选择完成 (choose={choose})")
         return
 
-    # Default: "oasis reply"
+    # 默认："oasis reply"
     reply_to = result.get("reply_to")
     if reply_to is None and others:
         reply_to = others[-1].id
@@ -731,19 +726,19 @@ async def _apply_response(
 
 
 # ======================================================================
-# Backend 1: ExpertAgent — direct LLM call (stateless)
+# 后端 1: ExpertAgent — 直接 LLM 调用（无状态）
 #   name = "title#temp#1", "title#temp#2", ...
 # ======================================================================
 
 class ExpertAgent:
     """
-    A forum-resident expert agent (direct LLM backend).
+    论坛常驻专家代理（直接 LLM 后端）
 
-    Each call is stateless: reads posts → single LLM call → publish + vote.
-    name is "title#temp#N" to ensure uniqueness.
+    每次调用无状态：读取帖子 → 单次 LLM 调用 → 发布 + 投票。
+    name 格式为 "title#temp#N" 以确保唯一性。
     """
 
-    # Class-level counter for generating unique temp IDs (used when no explicit sid)
+    # 类级计数器，用于生成唯一临时 ID（当无显式 sid 时使用）
     _counter: int = 0
 
     def __init__(self, name: str, persona: str, temperature: float = 0.7, tag: str = "",
@@ -751,7 +746,7 @@ class ExpertAgent:
                  model: str | None = None, api_key: str | None = None,
                  base_url: str | None = None, provider: str | None = None):
         if temp_id is not None:
-            # Explicit temp id from YAML (e.g. "创意专家#temp#1" → temp_id=1)
+            # 来自 YAML 的显式 temp id（如 "创意专家#temp#1" → temp_id=1）
             self.session_id = f"temp#{temp_id}"
         else:
             ExpertAgent._counter += 1
@@ -784,7 +779,7 @@ class ExpertAgent:
         )
 
         if not discussion:
-            # ── Execute mode (requires teamclaw_type JSON protocol, retry=1 for internal agent) ──
+            # ── 执行模式（需要 teamclaw_type JSON 协议） ──
             _EXEC_JSON_HINT = (
                 '\n\n请将你的执行结果用以下 JSON 格式返回'
                 '（不要包含 markdown 代码块标记，不要包含注释）：\n'
@@ -818,7 +813,7 @@ class ExpertAgent:
                 print(f"  [OASIS] ❌ {self.name} error: {e}")
             return
 
-        # ── Discussion mode (original) ──
+        # ── 讨论模式（原始） ──
         posts_text = _format_posts(others) if others else "(还没有其他人发言，你来开启讨论吧)"
         prompt = _build_discuss_prompt(self.title, self.persona, forum.question, posts_text)
         if instruction:
@@ -840,28 +835,25 @@ class ExpertAgent:
 
 
 # ======================================================================
-# Backend 2: SessionExpert — calls mini_timebot /v1/chat/completions
-#   using an existing session_id.  name = "title#session_id"
+# 后端 2: SessionExpert — 调用 mini_timebot /v1/chat/completions
+#   使用已存在的 session_id。name = "title#session_id"
 # ======================================================================
 
 class SessionExpert:
     """
-    Expert backed by a mini_timebot session.
+    由 mini_timebot 会话支持的专家
 
-    Two sub-types determined by session_id format:
-      - "#oasis#" in session_id → oasis-managed session.
-        First round: inject persona as system prompt so the bot knows its
-        discussion identity.  Persona is looked up from preset configs by
-        title, or left empty if not found.
-      - Other session_id → regular agent session.
-        No identity injection; the session's own system prompt defines who
-        it is.  Just send the discussion invitation.
+    根据 session_id 格式决定两种子类型：
+      - session_id 中包含 "#oasis#" → oasis 管理的会话。
+        第一轮：注入 persona 作为系统 prompt，使 bot 知道其讨论身份。
+        Persona 从预设配置中通过 title 查找，若未找到则为空。
+      - 其他 session_id → 常规代理会话。
+        无身份注入；会话自己的系统 prompt 定义其身份。直接发送讨论邀请。
 
-    Sessions are lazily created: first call to the bot API auto-creates the
-    thread in the checkpoint DB.  No separate record table needed.
+    会话惰性创建：首次调用 bot API 时自动在 checkpoint DB 中创建线程。
+    无需单独的记录表。
 
-    Incremental context: first call sends full discussion context; subsequent
-    calls only send new posts since last participation.
+    增量上下文：首次调用发送完整讨论上下文；后续调用只发送自上次参与以来的新帖子。
     """
 
     def __init__(
@@ -928,12 +920,13 @@ class SessionExpert:
         from_round: int | None = None,
     ):
         """
-        Participate in one round.
+        参与一轮讨论。
 
-        discussion=True: forum discussion mode (JSON reply/vote)
-        discussion=False: execute mode — agent just runs the task, output logged to forum
-        visible_authors: (execute mode only) if set, only see posts from these authors (DAG upstream)
-        from_round: (execute mode only) if set, only see posts from this round onward (non-DAG prev round)
+        Args:
+            discussion: True=论坛讨论模式（JSON 格式回复+投票）
+                       False=执行模式，agent 执行任务并将结果输出到论坛
+            visible_authors: 仅执行模式使用。若设置，则只看到这些作者的帖子（DAG 上游）
+            from_round: 仅执行模式使用。若设置，则只看到此轮及之后的帖子（非 DAG 前一轮）
         """
         others = await forum.browse(
             viewer=self.name,
@@ -1134,11 +1127,11 @@ class SessionExpert:
 
 if _ACP_AVAILABLE:
     class _SecureStreamReader(asyncio.StreamReader):
-        """Wraps subprocess stdout, only passing JSON-RPC lines (starts with '{').
+        """包装 subprocess stdout，仅传递以 '{' 开头的 JSON-RPC 行。
 
-        CLI tools (e.g. openclaw/codex acp) may print decorative banners or logs to
-        stdout alongside JSON-RPC messages. This filter discards non-JSON lines
-        so the ACP protocol layer only sees valid messages.
+        CLI 工具（如 openclaw/codex acp）可能会在 stdout 中打印装饰性横幅或日志，
+        同时夹杂 JSON-RPC 消息。此过滤器丢弃非 JSON 行，
+        使 ACP 协议层只看到有效的消息。
         """
         def __init__(self, real_reader, *args, **kwargs):
             super().__init__(*args, **kwargs)
@@ -1154,7 +1147,7 @@ if _ACP_AVAILABLE:
                 continue
 
     class _ACPClient(Client):
-        """ACP protocol callback handler — collects streaming text chunks."""
+        """ACP 协议回调处理器 — 收集流式文本块。"""
         def __init__(self):
             self.chunks: list[str] = []
 
@@ -1170,44 +1163,42 @@ if _ACP_AVAILABLE:
 
 class ExternalExpert:
     """
-    Expert backed by an external OpenAI-compatible API or ACP long-lived connection.
+    由外部 OpenAI 兼容 API 或 ACP 持久连接支持的专家。
 
-    Unlike SessionExpert (which calls the local mini_timebot agent),
-    ExternalExpert directly calls any OpenAI-compatible endpoint (DeepSeek,
-    GPT-4, Moonshot, Ollama, another mini_timebot instance, etc).
+    与 SessionExpert（调用本地 mini_timebot agent）不同，
+    ExternalExpert 直接调用任意 OpenAI 兼容端点（DeepSeek、
+    GPT-4、Moonshot、Ollama、另一个 mini_timebot 实例等）。
 
-    **ACP Agent Support**: When the ``model`` field matches
-    ``agent:<agent_name>`` or ``agent:<agent_name>:<session>``, ACP
-    long-lived subprocess connections are preferred. If ACP is unavailable
-    (binary not found or start failed), falls back to HTTP API when
-    ``api_url`` is configured. The ``tag`` field (e.g. "openclaw", "codex")
-    determines which CLI binary is used for the ACP subprocess. Session
-    defaults to the team name if not specified in the model string.
+    **ACP 代理支持**：当 ``model`` 字段匹配
+    ``agent:<agent_name>`` 或 ``agent:<agent_name>:<session>`` 时，
+    优先使用 ACP 持久子进程连接。如果 ACP 不可用
+    （二进制文件未找到或启动失败），且配置了 ``api_url``，
+    则回退到 HTTP API。``tag`` 字段（如 "openclaw"、"codex"）
+    决定使用哪个 CLI 二进制文件作为 ACP 子进程。
+    如果 model 字符串中未指定 session，默认为团队名称。
 
-    The subprocess is started once during ``acp_start()``, messages are
-    sent via ``acp_send()``, and the process is cleaned up during
-    ``acp_stop()``.
+    子进程在 ``acp_start()`` 期间启动一次，消息通过 ``acp_send()`` 发送，
+    在 ``acp_stop()`` 期间清理。
 
-    Session management is handled by the ACP connection internally —
-    users cannot and do not need to specify session IDs.
+    会话管理由 ACP 连接在内部处理——
+    用户无需也不能指定 session ID。
 
-    The external service is assumed to be **stateful** (maintaining its own
-    conversation history server-side). Therefore this class sends only
-    incremental context: first call sends full forum state + identity;
-    subsequent calls send only new posts since last participation.
-    No local message history is accumulated.
+    外部服务被视为**有状态的**（在服务器端维护自己的
+    对话历史）。因此此类仅发送增量上下文：首次调用发送完整论坛状态 + 身份；
+    后续调用仅发送自上次参与以来的新帖子。
+    不累积本地消息历史。
 
-    Features:
-      - ACP agents: persistent long-lived connection (start/send/stop lifecycle)
-      - HTTP fallback: when ACP unavailable but api_url is configured
-      - Non-agent externals: direct HTTP API call
-      - Incremental context (first call = full, subsequent = delta only)
-      - Identity injection via system prompt on first call (persona from presets)
-    - Works in both discussion mode and execute mode (both require teamclaw_type JSON)
-      - Supports custom headers via YAML for service-specific needs
+    功能特性：
+      - ACP 代理：持久长连接（start/send/stop 生命周期）
+      - HTTP 回退：ACP 不可用但配置了 api_url 时
+      - 非代理外部调用：直接 HTTP API 调用
+      - 增量上下文（首次调用=完整，后续=增量）
+      - 首次调用时通过系统 prompt 注入身份（从预设获取 persona）
+    - 支持讨论模式和执行模式（两者都需要 teamclaw_type JSON）
+      - 支持通过 YAML 配置自定义 headers 以满足服务特定需求
 
-    The external service does NOT need to support session_id or any
-    non-standard fields — just standard /v1/chat/completions.
+    外部服务不需要支持 session_id 或任何非标准字段——
+    只需标准的 /v1/chat/completions。
     """
 
     # Regex to match ACP agent model format: agent:<agent_name> or agent:<agent_name>:<session>
@@ -1345,13 +1336,12 @@ class ExternalExpert:
     # ── ACP long-lived connection lifecycle ──
 
     async def acp_start(self):
-        """Start ACP subprocess and establish persistent connection.
+        """启动 ACP 子进程并建立持久连接。
 
-        This should be called once during engine initialization (before any
-        participate() calls). The subprocess stays alive across multiple
-        send() calls, maintaining conversation context server-side.
+        应在引擎初始化期间调用一次（在任何 participate() 调用之前）。
+        子进程在多次 send() 调用之间保持存活，在服务器端维护对话上下文。
 
-        Call order: acp_start() → [participate() * N] → acp_stop()
+        调用顺序：acp_start() → [participate() * N] → acp_stop()
         """
         if not self._acp_available or not self._is_acp_agent:
             return  # Not an ACP agent, nothing to do
@@ -1409,10 +1399,10 @@ class ExternalExpert:
             await self._acp_cleanup_proc()
 
     async def acp_send(self, message: str) -> str:
-        """Send a message via the ACP persistent connection.
+        """通过 ACP 持久连接发送消息。
 
-        Requires acp_start() to have been called successfully.
-        Returns the agent's response text.
+        需要先成功调用 acp_start()。
+        返回 agent 的响应文本。
         """
         if not self._acp_started or not self._acp_conn:
             raise RuntimeError(f"ACP not started for {self.name}")
@@ -1424,11 +1414,11 @@ class ExternalExpert:
         return self._acp_client.get_and_clear_text()
 
     async def acp_stop(self):
-        """Stop the ACP subprocess and release resources.
+        """停止 ACP 子进程并释放资源。
 
-        Should be called once after all participate() calls are done
-        (typically in engine cleanup / finally block).
-        Safe to call multiple times — subsequent calls are no-ops.
+        应在所有 participate() 调用完成后调用一次
+        （通常在引擎清理 / finally 块中）。
+        可以安全地多次调用——后续调用是空操作。
         """
         if not self._acp_started:
             return
@@ -1438,7 +1428,7 @@ class ExternalExpert:
         await self._acp_cleanup_proc()
 
     async def _acp_cleanup_proc(self):
-        """Internal helper: forcefully clean up the ACP subprocess."""
+        """内部辅助函数：强制清理 ACP 子进程。"""
         proc = self._acp_proc
         if proc is None or proc.returncode is not None:
             return
@@ -1464,18 +1454,18 @@ class ExternalExpert:
             self._acp_client = None
 
     async def _call_api(self, messages: list[dict], timeout_override: float | None = ...) -> str:
-        """Send messages to external API and return the assistant response text.
+        """向外部 API 发送消息并返回 assistant 响应文本。
 
-        For ACP agent-type externals (model="agent:<name>" with tag openclaw/codex/etc):
-          - Prefers ACP persistent connection when available.
-          - Falls back to HTTP API if ACP not started and api_url is configured.
-          - Raises RuntimeError only when neither ACP nor HTTP is available.
+        对于 ACP agent 类型外部调用（model="agent:<name>"，tag 为 openclaw/codex 等）：
+          - 优先使用可用的 ACP 持久连接。
+          - 如果 ACP 未启动且配置了 api_url，回退到 HTTP API。
+          - 仅当 ACP 和 HTTP 都不可用时才抛出 RuntimeError。
 
-        For non-agent externals: direct HTTP API call.
+        对于非 agent 外部调用：直接 HTTP API 调用。
 
         Args:
-            timeout_override: Explicit timeout value. None = no timeout;
-                              ... (default sentinel) = use self.timeout.
+            timeout_override: 显式超时值。None = 无超时；
+                              ...（默认 sentinel）= 使用 self.timeout。
         """
         effective_timeout = self.timeout if timeout_override is ... else timeout_override
 
@@ -1523,7 +1513,7 @@ class ExternalExpert:
             raise RuntimeError(f"API call failed for {self.name}: {api_err}")
 
     def _inject_oasis_reply_instruction(self, messages: list[dict]) -> None:
-        """Append OASIS JSON reply instruction to the last user message (ACP agent only)."""
+        """将 OASIS JSON 回复指令追加到最后一条 user 消息（仅限 ACP agent）。"""
         if not self._is_acp_agent:
             return
         for msg in reversed(messages):
@@ -1532,7 +1522,7 @@ class ExternalExpert:
                 return
 
     def _build_callback_hint(self, forum: DiscussionForum, round_num: int) -> str:
-        """Return the CLI template ACP agents should use for explicit OASIS callback."""
+        """返回 ACP agent 用于显式 OASIS callback 的 CLI 模板。"""
         project_root = os.path.dirname(os.path.dirname(__file__))
         topic_id = shlex.quote(forum.topic_id)
         user_id = shlex.quote(forum.user_id or "anonymous")
@@ -1544,7 +1534,7 @@ class ExternalExpert:
         )
 
     def _compose_acp_prompt(self, messages: list[dict]) -> str:
-        """Compose the transient ACP prompt for one round without replaying old turns."""
+        """为单轮构建瞬态 ACP prompt，不重放旧轮次。"""
         parts: list[str] = []
         for msg in messages:
             content = (msg.get("content") or "").strip()
@@ -1557,7 +1547,7 @@ class ExternalExpert:
         return "\n\n".join(parts).strip()
 
     async def _run_ephemeral_acp_prompt(self, prompt_text: str) -> None:
-        """Dispatch one ACP prompt, then close immediately without waiting for reply."""
+        """分发一个 ACP prompt，然后立即关闭，不等待回复。"""
         if not self._acp_available or not self._acp_bin:
             raise RuntimeError(f"ACP unavailable for {self.name}")
 
@@ -1612,7 +1602,7 @@ class ExternalExpert:
                     print(f"  [OASIS] ⚠️ ACP cleanup error for {self.name}: {cleanup_err}")
 
     def _dispatch_acp_prompt(self, prompt_text: str) -> asyncio.Task:
-        """Start one transient ACP dispatch task and keep a reference until completion."""
+        """启动一个瞬态 ACP 分发任务并保持引用直到完成。"""
         task = asyncio.create_task(self._run_ephemeral_acp_prompt(prompt_text))
         self._acp_dispatch_tasks.add(task)
         task.add_done_callback(lambda t: self._acp_dispatch_tasks.discard(t))
@@ -1624,7 +1614,7 @@ class ExternalExpert:
         messages: list[dict],
         timeout_override: float | None = ...,
     ) -> None:
-        """Dispatch ACP work, then wait until the agent callbacks or times out."""
+        """分发 ACP 工作，然后等待 agent callback 或超时。"""
         effective_timeout = self.timeout if timeout_override is ... else timeout_override
         round_num = forum.current_round
         before_count = await forum.count_posts_by_author(self.name, round_num=round_num)
@@ -1651,15 +1641,15 @@ class ExternalExpert:
 
     @staticmethod
     def _extract_oasis_json(text: str) -> tuple[str, dict | None]:
-        """Try to extract a valid OASIS JSON object from agent reply text.
+        """从 agent 回复文本中尝试提取有效的 OASIS JSON 对象。
 
-        Tolerant parsing: the JSON can appear anywhere in the text surrounded
-        by arbitrary prose.  We look for the first '{' ... '}' that contains
-        a recognised "teamclaw_type" field ("oasis reply" or "oasis choose").
+        宽容解析：JSON 可以出现在文本中的任意位置，被任意散文包围。
+        我们查找第一个包含可识别的 "teamclaw_type" 字段
+        （"oasis reply" 或 "oasis choose"）的 '{' ... '}'。
 
-        Returns (status, parsed_dict):
-          - ("found", dict)   — valid JSON with recognised teamclaw_type extracted
-          - ("missing", None) — no valid JSON found
+        返回 (status, parsed_dict)：
+          - ("found", dict)   — 提取到带有可识别 teamclaw_type 的有效 JSON
+          - ("missing", None) — 未找到有效 JSON
         """
         # Strip [end padding] lines first (they are anti-truncation padding)
         cleaned = ExternalExpert._END_PADDING_RE.sub("", text).strip()
@@ -1699,19 +1689,19 @@ class ExternalExpert:
         return ("missing", None)
 
     async def _call_api_with_oasis_check(self, messages: list[dict], **kwargs) -> str | dict:
-        """Call API up to _OASIS_REPLY_MAX_RETRIES times within one participate turn.
+        """在一个 participate 轮次内最多调用 API _OASIS_REPLY_MAX_RETRIES 次。
 
-        For ACP agents, inject the OASIS JSON protocol instruction, then:
-          1. Strict extraction: look for JSON with recognised "teamclaw_type" → return dict
-          2. Tolerant extraction: try _parse_expert_response (any valid JSON) → return dict
-          3. Both failed → ask agent to retry with correct format
-          4. After all retries exhausted → return raw text of the LAST reply
+        对于 ACP agent，注入 OASIS JSON 协议指令，然后：
+          1. 严格提取：查找带有可识别的 "teamclaw_type" 的 JSON → 返回 dict
+          2. 宽容提取：尝试 _parse_expert_response（任意有效 JSON）→ 返回 dict
+          3. 两者都失败 → 请求 agent 以正确格式重试
+          4. 所有重试耗尽 → 返回最后一条回复的原始文本
 
-        This "tolerant-first" strategy avoids wasting retries when the agent
-        returns valid JSON that simply lacks the teamclaw_type field.
+        这种"宽容优先"策略避免了当 agent 返回有效 JSON
+       （只是缺少 teamclaw_type 字段）时浪费重试次数。
 
-        No cross-reply buffering: each retry is independent.
-        Each participate() call is independent; no state carries across rounds.
+        无跨回复缓冲：每次重试都是独立的。
+        每个 participate() 调用都是独立的；跨轮次无状态携带。
         """
         if not self._is_acp_agent:
             return await self._call_api(messages, **kwargs)
@@ -1771,6 +1761,15 @@ class ExternalExpert:
         visible_authors: set[str] | None = None,
         from_round: int | None = None,
     ):
+        """
+        参与一轮讨论（外部 API 或 ACP 代理模式）。
+
+        Args:
+            discussion: True=论坛讨论模式（JSON 格式回复+投票）
+                       False=执行模式，agent 执行任务并将结果输出到论坛
+            visible_authors: 仅执行模式使用。若设置，则只看到这些作者的帖子（DAG 上游）
+            from_round: 仅执行模式使用。若设置，则只看到此轮及之后的帖子（非 DAG 前一轮）
+        """
         others = await forum.browse(
             viewer=self.name,
             exclude_self=True,

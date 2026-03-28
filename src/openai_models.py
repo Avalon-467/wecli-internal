@@ -1,3 +1,12 @@
+"""
+OpenAI API 数据模型模块
+
+定义 OpenAI 兼容 API 的请求/响应数据结构：
+- ChatMessage / ChatMessageContent：聊天消息格式
+- ChatCompletionRequest：聊天补全请求
+- OpenAIExecutionContext：执行上下文（dataclass）
+"""
+
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -41,6 +50,7 @@ class ChatCompletionRequest(BaseModel):
 
 @dataclass
 class OpenAIExecutionContext:
+    """聊天补全执行上下文（dataclass）"""
     user_id: str
     session_id: str
     thread_id: str

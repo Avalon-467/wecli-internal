@@ -1,5 +1,11 @@
-# 
+"""
+定时任务调度服务模块
 
+提供基于 cron 表达式的定时任务管理：
+- 添加/删除/列出定时任务
+- 持久化任务到 JSON 文件
+- 调度时间到达时向 Agent 发送 HTTP 触发请求
+"""
 
 import os
 import uuid
@@ -25,7 +31,7 @@ load_dotenv(dotenv_path=os.path.join(root_dir, "config", ".env"))
 
 
 def _server_host() -> str:
-    """Bind address for the scheduler. Default localhost; set TEAMCLAW_SERVER_HOST=0.0.0.0 to expose on all interfaces."""
+    """获取调度器绑定地址。默认为 localhost；设置 TEAMCLAW_SERVER_HOST=0.0.0.0 可暴露到所有接口。"""
     explicit_host = os.getenv("TEAMCLAW_SERVER_HOST", "").strip()
     if explicit_host:
         return explicit_host
@@ -36,25 +42,27 @@ os.makedirs(os.path.dirname(TASKS_FILE), exist_ok=True)
 
 # --- JSON 持久化 ---
 def load_tasks() -> dict:
-    """从 JSON 文件加载任务配置"""
+    """从 JSON 文件加载任务配置。"""
     if os.path.exists(TASKS_FILE):
         with open(TASKS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
 
 def save_tasks(tasks: dict):
-    """保存任务配置到 JSON 文件"""
+    """保存任务配置到 JSON 文件。"""
     with open(TASKS_FILE, "w", encoding="utf-8") as f:
         json.dump(tasks, f, ensure_ascii=False, indent=4)
 
 # --- 数据模型 ---
 class CronTask(BaseModel):
+    """Cron 定时任务模型"""
     user_id: str
     cron: str  # 格式: "分 时 日 月 周"
     text: str
     session_id: str = "default"
 
 class TaskResponse(BaseModel):
+    """任务响应模型"""
     task_id: str
     user_id: str
     cron: str
@@ -81,7 +89,7 @@ def _parse_cron(cron_expr: str) -> list[str]:
     return parts
 
 async def trigger_agent(user_id: str, text: str, session_id: str = "default"):
-    """到达定时时间，向 Agent 发送 HTTP 请求"""
+    """到达定时时间，向 Agent 发送 HTTP 请求。"""
     async with httpx.AsyncClient() as client:
         try:
             resp = await client.post(AGENT_URL, json={
@@ -94,12 +102,12 @@ async def trigger_agent(user_id: str, text: str, session_id: str = "default"):
             print(f"[{datetime.now()}] 任务触发失败: {e}")
 
 def restore_tasks():
-    """从 JSON 文件恢复所有定时任务到调度器"""
+    """从 JSON 文件恢复所有定时任务到调度器。"""
     tasks = load_tasks()
     if not tasks:
         print("📭 无已保存的定时任务")
         return
-    
+
     restored = 0
     for task_id, info in tasks.items():
         try:
@@ -116,7 +124,7 @@ def restore_tasks():
             print(f"   - [ID: {task_id}] 用户: {info['user_id']}, cron: {info['cron']}, session: {info.get('session_id', 'default')}, 内容: {info['text']}")
         except Exception as e:
             print(f"   ⚠️ 恢复任务 {task_id} 失败: {e}")
-    
+
     print(f"✅ 已从 {TASKS_FILE} 恢复 {restored} 个定时任务")
 
 

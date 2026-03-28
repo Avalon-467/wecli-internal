@@ -1,3 +1,13 @@
+"""
+主 Agent 服务入口模块
+
+FastAPI 应用入口，整合所有路由和服务：
+- 初始化日志和请求 ID 中间件
+- 初始化数据库和用户认证
+- 注册所有 API 路由（session、group、system、settings、ops、openai）
+- 提供 CORS 支持
+"""
+
 import os
 import secrets
 import uuid

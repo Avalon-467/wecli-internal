@@ -1,6 +1,6 @@
 # TeamClaw Documentation Index
 
-This repository now uses a **progressive-disclosure** documentation layout:
+This repository uses a **progressive-disclosure** documentation layout:
 
 1. `SKILL.md` is the entrypoint for agents and operators.
 2. This file routes the current task to the right doc.
@@ -39,7 +39,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 
 ### Product / Orientation
 
-- [`overview.md`](./overview.md): short explanation of what TeamClaw is and how people use it
+- [`overview.md`](./overview.md): brief explanation of what TeamClaw is and how people use it
 - [`../README.md`](../README.md): user-facing overview, highlights, and public-facing narrative
 
 ### Operator / Builder Guides
@@ -112,4 +112,4 @@ The important split is:
 - `docs/oasis-reference.md` / `docs/runtime-reference.md`: extracted deep dives that no longer need to bloat the README
 - `docs/repo-index.md`: code and data index
 
-That keeps `SKILL.md` short enough for agents while still making the full repository discoverable.
+This keeps `SKILL.md` short enough for agents while still making the full repository discoverable.

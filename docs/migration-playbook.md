@@ -200,7 +200,7 @@ uv run scripts/cli.py -u Avalon_01 openclaw sessions
 
 ### Agent 服务
 
-- [ ] `uv run scripts/cli.py status` — 3 个服务都 ✅
+- [ ] `uv run scripts/cli.py status` — 3 个服务都正常
 - [ ] `sessions` — 会话列表正常
 - [ ] `sessions-status` — 会话状态正常
 - [ ] `settings` — 设置读取正常

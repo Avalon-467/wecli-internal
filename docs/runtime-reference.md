@@ -1,6 +1,6 @@
 # Runtime Reference
 
-This page collects the runtime-oriented technical details that do not need to live in `README.md`.
+This page collects runtime-oriented technical details that do not belong in `README.md`.
 
 Use it when you need:
 

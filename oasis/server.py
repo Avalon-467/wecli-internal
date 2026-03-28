@@ -1,12 +1,11 @@
 """
-OASIS Forum - FastAPI Server
+OASIS Forum - FastAPI 服务器
 
-A standalone discussion forum service where resident expert agents
-debate user-submitted questions in parallel.
+一个独立的讨论论坛服务，常驻专家代理并行辩论用户提交的问题。
 
-Start with:
+启动方式：
     uvicorn oasis.server:app --host 0.0.0.0 --port 51202
-    or
+    或
     python -m oasis.server
 """
 
@@ -54,7 +53,7 @@ load_dotenv(dotenv_path=env_path)
 
 
 def _server_host() -> str:
-    """Expose services to the Windows host when running inside WSL."""
+    """在 WSL 内运行时将服务暴露给 Windows 主机。"""
     explicit_host = os.getenv("TEAMCLAW_SERVER_HOST", "").strip()
     if explicit_host:
         return explicit_host
@@ -62,11 +61,11 @@ def _server_host() -> str:
 
 
 def _get_env(key: str, default: str = "") -> str:
-    """Read from os.environ first; fall back to .env file if missing.
+    """优先从 os.environ 读取；缺失时回退到 .env 文件。
 
-    configure.py's set_env() writes to .env but does NOT update
-    os.environ in *this* process, so a freshly-written value might
-    only exist on disk.  Re-read the file as a fallback.
+    configure.py 的 set_env() 写入 .env 但不会更新当前进程中的
+    os.environ，所以新写入的值可能只存在于磁盘上。
+    作为回退，重新读取文件。
     """
     val = os.getenv(key, "")
     if val:
@@ -133,7 +132,7 @@ def _get_forum_or_404(topic_id: str) -> DiscussionForum:
 
 
 def _preload_openclaw_skills():
-    """Preload OpenClaw skills information at startup to reduce latency."""
+    """在启动时预加载 OpenClaw skills 信息以减少延迟。"""
     global _openclaw_skills_cache, _openclaw_managed_skills_dir, _openclaw_bundled_skills
     
     openclaw_bin = _resolve_openclaw_bin()
@@ -184,7 +183,7 @@ def _preload_openclaw_skills():
 
 
 def _get_complete_skills_info():
-    """Get complete skills information combining all three sources."""
+    """获取合并三个来源的完整 skills 信息。"""
     return {
         "workspace_dir": _get_openclaw_workspace_path(),
         "managed_skills_dir": _openclaw_managed_skills_dir,
@@ -195,7 +194,7 @@ def _get_complete_skills_info():
 
 
 def _check_owner(forum: DiscussionForum, user_id: str):
-    """Verify the requester owns this discussion."""
+    """验证请求者是否拥有此讨论。"""
     if forum.user_id != user_id:
         raise HTTPException(403, "You do not own this discussion")
 
@@ -230,7 +229,7 @@ app = FastAPI(
 # Background task runner
 # ------------------------------------------------------------------
 async def _run_discussion(topic_id: str, engine: DiscussionEngine):
-    """Run a discussion engine in the background, then fire callback if configured."""
+    """在后台运行讨论引擎，然后如果配置了 callback 则触发。"""
     forum = discussions.get(topic_id)
     try:
         await engine.run()
@@ -277,7 +276,7 @@ async def _run_discussion(topic_id: str, engine: DiscussionEngine):
 
 @app.post("/topics", response_model=dict)
 async def create_topic(req: CreateTopicRequest):
-    """Create a new discussion topic. Returns topic_id for tracking."""
+    """创建新的讨论主题。返回 topic_id 用于跟踪。"""
     topic_id = str(uuid.uuid4())[:8]
 
     forum = DiscussionForum(
@@ -323,7 +322,7 @@ async def create_topic(req: CreateTopicRequest):
 
 @app.delete("/topics/{topic_id}")
 async def cancel_topic(topic_id: str, user_id: str = Query(...)):
-    """Force-cancel a running discussion."""
+    """强制取消正在运行的讨论。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
 
@@ -344,7 +343,7 @@ async def cancel_topic(topic_id: str, user_id: str = Query(...)):
 
 @app.post("/topics/{topic_id}/purge")
 async def purge_topic(topic_id: str, user_id: str = Query(...)):
-    """Permanently delete a discussion record."""
+    """永久删除讨论记录。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
 
@@ -369,7 +368,7 @@ async def purge_topic(topic_id: str, user_id: str = Query(...)):
 
 @app.delete("/topics")
 async def purge_all_topics(user_id: str = Query(...)):
-    """Delete all topics for a specific user."""
+    """删除特定用户的所有主题。"""
     global discussions, engines, tasks
 
     to_delete = [
@@ -403,7 +402,7 @@ async def purge_all_topics(user_id: str = Query(...)):
 
 @app.post("/topics/{topic_id}/posts", response_model=PostInfo)
 async def add_manual_post(topic_id: str, req: ManualPostRequest):
-    """Inject a live user post into a running discussion."""
+    """向正在运行的讨论中注入实时用户帖子。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, req.user_id)
 
@@ -435,7 +434,7 @@ async def add_manual_post(topic_id: str, req: ManualPostRequest):
 
 @app.post("/topics/{topic_id}/callback", response_model=dict)
 async def add_agent_callback(topic_id: str, req: AgentCallbackRequest):
-    """Apply a structured OASIS callback submitted by an agent itself."""
+    """应用 agent 自身提交的结构化 OASIS callback。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, req.user_id)
 
@@ -478,7 +477,7 @@ async def add_agent_callback(topic_id: str, req: AgentCallbackRequest):
 
 @app.get("/topics/{topic_id}", response_model=TopicDetail)
 async def get_topic(topic_id: str, user_id: str = Query(...)):
-    """Get full discussion detail."""
+    """获取完整讨论详情。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
 
@@ -519,7 +518,7 @@ async def get_topic(topic_id: str, user_id: str = Query(...)):
 
 @app.get("/topics/{topic_id}/stream")
 async def stream_topic(topic_id: str, user_id: str = Query(...)):
-    """SSE stream for real-time discussion updates."""
+    """用于实时讨论更新的 SSE 流。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
 
@@ -586,7 +585,7 @@ async def stream_topic(topic_id: str, user_id: str = Query(...)):
 
 @app.get("/topics", response_model=list[TopicSummary])
 async def list_topics(user_id: str = Query(...)):
-    """List discussion topics for a specific user."""
+    """列出特定用户的讨论主题。"""
     items = []
     for f in discussions.values():
         if f.user_id != user_id:
@@ -609,7 +608,7 @@ async def list_topics(user_id: str = Query(...)):
 
 @app.get("/topics/{topic_id}/conclusion")
 async def get_conclusion(topic_id: str, user_id: str = Query(...), timeout: int = 300):
-    """Get the final conclusion (blocks until discussion finishes)."""
+    """获取最终结论（阻塞直到讨论完成）。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
 
@@ -648,7 +647,7 @@ async def get_conclusion(topic_id: str, user_id: str = Query(...), timeout: int 
 
 @app.get("/experts")
 async def list_experts(user_id: str = "", team: str = ""):
-    """List all available expert agents (public + agency + user custom + team)."""
+    """列出所有可用的专家代理（公共 + agency + 用户自定义 + 团队）。"""
     from oasis.experts import get_all_experts
     configs = get_all_experts(user_id or None, team=team)
     result = []
@@ -686,9 +685,9 @@ async def list_experts(user_id: str = "", team: str = ""):
 
 @app.get("/sessions/oasis")
 async def list_oasis_sessions(user_id: str = Query("")):
-    """List all oasis-managed sessions by scanning the agent checkpoint DB.
+    """通过扫描 agent checkpoint DB 列出所有 oasis 管理的会话。
 
-    Query param: user_id (optional). If provided, only sessions for that user are returned.
+    查询参数：user_id（可选）。如果提供，只返回该用户的会话。
     """
     db_path = os.path.join(_project_root, "data", "agent_memory.db")
     if not os.path.exists(db_path):
@@ -767,7 +766,7 @@ def _workflow_yaml_dir(user_id: str, team: str = "") -> str:
 
 @app.post("/workflows")
 async def save_workflow(req: WorkflowSaveRequest):
-    """Save a YAML workflow under data/user_files/{user}/[teams/{team}/]oasis/yaml/."""
+    """将 YAML 工作流保存到 data/user_files/{user}/[teams/{team}/]oasis/yaml/。"""
     user = req.user_id
     name = req.name
     if not name.endswith((".yaml", ".yml")):
@@ -824,7 +823,7 @@ class LayoutFromYamlRequest(BaseModel):
 
 @app.post("/layouts/from-yaml")
 async def layouts_from_yaml(req: LayoutFromYamlRequest):
-    """Generate a layout from YAML on-the-fly (no file saved; layout is ephemeral)."""
+    """动态从 YAML 生成布局（不保存文件；布局是临时的）。"""
     user = req.user_id
     yaml_src = req.yaml_source
     yaml_content = ""
@@ -925,8 +924,8 @@ _IS_WINDOWS = platform.system().lower() == "windows"
 
 
 def _tunnel_running() -> tuple[bool, int | None]:
-    """Check if the cloudflare tunnel process is alive.
-    Cleans up stale PID file if the process is dead."""
+    """检查 cloudflare tunnel 进程是否存活。
+    如果进程已死，清理过期的 PID 文件。"""
     if not os.path.isfile(_TUNNEL_PIDFILE):
         return False, None
     try:
@@ -954,10 +953,10 @@ def _tunnel_running() -> tuple[bool, int | None]:
 
 @app.get("/publicnet/info")
 async def publicnet_info():
-    """Return public network info: tunnel status, public domain, ports, etc.
+    """返回公共网络信息：tunnel 状态、公共域名、端口等。
 
-    This is the canonical way for agents / bots to discover the public URL
-    without needing direct access to .env files.
+    这是 agent / bot 发现公共 URL 的规范方式，
+    无需直接访问 .env 文件。
     """
     running, pid = _tunnel_running()
     domain = ""

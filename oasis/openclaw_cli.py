@@ -1,3 +1,9 @@
+"""
+OpenClaw CLI 接口封装
+
+提供与 openclaw CLI 工具交互的辅助函数。
+"""
+
 import json
 import os
 import subprocess
@@ -9,6 +15,7 @@ logger = get_logger("oasis.openclaw_cli")
 
 
 def _parse_first_json_document(raw: str):
+    """从原始输出中解析第一个 JSON 对象（字典或数组）"""
     if not raw:
         return None
     idx = raw.find("{")
@@ -26,6 +33,7 @@ def _parse_first_json_document(raw: str):
 
 
 def fetch_openclaw_full_config(openclaw_bin: Optional[str]) -> Optional[dict]:
+    """获取 openclaw 的完整代理配置"""
     if not openclaw_bin:
         return None
     try:
@@ -45,6 +53,7 @@ def fetch_openclaw_full_config(openclaw_bin: Optional[str]) -> Optional[dict]:
 
 
 def build_agent_detail(agent_cfg: dict, defaults: dict) -> dict:
+    """根据代理配置和默认值构建详细的代理信息"""
     agent_id = agent_cfg.get("id", "")
     tools_cfg = agent_cfg.get("tools", {})
     profile = tools_cfg.get("profile", "")
@@ -78,6 +87,7 @@ def build_agent_detail(agent_cfg: dict, defaults: dict) -> dict:
 
 
 def get_openclaw_default_workspace(openclaw_bin: Optional[str]) -> Optional[str]:
+    """获取 openclaw 的默认工作区路径"""
     if not openclaw_bin:
         return None
     try:
@@ -96,6 +106,7 @@ def get_openclaw_default_workspace(openclaw_bin: Optional[str]) -> Optional[str]
 
 
 def get_openclaw_workspace_path(openclaw_bin: Optional[str]) -> Optional[str]:
+    """获取 openclaw 工作区路径（优先从配置读取，否则查找默认路径）"""
     if openclaw_bin:
         try:
             result = subprocess.run(
@@ -112,6 +123,7 @@ def get_openclaw_workspace_path(openclaw_bin: Optional[str]) -> Optional[str]:
         except Exception:
             pass
 
+    # 默认路径列表
     default_paths = [
         os.path.expanduser("~/.openclaw/workspace"),
         os.path.expanduser("~/.moltbot/workspace"),
@@ -125,6 +137,7 @@ def get_openclaw_workspace_path(openclaw_bin: Optional[str]) -> Optional[str]:
 
 
 def fetch_openclaw_channels(openclaw_bin: Optional[str]) -> Optional[dict]:
+    """获取 openclaw 的频道列表"""
     if not openclaw_bin:
         return None
     try:

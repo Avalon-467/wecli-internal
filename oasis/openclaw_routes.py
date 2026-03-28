@@ -30,7 +30,7 @@ _openclaw_skills_cache: dict = {}
 _openclaw_managed_skills_dir: str = ""
 _openclaw_bundled_skills: list = []
 
-# --- 静态常量 ---
+# --- 静态常量：核心文件列表 ---
 _OPENCLAW_CORE_FILES = [
     "IDENTITY.md",
     "TOOLS.md",
@@ -40,6 +40,7 @@ _OPENCLAW_CORE_FILES = [
     ".claude/CLAUDE.md",
 ]
 
+# 工具分组定义
 _OPENCLAW_TOOL_GROUPS = {
     "code": {
         "description": "Code editing (Read/Write/Edit)",
@@ -59,6 +60,7 @@ _OPENCLAW_TOOL_GROUPS = {
     },
 }
 
+# 工具配置文件
 _OPENCLAW_TOOL_PROFILES = {
     "safe": {"description": "Read-only (no writes)", "groups": ["code"]},
     "default": {"description": "Standard development", "groups": ["code", "terminal"]},
@@ -90,22 +92,27 @@ def init_openclaw_routes(
 # ============================================================
 
 def _fetch_config() -> dict | None:
+    """获取 openclaw 完整配置"""
     return fetch_openclaw_full_config(_openclaw_bin)
 
 
 def _build_detail(agent_cfg: dict, defaults: dict) -> dict:
+    """构建代理详情"""
     return build_agent_detail(agent_cfg, defaults)
 
 
 def _get_default_workspace() -> str | None:
+    """获取默认工作区路径"""
     return get_openclaw_default_workspace(_openclaw_bin)
 
 
 def _get_workspace_path():
+    """获取工作区路径"""
     return get_openclaw_workspace_path(_openclaw_bin)
 
 
 def _get_agents_from_config() -> list[dict] | None:
+    """从配置中获取代理列表"""
     full_config = _fetch_config()
     if full_config is None:
         return None
@@ -131,7 +138,7 @@ def _get_agents_from_config() -> list[dict] | None:
 
 @router.get("/sessions/openclaw")
 async def list_openclaw_agents(filter: str = Query("")):
-    """列出 OpenClaw agents。"""
+    """列出 OpenClaw agents"""
     full_config = _fetch_config()
     if full_config is None:
         return {"agents": [], "available": False,
@@ -175,7 +182,7 @@ async def list_openclaw_agents(filter: str = Query("")):
 
 @router.get("/sessions/openclaw/default-workspace")
 async def get_openclaw_default_workspace_route():
-    """返回默认 workspace 路径。"""
+    """返回默认 workspace 路径"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
     default_ws = _get_default_workspace()
@@ -187,25 +194,25 @@ async def get_openclaw_default_workspace_route():
 
 @router.post("/sessions/openclaw/add")
 async def add_openclaw_agent(req: Request):
-    """创建新 OpenClaw agent。"""
+    """创建新 OpenClaw agent"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
 
     body = await req.json()
-    name = (body.get("name") or "").strip()
-    if not name:
+    agent_name = (body.get("name") or "").strip()
+    if not agent_name:
         return JSONResponse({"ok": False, "error": "Agent name is required"}, status_code=400)
 
     import re
-    if not re.match(r'^[a-zA-Z0-9_-]+$', name):
+    if not re.match(r'^[a-zA-Z0-9_-]+$', agent_name):
         return JSONResponse(
             {"ok": False, "error": "Agent name can only contain letters, numbers, underscores and hyphens"},
             status_code=400,
         )
 
     existing = _get_agents_from_config()
-    if existing and any(a.get("name") == name for a in existing):
-        return JSONResponse({"ok": False, "error": f"Agent '{name}' already exists"}, status_code=409)
+    if existing and any(a.get("name") == agent_name for a in existing):
+        return JSONResponse({"ok": False, "error": f"Agent '{agent_name}' already exists"}, status_code=409)
 
     custom_ws = (body.get("workspace") or "").strip()
     if custom_ws:
@@ -214,28 +221,28 @@ async def add_openclaw_agent(req: Request):
         default_ws = _get_default_workspace()
         if default_ws:
             parent_dir = os.path.dirname(default_ws.rstrip("/"))
-            new_workspace = os.path.join(parent_dir, f"workspace-{name}")
+            new_workspace = os.path.join(parent_dir, f"workspace-{agent_name}")
         else:
-            new_workspace = os.path.expanduser(f"~/workspace-{name}")
+            new_workspace = os.path.expanduser(f"~/workspace-{agent_name}")
 
     try:
         result = subprocess.run(
-            [_openclaw_bin, "agents", "add", name, "--workspace", new_workspace, "--non-interactive"],
+            [_openclaw_bin, "agents", "add", agent_name, "--workspace", new_workspace, "--non-interactive"],
             capture_output=True, text=True, timeout=30,
         )
         if result.returncode != 0:
             err_msg = (result.stderr or result.stdout or "Unknown error").strip()[:500]
             return JSONResponse({"ok": False, "error": err_msg}, status_code=500)
 
-        return {"ok": True, "name": name, "workspace": new_workspace,
-                "message": f"Agent '{name}' created successfully"}
+        return {"ok": True, "name": agent_name, "workspace": new_workspace,
+                "message": f"Agent '{agent_name}' created successfully"}
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
 @router.get("/sessions/openclaw/workspace-files")
 async def list_openclaw_workspace_files(workspace: str = Query(...)):
-    """列出 workspace 中的文件。"""
+    """列出 workspace 中的文件"""
     ws_path = os.path.expanduser(workspace)
     if not os.path.isdir(ws_path):
         return JSONResponse({"ok": False, "error": "Workspace not found"}, status_code=404)
@@ -271,7 +278,7 @@ async def list_openclaw_workspace_files(workspace: str = Query(...)):
 
 @router.get("/sessions/openclaw/workspace-file")
 async def read_openclaw_workspace_file(workspace: str = Query(...), filename: str = Query(...)):
-    """读取 workspace 中的文件内容。"""
+    """读取 workspace 中的文件内容"""
     ws_path = os.path.expanduser(workspace)
     file_path = os.path.join(ws_path, filename)
     if not os.path.isfile(file_path):
@@ -286,7 +293,7 @@ async def read_openclaw_workspace_file(workspace: str = Query(...), filename: st
 
 @router.post("/sessions/openclaw/workspace-file")
 async def write_openclaw_workspace_file(req: Request):
-    """写入 workspace 中的文件内容。"""
+    """写入 workspace 中的文件内容"""
     body = await req.json()
     workspace = (body.get("workspace") or "").strip()
     filename = (body.get("filename") or "").strip()
@@ -309,7 +316,7 @@ async def write_openclaw_workspace_file(req: Request):
 
 @router.get("/sessions/openclaw/agent-detail")
 async def get_openclaw_agent_detail(name: str = Query(...)):
-    """返回单个 agent 的详细配置和可用技能。"""
+    """返回单个 agent 的详细配置和可用技能"""
     config = _fetch_config()
     defaults = config.get("defaults", {}) if config else {}
     agent_list = config.get("list", []) if config else []
@@ -341,10 +348,11 @@ async def get_openclaw_agent_detail(name: str = Query(...)):
     if detail is None:
         return JSONResponse({"ok": False, "error": f"Agent '{name}' not found"}, status_code=404)
 
-    # 收集所有可用技能（3 来源）
+    # 收集所有可用技能（3 个来源）
     all_skills = []
     workspace_path = detail.get("workspace") or _get_workspace_path()
 
+    # Workspace 技能
     if workspace_path:
         skills_dir = os.path.join(workspace_path, "skills")
         if os.path.isdir(skills_dir):
@@ -353,6 +361,7 @@ async def get_openclaw_agent_detail(name: str = Query(...)):
                 if os.path.isdir(item_path):
                     all_skills.append({"name": item, "eligible": True, "source": "workspace", "path": item_path})
 
+    # 托管技能
     if _openclaw_managed_skills_dir and os.path.isdir(_openclaw_managed_skills_dir):
         existing = {s["name"] for s in all_skills}
         for item in os.listdir(_openclaw_managed_skills_dir):
@@ -361,6 +370,7 @@ async def get_openclaw_agent_detail(name: str = Query(...)):
                 if os.path.isdir(item_path):
                     all_skills.append({"name": item, "eligible": True, "source": "managed", "path": item_path})
 
+    # 内置技能
     existing = {s["name"] for s in all_skills}
     for bs in _openclaw_bundled_skills:
         skill_name = bs.get("name", "")
@@ -380,7 +390,7 @@ async def get_openclaw_agent_detail(name: str = Query(...)):
 
 @router.get("/sessions/openclaw/skills")
 async def list_openclaw_skills(name: str = Query("", description="Agent name to filter effective skills")):
-    """返回可用的 OpenClaw 技能列表。"""
+    """返回可用的 OpenClaw 技能列表"""
     try:
         skills = []
         agent_workspace = None
@@ -402,7 +412,7 @@ async def list_openclaw_skills(name: str = Query("", description="Agent name to 
 
         workspace = agent_workspace or _get_workspace_path()
 
-        # Workspace skills
+        # Workspace 技能
         if workspace:
             skills_dir = os.path.join(workspace, "skills")
             if os.path.isdir(skills_dir):
@@ -411,7 +421,7 @@ async def list_openclaw_skills(name: str = Query("", description="Agent name to 
                     if os.path.isdir(item_path):
                         skills.append({"name": item, "eligible": True, "source": "workspace", "path": item_path})
 
-        # Managed skills
+        # 托管技能
         if _openclaw_managed_skills_dir and os.path.isdir(_openclaw_managed_skills_dir):
             existing = {s["name"] for s in skills}
             for item in os.listdir(_openclaw_managed_skills_dir):
@@ -420,7 +430,7 @@ async def list_openclaw_skills(name: str = Query("", description="Agent name to 
                     if os.path.isdir(item_path):
                         skills.append({"name": item, "eligible": True, "source": "managed", "path": item_path})
 
-        # Bundled skills
+        # 内置技能
         existing = {s["name"] for s in skills}
         for bs in _openclaw_bundled_skills:
             skill_name = bs.get("name", "")
@@ -432,7 +442,7 @@ async def list_openclaw_skills(name: str = Query("", description="Agent name to 
                     "missing": bs.get("missing", {}),
                 })
 
-        # Filter by agent skills config
+        # 按代理技能配置过滤
         if agent_skills_cfg is not None:
             allowed = set(agent_skills_cfg)
             skills = [s for s in skills if s["name"] in allowed]
@@ -445,13 +455,13 @@ async def list_openclaw_skills(name: str = Query("", description="Agent name to 
 
 @router.get("/sessions/openclaw/skills-info")
 async def list_openclaw_skills_info():
-    """返回缓存的完整技能信息。"""
+    """返回缓存的完整技能信息"""
     return {"ok": True, "skills": _openclaw_skills_cache}
 
 
 @router.get("/sessions/openclaw/tool-groups")
 async def list_openclaw_tool_groups():
-    """返回可用的工具组和配置文件（静态元数据）。
+    """返回可用的工具组和配置文件（静态元数据）
 
     groups 的值为工具名数组，前端通过 for (const tn of tools) 遍历。
     """
@@ -464,7 +474,7 @@ async def list_openclaw_tool_groups():
 
 @router.post("/sessions/openclaw/update-config")
 async def update_openclaw_agent_config(req: Request):
-    """更新 agent 的 skills/tools 配置。"""
+    """更新 agent 的 skills/tools 配置"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
 
@@ -522,6 +532,7 @@ async def update_openclaw_agent_config(req: Request):
 
     errors = []
 
+    # 更新 skills 配置
     if "skills" in body:
         skills_val = body["skills"]
         if skills_val is None:
@@ -547,6 +558,7 @@ async def update_openclaw_agent_config(req: Request):
             except Exception as e:
                 errors.append(f"skills: {e}")
 
+    # 更新 tools 配置
     if "tools" in body:
         tools = body["tools"]
         if isinstance(tools, dict):
@@ -567,12 +579,12 @@ async def update_openclaw_agent_config(req: Request):
 
 
 # ------------------------------------------------------------------
-# Channels + Agent binding
+# 频道 + 代理绑定
 # ------------------------------------------------------------------
 
 @router.get("/sessions/openclaw/channels")
 async def list_openclaw_channels():
-    """返回所有频道及其账号。"""
+    """返回所有频道及其账号"""
     data = fetch_openclaw_channels(_openclaw_bin)
     if data is None:
         return JSONResponse({"ok": False, "error": "Cannot read openclaw channels"}, status_code=500)
@@ -597,7 +609,7 @@ async def list_openclaw_channels():
 
 @router.get("/sessions/openclaw/agent-bindings")
 async def get_openclaw_agent_bindings(agent: str = Query(...)):
-    """获取 agent 的频道绑定。"""
+    """获取 agent 的频道绑定"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
     try:
@@ -652,7 +664,7 @@ async def get_openclaw_agent_bindings(agent: str = Query(...)):
 
 @router.post("/sessions/openclaw/agent-bind")
 async def openclaw_agent_bind(req: Request):
-    """绑定或解绑频道到 agent。"""
+    """绑定或解绑频道到 agent"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
 
@@ -679,12 +691,12 @@ async def openclaw_agent_bind(req: Request):
 
 
 # ------------------------------------------------------------------
-# OpenClaw agent snapshot
+# OpenClaw agent 快照
 # ------------------------------------------------------------------
 
 @router.get("/sessions/openclaw/agent-snapshot")
 async def export_openclaw_agent_snapshot(name: str = Query(...)):
-    """导出 agent 完整快照（配置 + workspace 文件）。"""
+    """导出 agent 完整快照（配置 + workspace 文件）"""
     config = _fetch_config()
     defaults = config.get("defaults", {}) if config else {}
     agent_list = config.get("list", []) if config else []
@@ -742,7 +754,7 @@ async def export_openclaw_agent_snapshot(name: str = Query(...)):
 
 @router.post("/sessions/openclaw/agent-restore")
 async def restore_openclaw_agent_snapshot(req: Request):
-    """从快照恢复 agent（创建 + 配置 + 写入 workspace 文件）。"""
+    """从快照恢复 agent（创建 + 配置 + 写入 workspace 文件）"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
 
@@ -757,7 +769,7 @@ async def restore_openclaw_agent_snapshot(req: Request):
 
     errors = []
 
-    # Step 1: 检查 agent 是否存在，不存在则创建
+    # 步骤 1: 检查 agent 是否存在，不存在则创建
     existing = _get_agents_from_config() or []
     agent_exists = any(a.get("name") == agent_name for a in existing)
     workspace = ""
@@ -791,7 +803,7 @@ async def restore_openclaw_agent_snapshot(req: Request):
                 workspace = a.get("workspace", "")
                 break
 
-    # Step 2: 更新 skills/tools 配置
+    # 步骤 2: 更新 skills/tools 配置
     if snapshot_config:
         config = _fetch_config()
         agent_list = config.get("list", []) if config else []
@@ -847,7 +859,7 @@ async def restore_openclaw_agent_snapshot(req: Request):
             except Exception as e:
                 errors.append(f"Set tools failed: {e}")
 
-    # Step 3: 写入 workspace 文件
+    # 步骤 3: 写入 workspace 文件
     if workspace and snapshot_files:
         ws_path = os.path.expanduser(workspace)
         os.makedirs(ws_path, exist_ok=True)
@@ -871,7 +883,7 @@ async def restore_openclaw_agent_snapshot(req: Request):
 
 @router.get("/sessions/openclaw/remove")
 async def remove_openclaw_agent(name: str = Query(...)):
-    """删除 OpenClaw agent。"""
+    """删除 OpenClaw agent"""
     if not _openclaw_bin:
         return JSONResponse({"ok": False, "error": "openclaw CLI not available"}, status_code=500)
     agent_name = (name or "").strip()

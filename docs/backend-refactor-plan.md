@@ -75,10 +75,10 @@ Use layered boundaries per service:
 
 ## Progress Snapshot
 
-- Phase 1 ✅ done:
+- Phase 1 done:
   - Auth helpers extracted to `src/user_auth.py`.
   - `.env` settings logic extracted to `src/env_settings.py`.
-- Phase 2 ✅ done:
+- Phase 2 done:
   - Group chat endpoints and helpers extracted to `src/group_routes.py` and mounted via `app.include_router(...)`.
   - Group domain split into route/service/model layers (`src/group_routes.py`, `src/group_service.py`, `src/group_models.py`).
   - Group chat DB access moved to repository layer (`src/group_repository.py`), `group_service` now focuses on orchestration.
@@ -103,16 +103,16 @@ Use layered boundaries per service:
   - Agent runtime state extracted to `src/agent_runtime_state.py` (task registry + thread state registry), reducing `TeamAgent` state-management coupling.
   - OpenAI protocol conversion/encoding extracted to `src/openai_protocol.py`, with `openai_service` delegating message transform and response/chunk formatting.
   - Shared logging bootstrap added in `src/logging_utils.py`, and main chain modules (`mainagent/group/system/user_auth`) switched from ad-hoc `print` to logger.
-- Phase 3 ✅ done:
+- Phase 3 done:
   - Frontend gateway route split: group proxy routes moved to `src/front_group_routes.py`, OASIS proxy routes moved to `src/front_oasis_routes.py`.
   - Session proxy routes moved to `src/front_session_routes.py`, reducing `front.py` route density and keeping endpoint contracts unchanged.
   - `front.py` kept as Flask UI + auth session + proxy with ~300 lines removed from route density.
-- Phase 4 ✅ done:
+- Phase 4 done:
   - OASIS OpenClaw CLI helpers extracted to `oasis/openclaw_cli.py` and reused by `oasis/server.py`.
   - All OpenClaw routes (`/sessions/openclaw/*`, 14 endpoints) extracted to `oasis/openclaw_routes.py` using `APIRouter`.
   - `oasis/server.py` reduced from 1803 to 876 lines, now focused on topic/expert/workflow domains.
   - OpenClaw routes initialized via `init_openclaw_routes()` with explicit dependency injection.
-- Phase 5 ✅ done:
+- Phase 5 done:
   - Request ID propagation: `RequestIdMiddleware` in `mainagent.py` extracts/generates `X-Request-Id`, propagated via `contextvars` to all service-layer loggers.
   - Log format updated to include `[req:%(request_id)s]` in every log line via `logging_utils.py` filter.
   - Structured logging added to `openai_service`, `session_service`, `ops_service` (key operations: chat, login, cancel, session list/delete).

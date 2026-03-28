@@ -6,12 +6,12 @@
 
 | 端口 | 环境变量 | 服务文件 | 说明 | 绑定地址 | 对外暴露 |
 |------|----------|----------|------|----------|----------|
-| **51200** | `PORT_AGENT` | `src/mainagent.py` | AI Agent 主服务（OpenAI 兼容 API） | `127.0.0.1` | ❌ |
-| **51201** | `PORT_SCHEDULER` | `src/time.py` | 定时任务调度中心 | `127.0.0.1` | ❌ |
-| **51202** | `PORT_OASIS` | `oasis/server.py` | OASIS 论坛 / Agent 管理与编排中心 | `127.0.0.1` | ❌ |
-| **51209** | `PORT_FRONTEND` | `src/front.py` | 前端 Web UI（Flask） | `0.0.0.0` | ✅ Tunnel |
-| **51210** | —（硬编码） | `visual/main.py` | 可视化编排系统（开发用） | `0.0.0.0` | ❌ |
-| **58010** | `PORT_BARK` | 外部二进制 `bin/bark-server` | Bark 推送服务器 | — | ✅ Tunnel |
+| **51200** | `PORT_AGENT` | `src/mainagent.py` | AI Agent 主服务（OpenAI 兼容 API） | `127.0.0.1` | 否 |
+| **51201** | `PORT_SCHEDULER` | `src/time.py` | 定时任务调度中心 | `127.0.0.1` | 否 |
+| **51202** | `PORT_OASIS` | `oasis/server.py` | OASIS 论坛 / Agent 管理与编排中心 | `127.0.0.1` | 否 |
+| **51209** | `PORT_FRONTEND` | `src/front.py` | 前端 Web UI（Flask） | `0.0.0.0` | 是 Tunnel |
+| **51210** | —（硬编码） | `visual/main.py` | 可视化编排系统（开发用） | `0.0.0.0` | 否 |
+| **58010** | `PORT_BARK` | 外部二进制 `bin/bark-server` | Bark 推送服务器 | — | 是 Tunnel |
 | **18789** | `OPENCLAW_API_URL`（可选） | 外部服务 | OpenClaw 后端（外部集成） | 不适用 | 不适用 |
 
 ## 详细说明
@@ -304,9 +304,9 @@ else → 要求登录
 
 | 场景 | 结果 |
 |------|------|
-| 本地浏览器 `127.0.0.1` 直连 | ✅ 放行 |
-| 本地 agent / MCP 工具直连 | ✅ 放行 |
-| Cloudflare Tunnel 转发（带 `Cf-Ray`） | ⛔ 要登录 |
-| Nginx 反代转发（带 `X-Forwarded-For`） | ⛔ 要登录 |
-| Caddy / Traefik / HAProxy 转发 | ⛔ 要登录 |
-| 外网 IP 直连 | ⛔ 要登录 |
+| 本地浏览器 `127.0.0.1` 直连 | 通过 |
+| 本地 agent / MCP 工具直连 | 通过 |
+| Cloudflare Tunnel 转发（带 `Cf-Ray`） | 需登录 |
+| Nginx 反代转发（带 `X-Forwarded-For`） | 需登录 |
+| Caddy / Traefik / HAProxy 转发 | 需登录 |
+| 外网 IP 直连 | 需登录 |

@@ -1,22 +1,19 @@
 """
-OASIS Forum - Discussion Scheduler (Graph Engine)
+OASIS Forum - 讨论调度器（图引擎）
 
-Unified directed graph model for workflow orchestration.
-All workflows — linear, parallel, branching, looping — are expressed
-as a single graph of nodes connected by edges (fixed or conditional).
+统一有向图模型的工作流编排引擎。
+所有工作流——线性、并行、分支、循环——都表示为由边连接节点的单一图。
 
-The engine uses a **Pregel-style super-step iteration** to execute
-the graph:
-  1. Identify all nodes whose incoming edges are satisfied (triggers ready)
-  2. Execute those nodes in parallel
-  3. Evaluate outgoing edges (fixed edges always fire; conditional edges
-     call a route function to pick target)
-  4. Repeat until no more nodes are activated or max_steps exceeded
+引擎使用 **Pregel 风格超步迭代** 执行图：
+  1. 识别所有入边已满足的节点（触发器就绪）
+  2. 并行执行这些节点
+  3. 评估出边（固定边始终触发；条件边调用路由函数选择目标）
+  4. 重复直到没有更多节点被激活或超过 max_steps
 
-YAML format (new unified graph):
+YAML 格式（新统一图格式）：
   version: 2
   plan:
-    # Every node has a unique id
+    # 每个节点有唯一 id
     - id: analyze
       expert: "analyst#temp#1"
       instruction: "分析需求"
@@ -30,30 +27,30 @@ YAML format (new unified graph):
     - id: final
       expert: "writer#temp#1"
 
-  # Fixed edges: always fire when source completes
+  # 固定边：源节点完成后始终触发
   edges:
     - [analyze, review]           # analyze → review
     - [review, implement]         # review → implement
 
-  # Conditional edges: route function determines target
+  # 条件边：路由函数决定目标
   conditional_edges:
     - source: implement
       condition: "last_post_contains:LGTM"
-      then: final                 # condition true → go to final
-      else: review                # condition false → loop back to review
+      then: final                 # 条件为真 → 进入 final
+      else: review                # 条件为假 → 循环回 review
 
-Backward compatibility:
-  - version: 1 YAML (no edges/conditional_edges) is auto-converted:
-    - Steps without 'id' get auto-generated IDs (_step_0, _step_1, ...)
-    - Linear mode (no depends_on): sequential edges are auto-created
-    - DAG mode (has depends_on): depends_on is converted to edges
+向后兼容：
+  - version: 1 YAML（无 edges/conditional_edges）自动转换：
+    - 没有 'id' 的步骤自动生成 ID（_step_0, _step_1, ...）
+    - 线性模式（无 depends_on）：自动创建顺序边
+    - DAG 模式（有 depends_on）：将 depends_on 转换为边
 
-Expert name format:
-  "tag#temp#N"          → ExpertAgent (stateless LLM)
-  "tag#oasis#name"      → SessionExpert (name→session lookup, tag→persona)
-  "#oasis#name"         → SessionExpert (name→session lookup, no tag)
+专家名称格式：
+  "tag#temp#N"          → ExpertAgent（无状态 LLM）
+  "tag#oasis#name"      → SessionExpert（名称→会话查找，tag→人设）
+  "#oasis#name"         → SessionExpert（名称→会话查找，无 tag）
   "name#ext#id"         → ExternalExpert
-  Any name + "#new"     → force new session
+  任意名称 + "#new"     → 强制新建会话
 """
 
 from __future__ import annotations
@@ -66,104 +63,100 @@ import os
 
 import yaml
 
-# Placeholder mask used in YAML to indicate "use key from environment"
+# YAML 中用于表示"使用环境变量"的占位符掩码
 _API_KEY_MASK = "****"
 
-# Special node IDs for graph entry/exit
+# 图入口/出口的特殊节点ID
 START = "__start__"
 END = "__end__"
 
-# Safety limits
-MAX_SUPER_STEPS = 200  # max Pregel iterations before forced stop
+# 安全限制
+MAX_SUPER_STEPS = 200  # 强制停止前的最大 Pregel 迭代次数
 
 
 class StepType(str, Enum):
-    """Types of schedule steps (graph nodes)."""
-    EXPERT = "expert"           # Single expert speaks
-    PARALLEL = "parallel"       # Multiple experts speak in parallel
-    ALL = "all_experts"         # All experts speak in parallel
-    MANUAL = "manual"           # Inject a post manually (no LLM)
+    """调度步骤类型（图节点类型）"""
+    EXPERT = "expert"           # 单专家发言
+    PARALLEL = "parallel"       # 多专家并行发言
+    ALL = "all_experts"         # 所有专家并行发言
+    MANUAL = "manual"           # 人工注入帖子（无需LLM）
 
 
 @dataclass
 class ScheduleStep:
-    """A node in the execution graph."""
+    """执行图中的一个节点"""
     step_type: StepType
-    node_id: str = ""                                        # unique node identifier (required)
-    expert_names: list[str] = field(default_factory=list)    # for EXPERT / PARALLEL
-    instructions: dict[str, str] = field(default_factory=dict)  # expert_name → instruction text
-    manual_author: str = ""                                  # for MANUAL
-    manual_content: str = ""                                 # for MANUAL
-    manual_reply_to: Optional[int] = None                    # for MANUAL
-    # External agent config: expert_name → {api_url, api_key, model}
+    node_id: str = ""                                        # 唯一节点标识符（必填）
+    expert_names: list[str] = field(default_factory=list)    # 用于 EXPERT / PARALLEL
+    instructions: dict[str, str] = field(default_factory=dict)  # expert_name → 指令文本
+    manual_author: str = ""                                   # 用于 MANUAL
+    manual_content: str = ""                                  # 用于 MANUAL
+    manual_reply_to: Optional[int] = None                    # 用于 MANUAL
+    # 外部代理配置：expert_name → {api_url, api_key, model}
     external_configs: dict[str, dict] = field(default_factory=dict)
-    # Selector node: this node acts as a LLM-powered router
+    # 选择器节点：此节点作为 LLM 驱动的路由器
     is_selector: bool = False
 
 
 @dataclass
 class Edge:
-    """A fixed edge: always fires when source completes."""
-    source: str
-    target: str
+    """固定边：源节点完成时始终触发"""
+    source: str  # 源节点ID
+    target: str  # 目标节点ID
 
 
 @dataclass
 class ConditionalEdge:
-    """A conditional edge: evaluates condition to pick target.
+    """条件边：评估条件以选择目标
 
-    Supported condition expressions:
-      last_post_contains:<keyword>       — last post content contains keyword
-      last_post_not_contains:<keyword>   — last post does NOT contain keyword
-      post_count_gte:<N>                 — total post count >= N
-      post_count_lt:<N>                  — total post count < N
-      always                             — always true (unconditional)
-      !<expr>                            — negate any expression
+    支持的条件表达式：
+      last_post_contains:<keyword>       — 最后一帖内容包含关键字
+      last_post_not_contains:<keyword>   — 最后一帖内容不包含关键字
+      post_count_gte:<N>                 — 总帖数 >= N
+      post_count_lt:<N>                  — 总帖数 < N
+      always                             — 始终为真（无条件）
+      !<expr>                            — 取反任意表达式
     """
-    source: str
-    condition: str
-    then_target: str       # target when condition is true
-    else_target: str = ""  # target when condition is false (empty = no edge)
+    source: str       # 源节点ID
+    condition: str    # 条件表达式
+    then_target: str  # 条件为真时的目标节点
+    else_target: str = ""  # 条件为假时的目标节点（空=无边）
 
 
 @dataclass
 class SelectorEdge:
-    """A selector edge: LLM-powered routing.
+    """选择器边：LLM 驱动的路由
 
-    The source node (must have is_selector=True) will be prompted with
-    the available choices and asked to output a JSON object:
-    {"teamclaw_type": "oasis choose", "choose": N, "content": "reason"}.
-    The engine parses N and activates the corresponding target node.
+    源节点（必须有 is_selector=True）将收到可用选项提示，
+    并被要求输出 JSON 对象：
+    {"teamclaw_type": "oasis choose", "choose": N, "content": "reason"}
+    引擎解析 N 并激活对应的目标节点。
     """
-    source: str
-    choices: dict[int, str] = field(default_factory=dict)  # choice_number → target_node_id
+    source: str                              # 源节点ID
+    choices: dict[int, str] = field(default_factory=dict)  # 选择编号 → 目标节点ID
 
 
 @dataclass
 class Schedule:
-    """Parsed schedule: a graph of nodes + edges."""
-    nodes: list[ScheduleStep]                       # all execution nodes
-    edges: list[Edge] = field(default_factory=list)  # fixed edges
-    conditional_edges: list[ConditionalEdge] = field(default_factory=list)  # conditional edges
-    selector_edges: list[SelectorEdge] = field(default_factory=list)  # LLM selector edges
-    repeat: bool = False      # True = wrap entire graph in a repeat loop
-    max_repeat: int = 1       # how many times to repeat (only if repeat=True)
-    discussion: bool = False  # True = forum discussion mode; False = execute mode
+    """解析后的调度计划：节点+边的图"""
+    nodes: list[ScheduleStep]                        # 所有执行节点
+    edges: list[Edge] = field(default_factory=list)   # 固定边
+    conditional_edges: list[ConditionalEdge] = field(default_factory=list)  # 条件边
+    selector_edges: list[SelectorEdge] = field(default_factory=list)        # LLM选择器边
+    repeat: bool = False      # True=将整个图包装在重复循环中
+    max_repeat: int = 1       # 重复次数（仅当 repeat=True 时有效）
+    discussion: bool = False  # True=论坛讨论模式; False=执行模式
 
-    # Derived: populated after parsing
+    # 派生字段：解析后填充
     node_map: dict[str, ScheduleStep] = field(default_factory=dict)
-    # source_id → list of Edge/ConditionalEdge
-    out_edges: dict[str, list[Edge]] = field(default_factory=dict)
-    out_cond_edges: dict[str, list[ConditionalEdge]] = field(default_factory=dict)
-    # source_id → SelectorEdge (at most one per selector node)
-    out_selector_edges: dict[str, SelectorEdge] = field(default_factory=dict)
-    # target_id → set of source_ids (for trigger checking)
-    in_sources: dict[str, set[str]] = field(default_factory=dict)
-    # entry nodes: nodes reachable from START
-    entry_nodes: list[str] = field(default_factory=list)
+    out_edges: dict[str, list[Edge]] = field(default_factory=dict)              # source_id → 出边列表
+    out_cond_edges: dict[str, list[ConditionalEdge]] = field(default_factory=dict)  # source_id → 条件边列表
+    out_selector_edges: dict[str, SelectorEdge] = field(default_factory=dict)  # source_id → 选择器边
+    in_sources: dict[str, set[str]] = field(default_factory=dict)              # target_id → 前驱节点集合
+    entry_nodes: list[str] = field(default_factory=list)                        # 入口节点列表
 
     def build_indexes(self):
-        """Build lookup indexes from nodes/edges. Call after parsing."""
+        """从节点/边构建查找索引。解析后调用"""
         self.node_map = {n.node_id: n for n in self.nodes}
         self.out_edges = {}
         self.out_cond_edges = {}
@@ -179,11 +172,10 @@ class Schedule:
 
         for ce in self.conditional_edges:
             self.out_cond_edges.setdefault(ce.source, []).append(ce)
-            # Conditional edge targets are NOT added to in_sources.
-            # in_sources only tracks fixed-edge predecessors so that
-            # the trigger check ("all fixed-edge sources completed") is
-            # not polluted by conditional back-edges / loop edges.
-            # Same rule applies to selector edges below.
+            # 条件边目标不加入 in_sources。
+            # in_sources 只追踪固定边前驱，使触发检查
+            #（"所有固定边前驱已完成"）不会被条件回边/循环边污染。
+            # 选择器边同理。
 
         for ce in self.conditional_edges:
             for t in [ce.then_target, ce.else_target]:
@@ -192,15 +184,14 @@ class Schedule:
 
         for se in self.selector_edges:
             self.out_selector_edges[se.source] = se
-            # Selector edge targets are NOT added to in_sources (same rationale).
             for t in se.choices.values():
                 if t == END:
                     self.in_sources[END].add(se.source)
 
-        # Entry nodes: nodes with no incoming edges from other nodes.
-        # A node is NOT an entry node if it is the target of ANY edge type
-        # (fixed, conditional, or selector).  in_sources only tracks fixed
-        # edges, so we must also check conditional/selector targets.
+        # 入口节点：没有来自其他节点入边的节点。
+        # 如果一个节点是任意类型边（固定、条件或选择器）的目标，
+        # 则它不是入口节点。in_sources 只追踪固定边，
+        # 所以还须检查条件边/选择器边的目标。
         cond_sel_targets: set[str] = set()
         for ce in self.conditional_edges:
             if ce.then_target and ce.then_target != END:
@@ -220,12 +211,12 @@ class Schedule:
 
     @property
     def steps(self) -> list[ScheduleStep]:
-        """Backward compatible alias for nodes."""
+        """向后兼容别名，等同于 nodes"""
         return self.nodes
 
 
 def _extract_external_config(item: dict) -> dict:
-    """Extract external agent config fields from a YAML step item."""
+    """从 YAML 步骤项中提取外部代理配置字段"""
     cfg: dict = {}
     if "api_url" in item:
         cfg["api_url"] = str(item["api_url"])
@@ -243,12 +234,11 @@ def _extract_external_config(item: dict) -> dict:
 
 
 def _parse_node(i: int, item: dict) -> ScheduleStep:
-    """Parse a single YAML step dict into a ScheduleStep node."""
+    """将单个 YAML 步骤字典解析为 ScheduleStep 节点"""
     if not isinstance(item, dict):
         raise ValueError(f"Step {i}: must be a dict, got {type(item).__name__}")
 
     node_id = str(item.get("id", ""))
-
     is_selector = bool(item.get("selector", False))
 
     if "expert" in item:
@@ -317,14 +307,14 @@ def _parse_node(i: int, item: dict) -> ScheduleStep:
 
 
 def parse_schedule(yaml_content: str) -> Schedule:
-    """Parse a YAML schedule string into a Schedule (graph) object.
+    """将 YAML 调度字符串解析为 Schedule（图）对象
 
-    Supports three YAML formats:
-      1. New graph format (version: 2): nodes + edges + conditional_edges
-      2. Legacy DAG (version: 1, steps have 'id' + 'depends_on'): auto-converted
-      3. Legacy linear (version: 1, no ids): auto-converted to sequential graph
+    支持三种 YAML 格式：
+      1. 新图格式（version: 2）：nodes + edges + conditional_edges
+      2. 旧版 DAG（version: 1，步骤有 'id' + 'depends_on'）：自动转换
+      3. 旧版线性（version: 1，无 id）：自动转换为顺序图
 
-    Raises ValueError on invalid format.
+    格式无效时抛出 ValueError。
     """
     data = yaml.safe_load(yaml_content)
     if not isinstance(data, dict) or "plan" not in data:
@@ -338,7 +328,7 @@ def parse_schedule(yaml_content: str) -> Schedule:
     discussion = bool(data.get("discussion", False))
     version = int(data.get("version", 1))
 
-    # Parse all nodes
+    # 解析所有节点
     nodes: list[ScheduleStep] = []
     for i, item in enumerate(plan):
         node = _parse_node(i, item)
@@ -349,13 +339,13 @@ def parse_schedule(yaml_content: str) -> Schedule:
     selector_edges: list[SelectorEdge] = []
 
     if version >= 2 or "edges" in data or "conditional_edges" in data or "selector_edges" in data:
-        # ── New graph format: explicit edges ──
-        # Ensure all nodes have IDs
+        # ── 新图格式：显式边 ──
+        # 确保所有节点都有ID
         for i, n in enumerate(nodes):
             if not n.node_id:
                 raise ValueError(f"Step {i}: all nodes must have 'id' in graph mode (version >= 2)")
 
-        # Parse fixed edges
+        # 解析固定边
         raw_edges = data.get("edges", [])
         if isinstance(raw_edges, list):
             for ei, e in enumerate(raw_edges):
@@ -369,7 +359,7 @@ def parse_schedule(yaml_content: str) -> Schedule:
                 else:
                     raise ValueError(f"Edge {ei}: must be [source, target] or {{source, target}}")
 
-        # Parse conditional edges
+        # 解析条件边
         raw_cond = data.get("conditional_edges", [])
         if isinstance(raw_cond, list):
             for ci, ce in enumerate(raw_cond):
@@ -382,7 +372,7 @@ def parse_schedule(yaml_content: str) -> Schedule:
                     else_target=str(ce.get("else", "")),
                 ))
 
-        # Parse selector edges
+        # 解析选择器边
         selector_edges: list[SelectorEdge] = []
         raw_sel = data.get("selector_edges", [])
         if isinstance(raw_sel, list):
@@ -399,14 +389,14 @@ def parse_schedule(yaml_content: str) -> Schedule:
                 ))
 
     else:
-        # ── Legacy format: auto-convert to graph ──
+        # ── 旧版格式：自动转换为图 ──
         has_any_id = any(n.node_id for n in nodes)
         has_depends_on = any(
             item.get("depends_on") for item in plan if isinstance(item, dict)
         )
 
         if has_any_id or has_depends_on:
-            # Legacy DAG mode: convert depends_on to edges
+            # 旧版 DAG 模式：将 depends_on 转换为边
             for i, (node, item) in enumerate(zip(nodes, plan)):
                 if not node.node_id:
                     node.node_id = f"_step_{i}"
@@ -420,26 +410,23 @@ def parse_schedule(yaml_content: str) -> Schedule:
                 for dep in depends_on_raw:
                     edges.append(Edge(source=str(dep), target=node.node_id))
 
-            # Nodes with no incoming edges → they are entry points (no edge needed)
-            # We'll let build_indexes handle entry_nodes detection
-
         else:
-            # Legacy linear mode: auto-generate IDs and sequential edges
+            # 旧版线性模式：自动生成 ID 和顺序边
             for i, node in enumerate(nodes):
                 node.node_id = f"_step_{i}"
 
-            # Create sequential chain: _step_0 → _step_1 → ... → _step_N → END
+            # 创建顺序链：_step_0 → _step_1 → ... → _step_N → END
             for i in range(len(nodes) - 1):
                 edges.append(Edge(source=nodes[i].node_id, target=nodes[i + 1].node_id))
             if nodes:
                 edges.append(Edge(source=nodes[-1].node_id, target=END))
 
-    # Compute max_repeat for backward compat
+    # 计算 max_repeat（向后兼容）
     max_repeat = 1
     if repeat:
-        # In legacy mode, max_repeat comes from engine's max_rounds
-        # We store it as a hint; engine will handle the actual repeat logic
-        max_repeat = int(data.get("max_repeat", 0))  # 0 = use engine default
+        # 旧版模式下，max_repeat 来自引擎的 max_rounds
+        # 我们将其存为提示；引擎将处理实际的重复逻辑
+        max_repeat = int(data.get("max_repeat", 0))  # 0 = 使用引擎默认值
 
     schedule = Schedule(
         nodes=nodes,
@@ -451,7 +438,7 @@ def parse_schedule(yaml_content: str) -> Schedule:
         discussion=discussion,
     )
 
-    # Validate and build indexes
+    # 验证并构建索引
     _validate_graph(schedule)
     schedule.build_indexes()
 
@@ -459,10 +446,10 @@ def parse_schedule(yaml_content: str) -> Schedule:
 
 
 def _validate_graph(schedule: Schedule) -> None:
-    """Validate the graph: check references, detect unreachable nodes."""
+    """验证图：检查引用，检测不可达节点"""
     id_set = {n.node_id for n in schedule.nodes}
 
-    # Check for duplicate IDs
+    # 检查重复 ID
     if len(id_set) != len(schedule.nodes):
         seen = set()
         for n in schedule.nodes:
@@ -470,17 +457,17 @@ def _validate_graph(schedule: Schedule) -> None:
                 raise ValueError(f"Duplicate node ID: '{n.node_id}'")
             seen.add(n.node_id)
 
-    # Valid targets include all node IDs + END
+    # 有效目标包括所有节点 ID + END
     valid_targets = id_set | {END}
 
-    # Validate fixed edges
+    # 验证固定边
     for e in schedule.edges:
         if e.source not in id_set:
             raise ValueError(f"Edge source '{e.source}' is not a valid node ID")
         if e.target not in valid_targets:
             raise ValueError(f"Edge target '{e.target}' is not a valid node ID")
 
-    # Validate conditional edges
+    # 验证条件边
     for ce in schedule.conditional_edges:
         if ce.source not in id_set:
             raise ValueError(f"ConditionalEdge source '{ce.source}' is not a valid node ID")
@@ -493,7 +480,7 @@ def _validate_graph(schedule: Schedule) -> None:
         if ce.else_target and ce.else_target not in valid_targets:
             raise ValueError(f"ConditionalEdge else_target '{ce.else_target}' is not a valid node ID")
 
-    # Validate selector edges
+    # 验证选择器边
     for se in schedule.selector_edges:
         if se.source not in id_set:
             raise ValueError(f"SelectorEdge source '{se.source}' is not a valid node ID")
@@ -508,17 +495,17 @@ def _validate_graph(schedule: Schedule) -> None:
 
 
 def load_schedule_file(path: str) -> Schedule:
-    """Load and parse a schedule from a YAML file path."""
+    """从 YAML 文件路径加载并解析调度计划"""
     with open(path, "r", encoding="utf-8") as f:
         return parse_schedule(f.read())
 
 
 def extract_expert_names(schedule: Schedule) -> list[str]:
-    """Extract all unique expert names referenced in a schedule (preserving order).
+    """从调度计划中提取所有唯一的专家名称（保持顺序）
 
-    Scans EXPERT and PARALLEL nodes for expert_names.
-    ALL and MANUAL nodes don't reference specific experts so are skipped.
-    Returns a deduplicated list in order of first appearance.
+    扫描 EXPERT 和 PARALLEL 节点的 expert_names。
+    ALL 和 MANUAL 节点不引用特定专家，因此跳过。
+    返回按首次出现顺序去重的列表。
     """
     seen: set[str] = set()
     result: list[str] = []
@@ -532,10 +519,10 @@ def extract_expert_names(schedule: Schedule) -> list[str]:
 
 
 def collect_external_configs(schedule: Schedule) -> dict[str, dict]:
-    """Collect all external agent configs from schedule nodes.
+    """从调度节点收集所有外部代理配置
 
-    Returns a dict mapping expert_name → {api_url, api_key?, model?}.
-    If an expert appears in multiple nodes with different configs, the first one wins.
+    返回 dict：expert_name → {api_url, api_key?, model?}
+    如果同一专家在多个节点出现不同配置，以第一个为准。
     """
     configs: dict[str, dict] = {}
     for node in schedule.nodes:

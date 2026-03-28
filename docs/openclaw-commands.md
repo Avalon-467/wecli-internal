@@ -557,9 +557,9 @@ openclaw.cmd agents list --bindings --json
 ### bindings 匹配条件
 | 字段 | 说明 | 必填 |
 |------|------|------|
-| `type` | 固定为 `"route"` | ✅ |
-| `agentId` | 目标 agent ID | ✅ |
-| `channel` | 频道类型（telegram/webchat 等） | ✅ |
+| `type` | 固定为 `"route"` | 是 |
+| `agentId` | 目标 agent ID | 是 |
+| `channel` | 频道类型（telegram/webchat 等） | 是 |
 | `accountId` | 账号 ID | 可选 |
 | `peerId` | 用户 ID | 可选 |
 | `groupId` | 群组 ID | 可选 |
@@ -612,7 +612,7 @@ uv run scripts/cli.py -u <username> openclaw add --data '<JSON_DATA>'
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
-| `name` | ✅ | Agent 名称，全局唯一（只能包含字母、数字、下划线和连字符） |
+| `name` | 是 | Agent 名称，全局唯一（只能包含字母、数字、下划线和连字符） |
 | `workspace` | 可选 | 自定义工作区路径（不指定则自动生成） |
 
 **示例 - 创建基础 agent:**

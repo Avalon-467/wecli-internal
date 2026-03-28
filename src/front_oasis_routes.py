@@ -1,3 +1,11 @@
+"""
+Flask 前端 OASIS 论坛代理路由模块
+
+为 Flask 前端提供 OASIS 论坛相关的代理路由：
+- /proxy_oasis/topics：代理话题列表/创建
+- /proxy_oasis/topics/<topic_id>：代理话题详情
+"""
+
 from flask import Response, jsonify, request, session
 import requests
 
