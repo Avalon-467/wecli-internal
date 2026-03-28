@@ -15,7 +15,7 @@ Three expert backends:
      - ACP agent support: tag (openclaw, codex, etc) determines the ACP binary;
        model "agent:<name>[:<session>]" prefers ACP persistent connection,
        falls back to HTTP API if ACP unavailable and api_url is configured.
-       Session defaults to team name if not specified.
+       Session suffix defaults to teamclawchat if not specified in model (aligned with group ACP).
 
 Expert pool sourcing (YAML-only, schedule_file or schedule_yaml required):
   Pool is built entirely from YAML expert names (deduplicated).

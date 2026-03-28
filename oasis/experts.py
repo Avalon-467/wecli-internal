@@ -19,7 +19,7 @@ Three expert backends:
     the tag is an ACP-capable tool (openclaw, codex, etc), prefers ACP persistent
     connection; falls back to HTTP API if ACP is unavailable and api_url is set.
     The tag determines which CLI binary is used for the ACP subprocess.
-    Session defaults to team name if not specified in the model string.
+    Session suffix defaults to ``teamclawchat`` (aligned with group chat ACP) if omitted in the model string.
 
 Expert pool is built from schedule_yaml or schedule_file (YAML-only mode).
 schedule_file takes priority if both provided.
@@ -1182,7 +1182,7 @@ class ExternalExpert:
     (binary not found or start failed), falls back to HTTP API when
     ``api_url`` is configured. The ``tag`` field (e.g. "openclaw", "codex")
     determines which CLI binary is used for the ACP subprocess. Session
-    defaults to the team name if not specified in the model string.
+    suffix defaults to ``teamclawchat`` if not specified in the model string (same as group/ops ACP).
 
     The subprocess is started once during ``acp_start()``, messages are
     sent via ``acp_send()``, and the process is cleaned up during
@@ -1212,7 +1212,7 @@ class ExternalExpert:
 
     # Regex to match ACP agent model format: agent:<agent_name> or agent:<agent_name>:<session>
     # Group 1 = agent_name (ignored — real name comes from global_name in JSON)
-    # Group 2 (optional) = session suffix (defaults to team name if omitted)
+    # Group 2 (optional) = session suffix (defaults to _DEFAULT_ACP_SESSION_SUFFIX if omitted)
     _AGENT_MODEL_RE = re.compile(r"^agent:([^:]+)(?::(.+))?$")
 
     # Oasis reply protocol: require agent to reply with JSON containing "teamclaw_type" field
@@ -1251,6 +1251,10 @@ class ExternalExpert:
     # maps to the CLI binary name used for ACP subprocess.
     _ACP_TOOL_TAGS = {"openclaw", "codex"}
 
+    # Default CLI --session suffix when model has no agent:name:<suffix> third segment.
+    # Matches group/ops ACP usage so the same external agent shares one session across teams.
+    _DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
+
     def __init__(
         self,
         name: str,
@@ -1287,8 +1291,8 @@ class ExternalExpert:
                 )
             self._oc_agent_name = oc_agent_name
 
-            # Session suffix: explicit from model > team name > "main"
-            self._acp_session_suffix = m.group(2) or team or "main"
+            # Session suffix: explicit from model > teamclawchat (group_service / ops_service)
+            self._acp_session_suffix = m.group(2) or self._DEFAULT_ACP_SESSION_SUFFIX
 
             # Determine ACP tool binary from tag (openclaw, codex, etc.)
             tag_lower = tag.lower()

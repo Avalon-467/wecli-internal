@@ -228,7 +228,7 @@ class OpsService:
         if not _ACP_AVAILABLE:
             raise HTTPException(status_code=500, detail="ACP 协议库不可用")
 
-        acp_session = f"agent:{global_name}:group_chat"
+        acp_session = f"agent:{global_name}:teamclawchat"
         logger.info("acp_control action=%s agent=%s session=%s", req.action, req.agent_name, acp_session)
 
         proc = None

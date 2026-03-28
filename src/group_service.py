@@ -299,8 +299,8 @@ class GroupService:
             logger.warning("ACP binary '%s' not found, falling back to HTTP", acp_tool)
             return await self._send_to_http_agent(agent_info, message, attachments=attachments)
 
-        # Build ACP session arg
-        acp_session = f"agent:{global_name}:group_chat"
+        # Build ACP session arg (suffix default unified across teams — override only via future env if needed)
+        acp_session = f"agent:{global_name}:teamclawchat"
 
         try:
             cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
