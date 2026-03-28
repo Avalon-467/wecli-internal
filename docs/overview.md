@@ -8,6 +8,7 @@ TeamClaw is an OpenAI-compatible AI agent system with:
 
 - a local `/v1/chat/completions` endpoint
 - a built-in multi-persona orchestration engine called OASIS
+- an AI-assisted Team Creator that can turn task descriptions or SOP pages into Teams
 - lightweight built-in agents for files, commands, and messaging
 - optional integrations such as OpenClaw, TinyFish competitor monitoring, Telegram, QQ, and Cloudflare Tunnel
 
@@ -36,6 +37,7 @@ OASIS is the workflow engine behind coordinated persona-driven discussions and e
 ## Main Capabilities
 
 - OpenAI-compatible chat API
+- Team Creator for task-to-team drafting and workflow preview
 - multi-session and multi-user isolation
 - Web UI on the local machine
 - scheduled tasks
@@ -53,6 +55,10 @@ Run TeamClaw on your own machine and use the local Web UI or the OpenAI-compatib
 
 Create teams of personas and define workflows that debate, vote, summarize, or execute staged tasks.
 
+### AI-assisted team drafting
+
+Use Team Creator to discover public SOP pages, extract role definitions with TinyFish, and generate a draft Team plus DAG workflow before importing it into TeamClaw.
+
 ### Integration hub
 
 Use TeamClaw as a bridge layer for bots, external tools, or other OpenAI-compatible clients.
@@ -62,6 +68,7 @@ Use TeamClaw as a bridge layer for bots, external tools, or other OpenAI-compati
 - Documentation map: [index.md](./index.md)
 - Codebase map: [repo-index.md](./repo-index.md)
 - Installation, Windows / WSL setup, startup expectations, access notes, and audio setup: `SKILL.md`
+- Team Creator and workflow-to-team flow: [team-creator.md](./team-creator.md)
 - OASIS runtime model and orchestration semantics: [oasis-reference.md](./oasis-reference.md)
 - Runtime architecture and auth model: [runtime-reference.md](./runtime-reference.md)
 - CLI usage: [cli.md](./cli.md)

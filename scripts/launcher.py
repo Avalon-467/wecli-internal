@@ -7,8 +7,24 @@ TeamBot 跨平台启动器
 - 安全关闭：Ctrl+C、关窗口、kill 都能正常清理
 """
 
-import subprocess
 import sys
+
+# Python version guard: fail fast with a clear message if run under Python 2
+if sys.version_info < (3, 9):
+    sys.stderr.write(
+        "\n"
+        "ERROR: TeamClaw requires Python 3.11+, but this script is running under Python {}.{}.\n"
+        "\n"
+        "Common cause: on macOS, system 'python' may point to Python 2.7.\n"
+        "Solutions:\n"
+        "  1. Use the canonical startup: bash selfskill/scripts/run.sh start\n"
+        "  2. Or activate the venv first: source .venv/bin/activate && python scripts/launcher.py\n"
+        "  3. Or use the venv python directly: .venv/bin/python scripts/launcher.py\n"
+        "\n".format(sys.version_info[0], sys.version_info[1])
+    )
+    sys.exit(1)
+
+import subprocess
 import os
 import signal
 import atexit

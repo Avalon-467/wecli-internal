@@ -10,6 +10,18 @@
 
 > **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town live mode, multimodal I/O, bots, scheduled tasks, and one-click public access.**
 
+## Product Video
+
+<p align="center">
+  <a href="https://youtu.be/amg87hiLRW0">
+    <img src="./docs/media/teamclaw-demo-poster.jpg" alt="TeamClaw demo video" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/amg87hiLRW0">Watch the TeamClaw demo video on YouTube</a>
+</p>
+
 ## Quick Start
 
 ### Install via AI Code CLI
@@ -17,7 +29,7 @@
 Open any AI coding assistant such as **Codex**, **Cursor**, **Claude Code**, **CodeBuddy**, or **Trae**, and say:
 
 ```text
-Clone https://github.com/Avalon-467/Teamclaw.git, read SKILL.md, and install TeamClaw.
+Clone https://github.com/BorisGuo6/TeamClaw.git, read SKILL.md, and install TeamClaw.
 ```
 
 That agent should then:
@@ -101,6 +113,7 @@ It is designed for both:
 ## Why TeamClaw
 
 - **Team: unified multi-agent orchestration**: combine internal agents, OpenClaw agents, and external API agents into a single Team — with one-click import/export of complete Team configurations
+- **AI team builder built in**: use Team Creator to discover SOP pages, extract roles with TinyFish, and generate editable personas plus a DAG workflow
 - **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
 - **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
 - **Live observability built in**: switch active discussions into OASIS Town and watch / nudge them in real time from the chat tab
@@ -113,6 +126,7 @@ It is designed for both:
 |---|---|
 | **OpenAI-compatible API** | Local chat completions endpoint for apps, tools, and clients |
 | **Web UI** | Chat, settings, OASIS panel, group chat, tunnel control |
+| **Team Creator** | Turn a task description or discovered SOP pages into roles, personas, and an OASIS DAG |
 | **OASIS workflows** | Sequential, parallel, branching, and DAG-style expert orchestration |
 | **OASIS Town** | Turn a live OASIS topic into a pixel-town view in chat, with live residents, nudges, and ambient audio |
 | **Team system** | Public/private agents, personas, workflows, and Team snapshots |
@@ -121,8 +135,17 @@ It is designed for both:
 | **Bots** | Telegram and QQ integrations |
 | **Automation** | Scheduled tasks and long-running workflow execution |
 | **TinyFish monitor** | Crawl competitor pricing pages, store snapshots, and detect price changes over time |
+| **Flow distribution platform** | Use [TeamClawHub](https://teamclawhub.com) to browse, distribute, and share TeamClaw flows |
 | **Remote access** | Cloudflare Tunnel plus login-token / password flows |
 | **Import / export** | Share or restore Teams and related assets |
+
+## Flow Distribution Platform
+
+TeamClaw also includes **[TeamClawHub](https://teamclawhub.com)** as its flow distribution platform.
+
+- browse published TeamClaw flows
+- distribute reusable workflows to other users
+- share flow links as a lightweight workflow catalog entry
 
 ## Typical Use Cases
 
@@ -155,6 +178,8 @@ Each Team can combine:
 - public and private expert personas
 - reusable workflows and Team snapshots
 
+Team Creator can also draft that Team for you from a task description, discovered org/SOP pages, or a workflow canvas, then let you edit the final personas before import.
+
 ### Bots, Audio, and Operations
 
 TeamClaw is no longer just chat + orchestration. It also includes:
@@ -186,6 +211,7 @@ Start with the level that matches your task:
 Deep dives:
 
 - [`docs/overview.md`](./docs/overview.md): product overview
+- [`docs/team-creator.md`](./docs/team-creator.md): Team Creator flow, jobs, bilingual UI, and workflow-to-team bridge
 - [`docs/oasis-reference.md`](./docs/oasis-reference.md): OASIS runtime model and orchestration reference
 - [`docs/runtime-reference.md`](./docs/runtime-reference.md): architecture, services, auth, and runtime reference
 - [`docs/build_team.md`](./docs/build_team.md): Team creation and member configuration
@@ -197,7 +223,7 @@ Deep dives:
 
 ## License
 
-MIT License
+Apache License 2.0 — see [LICENSE](./LICENSE).
 
 ---
 
@@ -207,6 +233,18 @@ MIT License
 
 > **一个 OpenAI 兼容的本地 AI 工作台：带 Team、多专家可视化编排、OASIS Town 实时模式、多模态输入输出、Bot、定时任务，以及一键公网访问。**
 
+## 产品视频
+
+<p align="center">
+  <a href="https://youtu.be/amg87hiLRW0">
+    <img src="./docs/media/teamclaw-demo-poster.jpg" alt="TeamClaw 演示视频" width="100%" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/amg87hiLRW0">点击在 YouTube 观看 TeamClaw 演示视频</a>
+</p>
+
 ## 快速开始
 
 ### 通过 AI Code CLI 安装
@@ -214,7 +252,7 @@ MIT License
 在 **Codex**、**Cursor**、**Claude Code**、**CodeBuddy**、**Trae** 之类的 AI 编码助手里输入：
 
 ```text
-Clone https://github.com/Avalon-467/Teamclaw.git，读取 SKILL.md，然后安装 TeamClaw。
+Clone https://github.com/BorisGuo6/TeamClaw.git，读取 SKILL.md，然后安装 TeamClaw。
 ```
 
 正常情况下，这个 Agent 会自动：
@@ -311,6 +349,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 ## 为什么是 TeamClaw
 
 - **Team：统一的多 Agent 编排**：将内部 Agent、OpenClaw Agent、外部 API Agent 组合成单一 Team，支持一键导入导出完整 Team 配置
+- **自带 AI 团队构建器**：通过 Team Creator 发现 SOP 页面、用 TinyFish 抽取角色，并生成可编辑的人设和 DAG 工作流
 - **开箱就是 OpenAI 兼容接口**：本地 endpoint 可直接接各种客户端和工具
 - **自带可视化编排**：在 OASIS 里设计工作流，也可以直接保存 / 运行 YAML
 - **自带实时观战模式**：把正在进行的讨论切到 OASIS Town，在 chat tab 里实时观察并继续插入 nudge
@@ -323,6 +362,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 |---|---|
 | **OpenAI 兼容 API** | 给应用、脚本、客户端提供本地模型入口 |
 | **Web UI** | 聊天、设置、OASIS 面板、群聊、隧道控制 |
+| **Team Creator** | 把任务描述或发现到的 SOP 页面转换成角色、人设和 OASIS DAG |
 | **OASIS 工作流** | 顺序、并行、分支、DAG 风格的专家编排 |
 | **OASIS Town** | 把进行中的 OASIS 话题切到聊天页里的像素小镇实时视图，可边看边继续插入 nudge |
 | **Team 系统** | 公共 / 私有 Agent、人设、Workflow、Team 快照 |
@@ -331,8 +371,17 @@ TeamClaw 把这些能力放进了同一个项目里：
 | **Bot 集成** | Telegram / QQ |
 | **自动化** | 定时任务、长流程工作流执行 |
 | **TinyFish 竞品监控** | 通过 TinyFish Web Agent 抓取竞品页面、保存价格快照并检测变化 |
+| **Flow 分发平台** | 通过 [TeamClawHub](https://teamclawhub.com) 浏览、分发和分享 TeamClaw Flows |
 | **远程访问** | Cloudflare Tunnel + token / 密码登录 |
 | **导入导出** | 分享和恢复 Team 及相关资源 |
+
+## Flow 分发平台
+
+TeamClaw 还配套提供了 **[TeamClawHub](https://teamclawhub.com)** 作为 Flow 分发平台。
+
+- 浏览已经发布的 TeamClaw Flows
+- 把可复用工作流分发给其他用户
+- 通过链接分享 Flow，作为轻量级工作流目录入口
 
 ## 典型使用场景
 
@@ -365,6 +414,8 @@ OASIS 让 TeamClaw 从“聊天工具”变成“可编程的多专家系统”�
 - 公共 / 私有 expert personas
 - 可复用 workflows 和 Team snapshots
 
+如果你不想从零手写，Team Creator 还可以从任务描述、公开 SOP / 组织结构页面，或现有 workflow 画布里先帮你生成一版 Team，再在导入前编辑最终 persona。
+
 ### Bot、音频与运维
 
 TeamClaw 现在不只是“聊天 + 编排”，还包括：
@@ -396,6 +447,7 @@ TeamClaw 的一些设计也受到了这些开源项目的启发：
 深入文档：
 
 - [`docs/overview.md`](./docs/overview.md)：产品概览
+- [`docs/team-creator.md`](./docs/team-creator.md)：Team Creator 流程、构建记录、双语 UI 与 workflow 转 Team
 - [`docs/oasis-reference.md`](./docs/oasis-reference.md)：OASIS 运行模型与编排参考
 - [`docs/runtime-reference.md`](./docs/runtime-reference.md)：架构、服务、鉴权与运行时参考
 - [`docs/build_team.md`](./docs/build_team.md)：Team 创建与成员配置

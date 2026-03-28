@@ -2,6 +2,8 @@
 
 > This document provides a quick reference for building a team using TeamClaw CLI, focusing on core commands without trial-and-error details.
 
+If you want the browser-based flow that starts from a task description, discovered SOP pages, or a workflow canvas, read [team-creator.md](./team-creator.md) first.
+
 ---
 
 ## 1. Prerequisites

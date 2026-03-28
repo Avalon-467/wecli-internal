@@ -315,8 +315,9 @@ def _decode_sse_event(event_name: str | None, data_lines: list[str]) -> dict[str
     else:
         event = {"data": parsed}
 
-    if event_name and "type" not in event:
-        event["type"] = event_name
+    if event_name:
+        event.setdefault("type", event_name)
+        event["_sse_event"] = event_name
     return event
 
 

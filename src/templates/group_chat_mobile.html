@@ -2649,6 +2649,7 @@ const I18N = {
     tunnel_stop: '停止隧道',
     tunnel_starting: '⏳ 启动中...',
     tunnel_stopping: '⏳ 停止中...',
+    tunnel_url_pending: '公网地址生成中...',
 
     sg_antigravity: '🚀 Antigravity 免费模型预设',
     sg_antigravity_hint: '一键填入 Antigravity-Manager 反代配置，通过 Google One Pro 会员免费使用模型。确保 Antigravity-Manager 已在本机运行。',
@@ -3099,6 +3100,7 @@ const I18N = {
     tunnel_stop: 'Stop Tunnel',
     tunnel_starting: '⏳ Starting...',
     tunnel_stopping: '⏳ Stopping...',
+    tunnel_url_pending: 'Public URL is still being generated...',
 
     sg_antigravity: '🚀 Antigravity Free Models Preset',
     sg_antigravity_hint: 'Auto-fill Antigravity-Manager config. Uses Google One Pro membership for free model access. Make sure it is running locally.',
@@ -3350,6 +3352,9 @@ function applyLangToDOM() {
     } else {
       el.textContent = t(key);
     }
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
   });
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     el.title = t(el.dataset.i18nTitle);
@@ -8576,12 +8581,62 @@ async function restartTeamclaw() {
 
 // ── Tunnel control ──
 let _tunnelRunning = false;
+let _tunnelPublicDomain = '';
+let _tunnelPendingRefreshTimer = null;
+let _tunnelPendingRefreshAttempts = 0;
+const _TUNNEL_PENDING_REFRESH_MAX = 40;
+
+function _resetTunnelPendingRefreshState() {
+    if (_tunnelPendingRefreshTimer) {
+        clearTimeout(_tunnelPendingRefreshTimer);
+        _tunnelPendingRefreshTimer = null;
+    }
+    _tunnelPendingRefreshAttempts = 0;
+}
+
+function _hideTunnelUrlState(urlRow, urlInput) {
+    if (!urlRow) return;
+    urlRow.style.display = 'none';
+    if (urlInput) {
+        urlInput.value = '';
+        urlInput.placeholder = '';
+        urlInput.title = '';
+        urlInput.dataset.pending = '0';
+    }
+}
+
+function _showTunnelUrlState(urlRow, urlInput, publicDomain) {
+    if (!urlRow || !urlInput) return;
+    urlRow.style.display = 'block';
+    if (publicDomain) {
+        urlInput.value = publicDomain;
+        urlInput.placeholder = publicDomain;
+        urlInput.title = t('tip_copy_url');
+        urlInput.dataset.pending = '0';
+        return;
+    }
+    urlInput.value = '';
+    urlInput.placeholder = t('tunnel_url_pending');
+    urlInput.title = t('tunnel_url_pending');
+    urlInput.dataset.pending = '1';
+}
+
+function _scheduleTunnelPendingRefresh() {
+    if (_tunnelPendingRefreshTimer || _tunnelPendingRefreshAttempts >= _TUNNEL_PENDING_REFRESH_MAX) return;
+    _tunnelPendingRefreshAttempts += 1;
+    _tunnelPendingRefreshTimer = setTimeout(async () => {
+        _tunnelPendingRefreshTimer = null;
+        await _refreshTunnelStatus();
+    }, 1500);
+}
 
 async function _refreshTunnelStatus() {
     try {
         const r = await fetch('/proxy_tunnel/status');
         const data = await r.json();
-        _tunnelRunning = data.running;
+        const publicDomain = (data.public_domain || '').trim();
+        _tunnelRunning = !!data.running;
+        _tunnelPublicDomain = publicDomain;
         const statusEl = document.getElementById('tunnel-status-text');
         const btn = document.getElementById('tunnel-toggle-btn');
         const urlRow = document.getElementById('tunnel-url-row');
@@ -8589,29 +8644,35 @@ async function _refreshTunnelStatus() {
         if (!statusEl) return;
 
         if (data.running) {
-            statusEl.textContent = t('tunnel_running');
-            statusEl.style.color = '#16a34a';
-            btn.textContent = t('tunnel_stop');
-            btn.style.background = '#fee2e2';
-            btn.style.borderColor = '#fca5a5';
-            btn.style.color = '#dc2626';
-            btn.disabled = false;
-            if (data.public_domain) {
-                urlRow.style.display = 'block';
-                urlInput.value = data.public_domain;
-                urlInput.title = t('tip_copy_url');
+            statusEl.textContent = publicDomain
+                ? t('tunnel_running')
+                : `${t('tunnel_running')} · ${t('tunnel_url_pending')}`;
+            statusEl.style.color = publicDomain ? '#16a34a' : '#2563eb';
+            if (btn) {
+                btn.textContent = t('tunnel_stop');
+                btn.style.background = '#fee2e2';
+                btn.style.borderColor = '#fca5a5';
+                btn.style.color = '#dc2626';
+                btn.disabled = false;
+            }
+            _showTunnelUrlState(urlRow, urlInput, publicDomain);
+            if (publicDomain) {
+                _resetTunnelPendingRefreshState();
             } else {
-                urlRow.style.display = 'none';
+                _scheduleTunnelPendingRefresh();
             }
         } else {
+            _resetTunnelPendingRefreshState();
             statusEl.textContent = t('tunnel_stopped');
             statusEl.style.color = '#888';
-            btn.textContent = t('tunnel_start');
-            btn.style.background = '#f5f5f5';
-            btn.style.borderColor = '#ccc';
-            btn.style.color = '#333';
-            btn.disabled = false;
-            urlRow.style.display = 'none';
+            if (btn) {
+                btn.textContent = t('tunnel_start');
+                btn.style.background = '#f5f5f5';
+                btn.style.borderColor = '#ccc';
+                btn.style.color = '#333';
+                btn.disabled = false;
+            }
+            _hideTunnelUrlState(urlRow, urlInput);
         }
     } catch (e) {
         const statusEl = document.getElementById('tunnel-status-text');
@@ -8625,6 +8686,7 @@ async function _refreshTunnelStatus() {
 async function toggleTunnel() {
     const btn = document.getElementById('tunnel-toggle-btn');
     btn.disabled = true;
+    _resetTunnelPendingRefreshState();
 
     if (_tunnelRunning) {
         btn.textContent = t('tunnel_stopping');
@@ -8636,11 +8698,12 @@ async function toggleTunnel() {
         }
     } else {
         btn.textContent = t('tunnel_starting');
+        _showTunnelUrlState(document.getElementById('tunnel-url-row'), document.getElementById('tunnel-url-input'), '');
         try { await fetch('/proxy_tunnel/start', { method: 'POST' }); } catch (e) { /* ignore */ }
         for (let i = 0; i < 30; i++) {
             await new Promise(r => setTimeout(r, 2000));
             await _refreshTunnelStatus();
-            if (_tunnelRunning) break;
+            if (_tunnelRunning && _tunnelPublicDomain) break;
         }
     }
     btn.disabled = false;
@@ -8666,6 +8729,10 @@ window.location.href = '/studio?redirect=group_chat';
 
 // ── Init ──
 document.addEventListener('DOMContentLoaded', async () => {
+  document.documentElement.lang = _currentLang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('page_title');
+  applyLangToDOM();
+
   // Check login session first — share login with main page
   try {
     const resp = await fetch('/proxy_check_session');

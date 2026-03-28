@@ -60,6 +60,19 @@ fi
 # 激活虚拟环境
 if [ -f .venv/bin/activate ]; then
     source .venv/bin/activate
+else
+    echo "❌ 虚拟环境 .venv 不存在，请先运行: bash selfskill/scripts/run.sh setup" >&2
+    exit 1
+fi
+
+# 验证 Python 版本（防止 venv 损坏或系统 python 泄漏）
+_PY_VER=$(python -c "import sys; print('{}.{}'.format(*sys.version_info[:2]))" 2>/dev/null || echo "0.0")
+_PY_MAJOR=$(echo "$_PY_VER" | cut -d. -f1)
+if [ "$_PY_MAJOR" -lt 3 ]; then
+    echo "❌ 虚拟环境中的 python 版本异常: Python $_PY_VER ($(which python))" >&2
+    echo "   本项目需要 Python 3.11+。请删除 .venv 并重新创建:" >&2
+    echo "   rm -rf .venv && bash selfskill/scripts/run.sh setup" >&2
+    exit 1
 fi
 
 # 确保依赖已安装（通过检查关键包是否可导入来决定是否需要安装）

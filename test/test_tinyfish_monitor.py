@@ -23,6 +23,9 @@ class TinyFishMonitorUnitTests(unittest.TestCase):
             "\n",
             "data: {\"type\":\"PROGRESS\",\"message\":\"opening page\"}\n",
             "\n",
+            "event: HEARTBEAT\n",
+            'data: {"type":"PROGRESS","message":"still crawling"}\n',
+            "\n",
             "event: MALFORMED\n",
             "data: not-json\n",
             "\n",
@@ -30,13 +33,18 @@ class TinyFishMonitorUnitTests(unittest.TestCase):
 
         events = list(svc.iter_sse_json_events(lines))
 
-        self.assertEqual(len(events), 3)
+        self.assertEqual(len(events), 4)
         self.assertEqual(events[0]["type"], "STARTED")
         self.assertEqual(events[0]["run_id"], "run-live-1")
+        self.assertEqual(events[0]["_sse_event"], "STARTED")
         self.assertEqual(events[1]["type"], "PROGRESS")
         self.assertEqual(events[1]["message"], "opening page")
-        self.assertEqual(events[2]["type"], "MALFORMED")
-        self.assertEqual(events[2]["raw"], "not-json")
+        self.assertEqual(events[2]["type"], "PROGRESS")
+        self.assertEqual(events[2]["message"], "still crawling")
+        self.assertEqual(events[2]["_sse_event"], "HEARTBEAT")
+        self.assertEqual(events[3]["type"], "MALFORMED")
+        self.assertEqual(events[3]["raw"], "not-json")
+        self.assertEqual(events[3]["_sse_event"], "MALFORMED")
 
     def test_load_targets_merges_defaults_and_filters_by_site_key(self):
         with tempfile.TemporaryDirectory() as tmpdir:

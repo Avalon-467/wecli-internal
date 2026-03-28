@@ -23,10 +23,12 @@ If you are an agent, do **not** load everything by default. Start here and read 
 |---|---|---|
 | Install / configure / start TeamClaw | [`../SKILL.md`](../SKILL.md) | [`ports.md`](./ports.md) if ports or routing matter |
 | Understand the platform | [`overview.md`](./overview.md) | [`../README.md`](../README.md) |
+| Build a Team from a task description or discovered SOP pages | [`team-creator.md`](./team-creator.md) | [`build_team.md`](./build_team.md), [`example_team.md`](./example_team.md) |
 | Understand OASIS runtime behavior | [`oasis-reference.md`](./oasis-reference.md) | [`create_workflow.md`](./create_workflow.md), [`build_team.md`](./build_team.md) |
 | Understand runtime architecture / auth / services | [`runtime-reference.md`](./runtime-reference.md) | [`ports.md`](./ports.md), [`repo-index.md`](./repo-index.md) |
 | Find CLI syntax or examples | [`cli.md`](./cli.md) | `uv run scripts/cli.py <command> --help` |
 | Build a Team | [`build_team.md`](./build_team.md) | [`example_team.md`](./example_team.md) |
+| Convert a workflow canvas into a Team | [`team-creator.md`](./team-creator.md) | [`build_team.md`](./build_team.md), [`create_workflow.md`](./create_workflow.md) |
 | Create / debug workflow YAML | [`create_workflow.md`](./create_workflow.md) | [`example_team.md`](./example_team.md) |
 | Configure OpenClaw or external agents | [`openclaw-commands.md`](./openclaw-commands.md) | [`build_team.md`](./build_team.md) |
 | Configure TinyFish competitor monitoring | [`tinyfish-monitor.md`](./tinyfish-monitor.md) | [`runtime-reference.md`](./runtime-reference.md), [`repo-index.md`](./repo-index.md) |
@@ -43,6 +45,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 ### Operator / Builder Guides
 
 - [`cli.md`](./cli.md): command catalog
+- [`team-creator.md`](./team-creator.md): Team Creator flow, jobs, bilingual UI, workflow-to-team bridge
 - [`build_team.md`](./build_team.md): Team creation, internal agents, OpenClaw members, personas
 - [`create_workflow.md`](./create_workflow.md): workflow YAML grammar and examples
 - [`oasis-reference.md`](./oasis-reference.md): OASIS runtime model, expert types, execution semantics
@@ -73,6 +76,13 @@ If you are an agent, do **not** load everything by default. Start here and read 
 3. Read [`oasis-reference.md`](./oasis-reference.md)
 4. Read [`example_team.md`](./example_team.md)
 5. If behavior looks wrong, inspect the indexed runtime files in [`repo-index.md`](./repo-index.md)
+
+### Use Team Creator or Generate Team from Workflow
+
+1. Read [`team-creator.md`](./team-creator.md)
+2. If the output Team shape matters, read [`build_team.md`](./build_team.md)
+3. If the source is a workflow graph, read [`create_workflow.md`](./create_workflow.md)
+4. If UI behavior looks wrong, inspect the indexed frontend files in [`repo-index.md`](./repo-index.md)
 
 ### Diagnose OpenClaw issues
 

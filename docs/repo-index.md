@@ -57,6 +57,7 @@ These are the main services TeamClaw runs:
 | `src/mainagent.py` | Agent API bootstrap and router composition |
 | `src/front.py` | Flask frontend and proxy gateway |
 | `src/time.py` | scheduler service |
+| `src/team_creator_service.py` | Team Creator discovery, extraction, build, jobs, and translation pipeline |
 | `src/tinyfish_monitor_service.py` | shared TinyFish monitor runtime used by frontend, scheduler, and CLI |
 | `oasis/server.py` | OASIS service |
 | `scripts/launcher.py` | multi-service startup order |
@@ -116,6 +117,10 @@ If the task touches the UI, start here:
 | Path | Purpose |
 |---|---|
 | `src/static/js/main.js` | main desktop frontend logic |
+| `src/static/js/creator.js` | Team Creator page logic, i18n, persistence, DAG preview |
+| `src/static/css/creator.css` | Team Creator styles and DAG layout |
+| `src/static/js/orchestration.js` | Studio canvas logic, including `Generate Team` |
+| `src/templates/creator.html` | Team Creator HTML shell |
 | `src/templates/group_chat_mobile.html` | mobile group chat page and mobile settings UI |
 | `src/templates/` | other HTML templates |
 | `src/static/` | CSS, JS, images |
@@ -173,6 +178,7 @@ The most important runtime data lives here:
 data/
 ├── agent_memory.db
 ├── group_chat.db
+├── team_creator_jobs.db
 ├── prompts/
 ├── schedules/
 └── user_files/{user_id}/
@@ -201,11 +207,16 @@ When changing code, check the nearest validation surface:
 | `test/test_agent_runtime_state.py` | runtime state unit tests |
 | `test/test_openai_protocol.py` | OpenAI protocol unit tests |
 | `test/test_integration.py` | cross-service integration tests |
+| `test/test_team_creator_jobs.py` | Team Creator job persistence tests |
+| `test/test_team_creator_workflow.py` | Team Creator workflow/build tests |
+| `test/test_team_creator_zip.py` | Team Creator ZIP export tests |
+| `test/test_proxy_login_i18n.py` | frontend i18n and login proxy coverage |
 | `test/test_tinyfish_monitor.py` | TinyFish target loading, persistence, and polling tests |
 | `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
 | `python test/tinyfish_live_smoke.py --site <site_key>` | opt-in real TinyFish smoke test |
 | `uv run scripts/cli.py status` | smoke test services |
 | `python -m py_compile <file>` | quick syntax check for touched Python files |
+| `node --check src/static/js/creator.js` | quick Team Creator syntax check |
 | `node --check src/static/js/main.js` | quick JS syntax check |
 
 ## Task-to-File Lookup
@@ -240,6 +251,21 @@ Read:
 - `oasis/engine.py`
 - `oasis/server.py`
 - `docs/example_team.md`
+
+### "Team Creator or workflow-to-team is wrong"
+
+Read:
+
+- `docs/team-creator.md`
+- `src/front.py`
+- `src/team_creator_service.py`
+- `src/static/js/creator.js`
+- `src/static/css/creator.css`
+- `src/templates/creator.html`
+- `src/static/js/orchestration.js`
+- `test/test_team_creator_jobs.py`
+- `test/test_team_creator_workflow.py`
+- `test/test_team_creator_zip.py`
 
 ### "OpenClaw integration is wrong"
 

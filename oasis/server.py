@@ -653,7 +653,7 @@ async def list_experts(user_id: str = "", team: str = ""):
     configs = get_all_experts(user_id or None, team=team)
     result = []
     for c in configs:
-        persona_raw = c["persona"]
+        persona_raw = c.get("persona", "")
         # Agency 专家的 persona 是完整 md 正文，过长时截断为预览
         if len(persona_raw) > 300:
             persona_preview = persona_raw[:300] + "..."
@@ -663,9 +663,13 @@ async def list_experts(user_id: str = "", team: str = ""):
             "name": c["name"],
             "tag": c["tag"],
             "persona": persona_preview,
+            "persona_preview": persona_preview,
+            "persona_full": persona_raw,
             "source": c.get("source", "public"),
             "deletable": c.get("source", "public") not in {"public", "agency"},
         }
+        if c.get("temperature") is not None:
+            entry["temperature"] = c.get("temperature")
         # 双语名称：公共专家有 name_en，agency 专家有 name_zh
         if c.get("name_zh"):
             entry["name_zh"] = c["name_zh"]

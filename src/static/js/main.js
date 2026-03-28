@@ -63,9 +63,14 @@ const i18n = {
         login_btn: '登录',
         local_login_btn: '本机免密登录',
         login_verifying: '验证中...',
+        login_username_required: '请输入用户名',
+        login_password_required: '请输入密码',
         login_error_invalid: '用户名只能包含字母、数字、下划线、短横线或中文',
         login_error_failed: '登录失败',
+        login_error_invalid_response: '服务器返回了无效响应',
+        login_error_password_login_unavailable: '用户「{user_id}」未设置密码，无法使用密码登录。请使用「本机免密登录」，或通过 add-user 命令创建密码。',
         login_error_network: '网络错误',
+        login_error_timeout: '连接超时，请确认后端服务已启动后重试',
         login_footer: '身份验证后方可使用，对话和文件按用户隔离',
 
         // 头部
@@ -328,6 +333,23 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_tip_upload: '导入工作流',
         orch_tip_status: '刷新 session 状态',
         orch_tip_clear: '清空工作流',
+        orch_btn_generate_team: '📤 生成团队',
+        orch_tip_generate_team: '将画布中的角色自动加入团队',
+        orch_gt_title: '生成团队',
+        orch_gt_label_team: '目标团队',
+        orch_gt_new_team: '新建团队',
+        orch_gt_new_team_placeholder: '输入新团队名称',
+        orch_gt_select_team: '选择已有团队',
+        orch_gt_agents_title: '画布中的角色',
+        orch_gt_no_agents: '画布中没有可加入团队的角色（expert / session / external）',
+        orch_gt_conflict_skip: '跳过',
+        orch_gt_conflict_overwrite: '覆盖',
+        orch_gt_conflict_label: '⚠️ 已存在',
+        orch_gt_confirm: '确认生成',
+        orch_gt_cancel: '取消',
+        orch_gt_toast_ok: '✅ 已添加 {added} 个角色，跳过 {skipped} 个',
+        orch_gt_toast_err: '❌ 生成团队失败',
+        orch_gt_toast_no_team: '⚠️ 请选择或输入团队名',
         // Canvas hints
         orch_hint_drag: '拖入专家开始编排',
         // Nav controls
@@ -634,6 +656,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tunnel_stopping: '停止中...',
         tunnel_running: '✅ 隧道运行中',
         tunnel_stopped: '❌ 隧道未运行',
+        tunnel_url_pending: '公网地址生成中...',
         tunnel_url_hint: '点击复制公网地址',
 
         // OpenClaw 对话切换
@@ -663,9 +686,14 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         login_btn: 'Login',
         local_login_btn: 'Local No-Password Login',
         login_verifying: 'Verifying...',
+        login_username_required: 'Please enter username',
+        login_password_required: 'Please enter password',
         login_error_invalid: 'Username can only contain letters, numbers, underscore, hyphen or Chinese',
         login_error_failed: 'Login failed',
+        login_error_invalid_response: 'Invalid server response',
+        login_error_password_login_unavailable: 'User "{user_id}" does not have a password configured. Use Local No-Password Login or create one with the add-user command.',
         login_error_network: 'Network error',
+        login_error_timeout: 'Connection timed out. Confirm the backend service is running and try again',
         login_footer: 'Authentication required. Conversations and files are isolated by user',
 
         // Header
@@ -924,6 +952,23 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         orch_tip_export: 'Copy workflow to clipboard',
         orch_tip_status: 'Refresh session status',
         orch_tip_clear: 'Clear workflow',
+        orch_btn_generate_team: '📤 Generate Team',
+        orch_tip_generate_team: 'Auto-add canvas agents to a team',
+        orch_gt_title: 'Generate Team from Workflow',
+        orch_gt_label_team: 'Target Team',
+        orch_gt_new_team: 'Create new team',
+        orch_gt_new_team_placeholder: 'Enter new team name',
+        orch_gt_select_team: 'Select existing team',
+        orch_gt_agents_title: 'Canvas Agents',
+        orch_gt_no_agents: 'No eligible agents on canvas (expert / session / external)',
+        orch_gt_conflict_skip: 'Skip',
+        orch_gt_conflict_overwrite: 'Overwrite',
+        orch_gt_conflict_label: '⚠️ Exists',
+        orch_gt_confirm: 'Confirm',
+        orch_gt_cancel: 'Cancel',
+        orch_gt_toast_ok: '✅ Added {added}, skipped {skipped}',
+        orch_gt_toast_err: '❌ Failed to generate team',
+        orch_gt_toast_no_team: '⚠️ Please select or enter a team name',
         // Canvas hints
         orch_hint_drag: 'Drag experts to start orchestrating',
         // Nav controls
@@ -1242,6 +1287,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         tunnel_stopping: 'Stopping...',
         tunnel_running: '✅ Tunnel Running',
         tunnel_stopped: '❌ Tunnel Not Running',
+        tunnel_url_pending: 'Public URL is still being generated...',
         tunnel_url_hint: 'Click to copy public URL',
 
         // OpenClaw Chat Switcher
@@ -2371,6 +2417,32 @@ async function switchToSession(sessionId, force = false) {
 }
 
 // ===== 本机免密登录 =====
+function resolveLoginErrorMessage(payload) {
+    const errorCode = payload && typeof payload === 'object' ? payload.error_code : '';
+    if (errorCode === 'user_id_required') return t('login_username_required');
+    if (errorCode === 'password_required') return t('login_password_required');
+    if (errorCode === 'password_login_not_available') {
+        return t('login_error_password_login_unavailable', {
+            user_id: payload && payload.user_id ? payload.user_id : '',
+        });
+    }
+
+    const rawMessage = typeof payload === 'string'
+        ? payload
+        : (payload && (payload.detail || payload.error)) || '';
+    const normalized = String(rawMessage || '').trim();
+    if (!normalized) return t('login_error_failed');
+    if (/invalid server response/i.test(normalized)) return t('login_error_invalid_response');
+    if (/required/i.test(normalized) && /\bpassword\b/i.test(normalized)) return t('login_password_required');
+    if (/required/i.test(normalized) && /\b(user(?:name|_?id)?)\b/i.test(normalized)) return t('login_username_required');
+    return normalized;
+}
+
+function showLoginError(errorDiv, message) {
+    errorDiv.textContent = message;
+    errorDiv.classList.remove('hidden');
+}
+
 async function handleLocalLogin() {
     const nameInput = document.getElementById('username-input');
     const errorDiv = document.getElementById('login-error');
@@ -2380,15 +2452,13 @@ async function handleLocalLogin() {
     errorDiv.classList.add('hidden');
 
     if (!name) {
-        errorDiv.textContent = '请输入用户名';
-        errorDiv.classList.remove('hidden');
+        showLoginError(errorDiv, t('login_username_required'));
         nameInput.focus();
         return;
     }
 
     if (!/^[a-zA-Z0-9_\-\u4e00-\u9fa5]+$/.test(name)) {
-        errorDiv.textContent = t('login_error_invalid');
-        errorDiv.classList.remove('hidden');
+        showLoginError(errorDiv, t('login_error_invalid'));
         return;
     }
 
@@ -2409,8 +2479,7 @@ async function handleLocalLogin() {
         let data;
         try { data = await resp.json(); } catch (_) { data = { error: 'Invalid server response' }; }
         if (!resp.ok) {
-            errorDiv.textContent = data.detail || data.error || t('login_error_failed');
-            errorDiv.classList.remove('hidden');
+            showLoginError(errorDiv, resolveLoginErrorMessage(data));
             return;
         }
 
@@ -2432,11 +2501,10 @@ async function handleLocalLogin() {
         _checkAndShowSetupWizard();
     } catch (e) {
         if (e.name === 'AbortError') {
-            errorDiv.textContent = '连接超时，请确认后端服务已启动后重试';
+            showLoginError(errorDiv, t('login_error_timeout'));
         } else {
-            errorDiv.textContent = t('login_error_network') + ': ' + e.message;
+            showLoginError(errorDiv, t('login_error_network') + ': ' + e.message);
         }
-        errorDiv.classList.remove('hidden');
     } finally {
         localLoginBtn.disabled = false;
         localLoginBtn.textContent = t('local_login_btn') || '本机免密登录';
@@ -2455,12 +2523,19 @@ async function handleLogin() {
 
     errorDiv.classList.add('hidden');
 
-    if (!name) { nameInput.focus(); return; }
-    if (!password) { pwInput.focus(); return; }
+    if (!name) {
+        showLoginError(errorDiv, t('login_username_required'));
+        nameInput.focus();
+        return;
+    }
+    if (!password) {
+        showLoginError(errorDiv, t('login_password_required'));
+        pwInput.focus();
+        return;
+    }
 
     if (!/^[a-zA-Z0-9_\-\u4e00-\u9fa5]+$/.test(name)) {
-        errorDiv.textContent = t('login_error_invalid');
-        errorDiv.classList.remove('hidden');
+        showLoginError(errorDiv, t('login_error_invalid'));
         return;
     }
 
@@ -2481,8 +2556,7 @@ async function handleLogin() {
         let data;
         try { data = await resp.json(); } catch (_) { data = { error: 'Invalid server response' }; }
         if (!resp.ok) {
-            errorDiv.textContent = data.detail || data.error || t('login_error_failed');
-            errorDiv.classList.remove('hidden');
+            showLoginError(errorDiv, resolveLoginErrorMessage(data));
             return;
         }
 
@@ -2506,11 +2580,10 @@ async function handleLogin() {
         _checkAndShowSetupWizard();
     } catch (e) {
         if (e.name === 'AbortError') {
-            errorDiv.textContent = '连接超时，请确认后端服务已启动后重试';
+            showLoginError(errorDiv, t('login_error_timeout'));
         } else {
-            errorDiv.textContent = t('login_error_network') + ': ' + e.message;
+            showLoginError(errorDiv, t('login_error_network') + ': ' + e.message);
         }
-        errorDiv.classList.remove('hidden');
     } finally {
         loginBtn.disabled = false;
         loginBtn.textContent = t('login_btn');
@@ -3289,6 +3362,57 @@ async function restartServices() {
 }
 
 // ===== Public Toggle (header shortcut for tunnel) =====
+let _tunnelRunning = false;
+let _tunnelPublicDomain = '';
+let _tunnelPendingRefreshTimer = null;
+let _tunnelPendingRefreshAttempts = 0;
+const _TUNNEL_PENDING_REFRESH_MAX = 40;
+
+function _resetTunnelPendingRefreshState() {
+    if (_tunnelPendingRefreshTimer) {
+        clearTimeout(_tunnelPendingRefreshTimer);
+        _tunnelPendingRefreshTimer = null;
+    }
+    _tunnelPendingRefreshAttempts = 0;
+}
+
+function _hideTunnelUrlState(urlRow, urlInput) {
+    if (!urlRow) return;
+    urlRow.style.display = 'none';
+    if (urlInput) {
+        urlInput.value = '';
+        urlInput.placeholder = '';
+        urlInput.title = '';
+        urlInput.dataset.pending = '0';
+    }
+}
+
+function _showTunnelUrlState(urlRow, urlInput, publicDomain, hintKey = 'tunnel_url_hint') {
+    if (!urlRow || !urlInput) return;
+    urlRow.style.display = '';
+    if (publicDomain) {
+        urlInput.value = publicDomain;
+        urlInput.placeholder = publicDomain;
+        urlInput.title = t(hintKey);
+        urlInput.dataset.pending = '0';
+        return;
+    }
+    urlInput.value = '';
+    urlInput.placeholder = t('tunnel_url_pending');
+    urlInput.title = t('tunnel_url_pending');
+    urlInput.dataset.pending = '1';
+}
+
+function _scheduleTunnelPendingRefresh() {
+    if (_tunnelPendingRefreshTimer || _tunnelPendingRefreshAttempts >= _TUNNEL_PENDING_REFRESH_MAX) return;
+    _tunnelPendingRefreshAttempts += 1;
+    _tunnelPendingRefreshTimer = setTimeout(async () => {
+        _tunnelPendingRefreshTimer = null;
+        await _syncPublicToggle();
+        await _refreshTunnelStatus();
+    }, 1500);
+}
+
 async function _syncPublicToggle() {
     const toggle = document.getElementById('public-toggle');
     const label = document.getElementById('public-toggle-label');
@@ -3298,15 +3422,22 @@ async function _syncPublicToggle() {
     try {
         const r = await fetch('/proxy_tunnel/status');
         const data = await r.json();
-        toggle.checked = !!data.running;
+        const publicDomain = (data.public_domain || '').trim();
+        _tunnelRunning = !!data.running;
+        _tunnelPublicDomain = publicDomain;
+        toggle.checked = _tunnelRunning;
         toggle.disabled = false;
         label.textContent = '🌐';
-        if (data.running && data.public_domain && urlRow && urlInput) {
-            urlRow.style.display = '';
-            urlInput.value = data.public_domain;
-            urlInput.title = t('tunnel_url_hint');
-        } else if (urlRow) {
-            urlRow.style.display = 'none';
+        if (_tunnelRunning) {
+            _showTunnelUrlState(urlRow, urlInput, publicDomain);
+            if (publicDomain) {
+                _resetTunnelPendingRefreshState();
+            } else {
+                _scheduleTunnelPendingRefresh();
+            }
+        } else {
+            _resetTunnelPendingRefreshState();
+            _hideTunnelUrlState(urlRow, urlInput);
         }
     } catch (e) {
         toggle.disabled = true;
@@ -3316,8 +3447,15 @@ async function _syncPublicToggle() {
 async function handlePublicToggle(checked) {
     const toggle = document.getElementById('public-toggle');
     const urlRow = document.getElementById('public-url-row');
+    const urlInput = document.getElementById('public-url-input');
     toggle.disabled = true;
-    if (urlRow) urlRow.style.display = 'none';
+    _resetTunnelPendingRefreshState();
+    if (checked) {
+        _showTunnelUrlState(urlRow, urlInput, '');
+    } else {
+        _hideTunnelUrlState(urlRow, urlInput);
+        _tunnelPublicDomain = '';
+    }
     try {
         const endpoint = checked ? '/proxy_tunnel/start' : '/proxy_tunnel/stop';
         await fetch(endpoint, { method: 'POST' });
@@ -3328,7 +3466,7 @@ async function handlePublicToggle(checked) {
             await new Promise(r => setTimeout(r, interval));
             const sr = await fetch('/proxy_tunnel/status');
             const sd = await sr.json();
-            if (checked && sd.running) break;
+            if (checked && sd.running && sd.public_domain) break;
             if (!checked && !sd.running) break;
         }
     } catch (e) { /* ignore */ }
@@ -3338,13 +3476,13 @@ async function handlePublicToggle(checked) {
 }
 
 // ===== Tunnel Control =====
-let _tunnelRunning = false;
-
 async function _refreshTunnelStatus() {
     try {
         const r = await fetch('/proxy_tunnel/status');
         const data = await r.json();
-        _tunnelRunning = data.running;
+        const publicDomain = (data.public_domain || '').trim();
+        _tunnelRunning = !!data.running;
+        _tunnelPublicDomain = publicDomain;
         const statusEl = document.getElementById('tunnel-status-text');
         const btn = document.getElementById('tunnel-toggle-btn');
         const urlRow = document.getElementById('tunnel-url-row');
@@ -3352,27 +3490,33 @@ async function _refreshTunnelStatus() {
         if (!statusEl) return;
 
         if (data.running) {
-            statusEl.textContent = t('tunnel_running');
-            statusEl.style.color = '#6cf';
-            btn.textContent = t('tunnel_stop');
-            btn.style.background = '#622';
-            btn.style.borderColor = '#a44';
-            btn.disabled = false;
-            if (data.public_domain) {
-                urlRow.style.display = 'block';
-                urlInput.value = data.public_domain;
-                urlInput.title = t('tunnel_url_hint');
+            statusEl.textContent = publicDomain
+                ? t('tunnel_running')
+                : `${t('tunnel_running')} · ${t('tunnel_url_pending')}`;
+            statusEl.style.color = publicDomain ? '#6cf' : '#f6c453';
+            if (btn) {
+                btn.textContent = t('tunnel_stop');
+                btn.style.background = '#622';
+                btn.style.borderColor = '#a44';
+                btn.disabled = false;
+            }
+            _showTunnelUrlState(urlRow, urlInput, publicDomain);
+            if (publicDomain) {
+                _resetTunnelPendingRefreshState();
             } else {
-                urlRow.style.display = 'none';
+                _scheduleTunnelPendingRefresh();
             }
         } else {
+            _resetTunnelPendingRefreshState();
             statusEl.textContent = t('tunnel_stopped');
             statusEl.style.color = '#888';
-            btn.textContent = t('tunnel_start');
-            btn.style.background = '#222';
-            btn.style.borderColor = '#444';
-            btn.disabled = false;
-            urlRow.style.display = 'none';
+            if (btn) {
+                btn.textContent = t('tunnel_start');
+                btn.style.background = '#222';
+                btn.style.borderColor = '#444';
+                btn.disabled = false;
+            }
+            _hideTunnelUrlState(urlRow, urlInput);
         }
     } catch (e) {
         const statusEl = document.getElementById('tunnel-status-text');
@@ -3386,6 +3530,7 @@ async function _refreshTunnelStatus() {
 async function toggleTunnel() {
     const btn = document.getElementById('tunnel-toggle-btn');
     btn.disabled = true;
+    _resetTunnelPendingRefreshState();
 
     if (_tunnelRunning) {
         btn.textContent = t('tunnel_stopping');
@@ -3400,6 +3545,7 @@ async function toggleTunnel() {
         }
     } else {
         btn.textContent = t('tunnel_starting');
+        _showTunnelUrlState(document.getElementById('tunnel-url-row'), document.getElementById('tunnel-url-input'), '');
         try {
             await fetch('/proxy_tunnel/start', { method: 'POST' });
         } catch (e) { /* ignore */ }
@@ -3407,7 +3553,7 @@ async function toggleTunnel() {
         for (let i = 0; i < 30; i++) {
             await new Promise(r => setTimeout(r, 2000));
             await _refreshTunnelStatus();
-            if (_tunnelRunning) break;
+            if (_tunnelRunning && _tunnelPublicDomain) break;
         }
     }
     btn.disabled = false;
@@ -3528,6 +3674,19 @@ function checkRedirectAfterLogin() {
     return false;
 }
 
+async function _applyTabParam() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const tab = urlParams.get('tab');
+    if (tab === 'group' || tab === 'chat' || tab === 'orchestrate') {
+        const teamName = urlParams.get('team');
+        await switchPage(tab);
+        if (teamName) openGroup(teamName);
+        if (window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+    }
+}
+
 // Session check
 (async function checkSession() {
     // 初始化语言
@@ -3597,8 +3756,10 @@ function checkRedirectAfterLogin() {
                 refreshOasisTopics();
                 startHistoryPolling();
                 _syncPublicToggle();
-                // Default to team page after auto-login
-                switchPage('group');
+                // Apply ?tab= param if present, otherwise default to team page
+                const _tabParam = new URLSearchParams(window.location.search).get('tab');
+                await _applyTabParam();
+                if (!_tabParam) switchPage('group');
                 _checkAndShowSetupWizard();
                 return;
             }

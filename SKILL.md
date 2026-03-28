@@ -1,6 +1,6 @@
 ---
 name: "TeamClaw"
-description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, design workflows via visual canvas. Supports Team conversations, scheduled tasks, Telegram/QQ bots, TinyFish competitor monitoring, and Cloudflare Tunnel for remote access."
+description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, build new Teams with Team Creator, and design workflows via visual canvas. Supports Team conversations, scheduled tasks, Telegram/QQ bots, TinyFish competitor monitoring, and Cloudflare Tunnel for remote access."
 user-invokable: true
 compatibility:
   - "deepseek"
@@ -16,7 +16,7 @@ argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from Open
 
 metadata:
   version: "1.0.4"
-  github: "https://github.com/Avalon-467/Teamclaw"
+  github: "https://github.com/BorisGuo6/TeamClaw"
   ports:
     agent: 51200
     scheduler: 51201
@@ -53,6 +53,7 @@ Read only the relevant docs:
 |---|---|---|
 | Install / configure / start TeamClaw | This file | [docs/ports.md](./docs/ports.md) only if ports or routing matter |
 | Understand what TeamClaw is | [docs/overview.md](./docs/overview.md) | [README.md](./README.md) |
+| Use Team Creator or build a Team from a task description | [docs/team-creator.md](./docs/team-creator.md) | [docs/build_team.md](./docs/build_team.md), [docs/example_team.md](./docs/example_team.md) |
 | Understand OASIS runtime semantics | [docs/oasis-reference.md](./docs/oasis-reference.md) | [docs/create_workflow.md](./docs/create_workflow.md) |
 | Understand runtime architecture / auth / services | [docs/runtime-reference.md](./docs/runtime-reference.md) | [docs/ports.md](./docs/ports.md), [docs/repo-index.md](./docs/repo-index.md) |
 | Find CLI commands | [docs/cli.md](./docs/cli.md) | `uv run scripts/cli.py <command> --help` |
@@ -350,6 +351,45 @@ Notes:
 - TeamClaw starts even without LLM configured. The frontend setup wizard will prompt the user to configure on first login.
 - `chatbot/setup.py` requires an interactive terminal (`stdin.isatty()`). When launched from a non-interactive context (agent runners, CI, background processes, or `scripts/start.sh` piped from another script), `launcher.py` automatically skips the chatbot interactive menu. You can also force this by setting `TEAMBOT_HEADLESS=1`. If you still see `EOFError: EOF when reading a line`, it means the `isatty` guard was bypassed — ensure you are using `selfskill/scripts/run.sh start` (which backgrounds `launcher.py` correctly) instead of calling `scripts/start.sh` or `scripts/launcher.py` directly in a non-interactive shell.
 
+### Troubleshooting: Python 2 vs Python 3
+
+On macOS, the system `python` command may point to **Python 2.7** (`/usr/local/bin/python` or `/usr/bin/python`), while TeamClaw requires **Python 3.11+**. This causes confusing errors if you try to run scripts directly:
+
+```
+SyntaxError: Non-ASCII character '\xe5' in file front.py on line 36
+```
+
+**Root cause**: Python 2 cannot handle UTF-8 Chinese characters without a `# coding` header, and TeamClaw uses Python 3.11+ syntax throughout.
+
+**Solutions** (in order of preference):
+
+1. **Always use the canonical startup** — this handles venv creation and activation automatically:
+   ```bash
+   bash selfskill/scripts/run.sh start
+   ```
+
+2. **Activate the venv first**, then use bare `python`:
+   ```bash
+   source .venv/bin/activate
+   python scripts/launcher.py
+   ```
+
+3. **Use the venv python directly**:
+   ```bash
+   .venv/bin/python scripts/launcher.py
+   ```
+
+**Never do this**:
+```bash
+# ❌ Wrong — system python may be Python 2.7
+cd src && python front.py
+
+# ❌ Wrong — python3 may be a different version (e.g., 3.14) without project deps
+python3 src/front.py
+```
+
+**Safety guards**: `launcher.py` now includes a Python version check at startup and will print a clear error if accidentally run under Python 2. The `run.sh` and `manual_run.sh` scripts also verify the Python version after venv activation.
+
 ## Common Operations
 
 ### Runtime
@@ -402,6 +442,7 @@ See [docs/repo-index.md](./docs/repo-index.md) and [docs/example_team.md](./docs
 - [docs/index.md](./docs/index.md) — canonical docs map
 - [docs/repo-index.md](./docs/repo-index.md) — codebase and file index
 - [docs/overview.md](./docs/overview.md) — product overview
+- [docs/team-creator.md](./docs/team-creator.md) — Team Creator flow, jobs, bilingual UI, workflow-to-team bridge
 - [docs/oasis-reference.md](./docs/oasis-reference.md) — OASIS runtime model and orchestration reference
 - [docs/runtime-reference.md](./docs/runtime-reference.md) — architecture, services, auth, runtime reference
 - [docs/cli.md](./docs/cli.md) — CLI reference

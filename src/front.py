@@ -17,6 +17,24 @@ from tinyfish_monitor_service import (
     stream_live_run,
     submit_monitor_run,
 )
+from team_creator_service import (
+    build_from_roles,
+    build_attachment_content_disposition,
+    build_team_zip,
+    build_team_creator_download_name,
+    create_job,
+    get_job,
+    list_jobs,
+    map_roles_to_team,
+    parse_extracted_roles,
+    serialize_extracted_roles,
+    smart_select_roles,
+    stream_discovery,
+    stream_extraction,
+    translate_texts_via_llm,
+    update_job,
+    PRESET_POOL,
+)
 
 # 加载 .env 配置
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +56,7 @@ app.secret_key = hashlib.sha256(f"teamclaw-session-{_token}".encode()).digest() 
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB for image uploads
 
 # --- 配置区 ---
-from datetime import timedelta
+from datetime import datetime, timedelta
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=8)
 app.config['SESSION_COOKIE_HTTPONLY'] = True      # 防止 XSS 读取 Session Cookie
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'     # 防止 CSRF 跨站请求携带 Cookie
@@ -549,6 +567,266 @@ def creator():
     return render_template("creator.html")
 
 
+# ──────────────────────────────────────────────────────────────
+# Team Creator API — three-stage pipeline
+# ──────────────────────────────────────────────────────────────
+
+@app.route("/api/team-creator/discover", methods=["POST"])
+def team_creator_discover():
+    """Stage 1: Discovery — stream SSE events while TinyFish searches for SOP/org pages."""
+    body = request.get_json(silent=True) or {}
+    task_description = str(body.get("task_description") or body.get("task") or "").strip()
+    search_url = str(body.get("search_url") or "").strip()
+
+    if not task_description:
+        return jsonify({"ok": False, "error": "task_description is required"}), 400
+
+    def generate():
+        try:
+            for event in stream_discovery(task_description, search_url):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            payload = {"type": "ERROR", "error": str(exc)}
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.route("/api/team-creator/extract", methods=["POST"])
+def team_creator_extract():
+    """Stage 2: Extraction — stream SSE events while TinyFish extracts roles from a page."""
+    body = request.get_json(silent=True) or {}
+    page_url = str(body.get("url") or body.get("page_url") or "").strip()
+    page_title = str(body.get("title") or "").strip()
+
+    if not page_url:
+        return jsonify({"ok": False, "error": "url is required"}), 400
+
+    def generate():
+        try:
+            for event in stream_extraction(page_url, page_title):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            payload = {"type": "ERROR", "error": str(exc)}
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.route("/api/team-creator/build", methods=["POST"])
+def team_creator_build():
+    """Stage 3: Build — convert roles into TeamClaw team config.
+
+    Accepts either:
+    - Pre-extracted roles: {"roles": [...], "team_name": "...", "task": "..."}
+    - Or extraction results: {"extraction_results": [...], "team_name": "...", "task": "..."}
+
+    Returns the team config JSON (experts + agents + YAML workflow).
+    """
+    body = request.get_json(silent=True) or {}
+    team_name = str(body.get("team_name") or body.get("team") or "").strip()
+    task = str(body.get("task_description") or body.get("task") or "").strip()
+
+    if not team_name:
+        return jsonify({"ok": False, "error": "team_name is required"}), 400
+
+    roles_data = body.get("roles")
+    extraction_results = body.get("extraction_results")
+    owner_id = str(session.get("user_id") or "").strip()
+
+    if not ((roles_data and isinstance(roles_data, list)) or (extraction_results and isinstance(extraction_results, list))):
+        return jsonify({"ok": False, "error": "Provide 'roles' (array) or 'extraction_results'"}), 400
+
+    def _normalize_role_records(items):
+        normalized = []
+        for item in items or []:
+            if not isinstance(item, dict):
+                continue
+            role_name = str(item.get("role_name") or "").strip()
+            if not role_name:
+                continue
+            normalized.append(
+                {
+                    "role_name": role_name,
+                    "personality_traits": list(item.get("personality_traits") or []),
+                    "primary_responsibilities": list(item.get("primary_responsibilities") or []),
+                    "depends_on": list(item.get("depends_on") or item.get("input_dependency") or []),
+                    "tools_used": list(item.get("tools_used") or []),
+                    "source_url": str(item.get("source_url") or "").strip(),
+                    "expert_tag": str(item.get("expert_tag") or item.get("_expert_tag") or "").strip(),
+                    "output_target": list(item.get("output_target") or []),
+                }
+            )
+        return normalized
+
+    job = create_job(task, team_name, owner_id=owner_id)
+    extracted_roles_payload = []
+
+    try:
+        update_job(job.job_id, owner_id=owner_id, status="running", error="")
+        if roles_data and isinstance(roles_data, list):
+            # Direct role input
+            extracted_roles_payload = _normalize_role_records(roles_data)
+            team_config = build_from_roles(roles_data, team_name, task)
+        elif extraction_results and isinstance(extraction_results, list):
+            # Parse from TinyFish extraction results
+            roles = parse_extracted_roles(extraction_results)
+            if not roles:
+                update_job(job.job_id, owner_id=owner_id, status="failed", error="No roles could be extracted from results")
+                return jsonify({"ok": False, "error": "No roles could be extracted from results", "job_id": job.job_id}), 400
+            extracted_roles_payload = serialize_extracted_roles(roles)
+            team_config = map_roles_to_team(roles, team_name, task)
+
+        saved_job = update_job(
+            job.job_id,
+            owner_id=owner_id,
+            status="complete",
+            extracted_roles=extracted_roles_payload,
+            team_config=team_config,
+            error="",
+        )
+        return jsonify({"ok": True, "team_config": team_config, "job": saved_job.to_dict() if saved_job else {"job_id": job.job_id}})
+    except Exception as e:
+        saved_job = update_job(
+            job.job_id,
+            owner_id=owner_id,
+            status="failed",
+            extracted_roles=extracted_roles_payload,
+            error=str(e),
+        )
+        return jsonify({"ok": False, "error": str(e), "job_id": job.job_id, "job": saved_job.to_dict() if saved_job else None}), 500
+
+
+@app.route("/api/team-creator/download", methods=["POST"])
+def team_creator_download():
+    """Download the built team as a ZIP snapshot (same format as /teams/snapshot/download).
+
+    Accepts the team_config from /api/team-creator/build.
+    """
+    body = request.get_json(silent=True) or {}
+    team_name = str(body.get("team_name") or body.get("team") or "").strip()
+    team_config = body.get("team_config")
+
+    if not team_name:
+        return jsonify({"ok": False, "error": "team_name is required"}), 400
+    if not team_config:
+        return jsonify({"ok": False, "error": "team_config is required"}), 400
+
+    try:
+        zip_bytes = build_team_zip(team_config, team_name)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = build_team_creator_download_name(team_name, timestamp)
+
+        return Response(
+            zip_bytes,
+            mimetype="application/zip",
+            headers={"Content-Disposition": build_attachment_content_disposition(filename)},
+        )
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/smart-select", methods=["POST"])
+def team_creator_smart_select():
+    """LLM-powered intelligent role selection + preset expert matching.
+
+    Accepts:
+        {"roles": [...], "max_roles": 8, "task_description": "..."}
+
+    Returns:
+        {"ok": true, "selected_indices": [0,2,5], "preset_matches": [...], "reasoning": "..."}
+    """
+    body = request.get_json(silent=True) or {}
+    roles = body.get("roles")
+    max_roles = int(body.get("max_roles", 8))
+    task_desc = str(body.get("task_description") or "").strip()
+
+    if not roles or not isinstance(roles, list):
+        return jsonify({"ok": False, "error": "roles (array) is required"}), 400
+
+    try:
+        result = smart_select_roles(roles, max_roles, task_desc)
+        return jsonify({"ok": True, **result})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/translate", methods=["POST"])
+def team_creator_translate():
+    """Translate Team Creator dynamic UI text into the requested language."""
+    body = request.get_json(silent=True) or {}
+    texts = body.get("texts")
+    target_lang = str(body.get("target_lang") or "").strip().lower()
+    source_lang = str(body.get("source_lang") or "").strip()
+    context = str(body.get("context") or "").strip()
+
+    if not isinstance(texts, list):
+        return jsonify({"ok": False, "error": "texts (array) is required"}), 400
+    if target_lang not in {"zh", "zh-cn", "en"}:
+        return jsonify({"ok": False, "error": "target_lang must be zh or en"}), 400
+
+    try:
+        translations = translate_texts_via_llm(
+            [str(item or "") for item in texts],
+            target_lang=target_lang,
+            source_lang=source_lang,
+            context=context,
+        )
+        return jsonify({"ok": True, "translations": translations})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/presets")
+def team_creator_presets():
+    """Return available preset expert tags for matching UI.
+
+    Now returns richer data including category, description, name_zh
+    to support the new expert pool browser in Team Creator.
+    Note: The primary frontend now uses /proxy_visual/experts directly.
+    This endpoint remains for backward compatibility and lightweight usage.
+    """
+    presets = [
+        {
+            "tag": v["tag"],
+            "name": v["name"],
+            "name_zh": v.get("name_zh", ""),
+            "source": v["source"],
+            "category": v.get("category", ""),
+            "description": v.get("description", ""),
+            "temperature": v.get("temperature", 0.7),
+        }
+        for v in PRESET_POOL.values()
+    ]
+    return jsonify({"ok": True, "presets": presets, "count": len(presets)})
+
+
+@app.route("/api/team-creator/jobs")
+def team_creator_jobs():
+    """List all build jobs."""
+    owner_id = str(session.get("user_id") or "").strip()
+    limit = request.args.get("limit", type=int)
+    return jsonify({"ok": True, "jobs": list_jobs(owner_id=owner_id, limit=limit)})
+
+
+@app.route("/api/team-creator/jobs/<job_id>")
+def team_creator_job_status(job_id):
+    """Get status of a specific build job."""
+    owner_id = str(session.get("user_id") or "").strip()
+    job = get_job(job_id, owner_id=owner_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Job not found"}), 404
+    return jsonify({"ok": True, "job": job.to_dict(include_payload=True)})
+
+
 @app.route("/studio")
 def studio():
     """Team Studio 页面"""
@@ -741,30 +1019,43 @@ def proxy_login():
     1. 密码登录：user_id + password
     2. 本机免密登录：本地 127.0.0.1 直连时，只需要 user_id，不需要密码
     """
-    user_id = request.json.get("user_id", "")
-    password = request.json.get("password", "")
+    body = request.get_json(silent=True) or {}
+    user_id = str(body.get("user_id") or "").strip()
+    password = str(body.get("password") or "")
     is_local = _is_direct_local_request()
+
+    if not user_id:
+        return jsonify({
+            "error": "请输入用户名 / Username required",
+            "error_code": "user_id_required",
+        }), 400
 
     # 本机免密登录：127.0.0.1 直连且未提供密码时
     if is_local and not password:
         # 直接创建 session，不需要验证密码
-        if user_id:
-            session["user_id"] = user_id
-            session.permanent = True
-            return jsonify({"ok": True, "user_id": user_id, "mode": "local_no_password"})
-        else:
-            return jsonify({"error": "user_id required"}), 400
+        session["user_id"] = user_id
+        session.permanent = True
+        return jsonify({"ok": True, "user_id": user_id, "mode": "local_no_password"})
 
     # 密码登录
     if not password:
-        return jsonify({"error": "password required"}), 400
+        return jsonify({
+            "error": "请输入密码 / Password required",
+            "error_code": "password_required",
+        }), 400
 
     # 检查用户是否在 users.json 中（有密码记录）
     # 仅免密用户（不在 users.json 中）不允许密码登录
     if not _user_exists_in_users_json(user_id):
         return jsonify({
-            "error": f"用户 '{user_id}' 未设置密码，无法使用密码登录。"
-                     f"请使用「本机免密登录」，或通过 add-user 命令创建密码。"
+            "error": (
+                f"用户 '{user_id}' 未设置密码，无法使用密码登录。"
+                f"请使用「本机免密登录」，或通过 add-user 命令创建密码。"
+                f" / User '{user_id}' does not have a password configured, so password login is unavailable. "
+                f"Use Local No-Password Login or create a password with the add-user command."
+            ),
+            "error_code": "password_login_not_available",
+            "user_id": user_id,
         }), 403
 
     try:
@@ -2915,6 +3206,176 @@ def delete_team_expert(team_name, tag):
             _team_experts_save(user_id, team_name, experts)
             return jsonify({"status": "success", "deleted": deleted})
     return jsonify({"error": f"Expert tag \"{tag}\" not found"}), 404
+
+
+@app.route("/teams/<team_name>/generate-from-workflow", methods=["POST"])
+def generate_team_from_workflow(team_name):
+    """Bulk-add canvas nodes to a team.
+
+    Body JSON:
+    {
+        "nodes": [
+            {
+                "type": "expert"|"session_agent"|"external",
+                "name": "...",
+                "tag": "...",
+                "persona": "...",        // expert only
+                "temperature": 0.7,      // expert only
+                "session": "...",        // session_agent only
+                "global_name": "...",    // external only
+                "meta": {...}            // external only
+            },
+            ...
+        ],
+        "create_if_missing": true|false,
+        "resolutions": {
+            "<tag>": "skip"|"overwrite"
+        }
+    }
+
+    Returns:
+    {
+        "team": "...",
+        "added": [...],
+        "skipped": [...],
+        "overwritten": [...],
+        "errors": [...]
+    }
+    """
+    user_id = session.get("user_id", "")
+    if "/" in team_name or "\\" in team_name or team_name.startswith("."):
+        return jsonify({"error": "Invalid team name"}), 400
+
+    team_dir = os.path.join(root_dir, "data", "user_files", user_id, "teams", team_name)
+
+    body = request.get_json(force=True)
+    nodes = body.get("nodes", [])
+    create_if_missing = bool(body.get("create_if_missing", False))
+    resolutions = body.get("resolutions", {})  # {tag: "skip"|"overwrite"}
+
+    if not os.path.exists(team_dir):
+        if create_if_missing:
+            os.makedirs(team_dir, exist_ok=True)
+        else:
+            return jsonify({"error": "Team not found"}), 404
+
+    # Deduplicate nodes by tag (last one wins)
+    seen_tags = {}
+    for node in nodes:
+        tag = node.get("tag", "").strip()
+        if tag:
+            seen_tags[tag] = node
+    unique_nodes = list(seen_tags.values())
+
+    # Load existing members by tag
+    existing_expert_tags = {e["tag"] for e in _team_experts_load(user_id, team_name)}
+    existing_ia = _ia_load(user_id, team_name)
+    existing_ia_tags = {a["meta"].get("tag", "") for a in existing_ia}
+    ext_path = _team_openclaw_agents_path(user_id, team_name)
+    existing_ext = []
+    if os.path.isfile(ext_path):
+        with open(ext_path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+            if isinstance(raw, list):
+                existing_ext = raw
+    existing_ext_tags = {a.get("tag", "") for a in existing_ext}
+
+    added = []
+    skipped = []
+    overwritten = []
+    errors = []
+
+    # Track mutations
+    experts_dirty = False
+    ia_dirty = False
+    ext_dirty = False
+
+    experts = _team_experts_load(user_id, team_name)
+    ia_agents = existing_ia[:]
+    ext_agents = existing_ext[:]
+
+    for node in unique_nodes:
+        ntype = node.get("type", "")
+        tag = node.get("tag", "").strip()
+        name = node.get("name", "").strip()
+
+        if ntype == "expert":
+            conflict = tag in existing_expert_tags
+            resolution = resolutions.get(tag, "skip") if conflict else "add"
+            if resolution == "skip":
+                skipped.append({"tag": tag, "name": name, "type": ntype})
+                continue
+            new_entry = {
+                "name": name,
+                "tag": tag,
+                "persona": node.get("persona", ""),
+                "temperature": node.get("temperature", 0.7)
+            }
+            if resolution == "overwrite":
+                experts = [e for e in experts if e["tag"] != tag]
+                overwritten.append({"tag": tag, "name": name, "type": ntype})
+            else:
+                added.append({"tag": tag, "name": name, "type": ntype})
+            experts.append(new_entry)
+            experts_dirty = True
+
+        elif ntype == "session_agent":
+            conflict = tag in existing_ia_tags
+            resolution = resolutions.get(tag, "skip") if conflict else "add"
+            if resolution == "skip":
+                skipped.append({"tag": tag, "name": name, "type": ntype})
+                continue
+            new_sid = node.get("session", "") or (
+                __import__("random").randint(0, 0xffffffff).__format__("08x")
+            )
+            new_entry = {"session": new_sid, "meta": {"name": name, "tag": tag}}
+            if resolution == "overwrite":
+                ia_agents = [a for a in ia_agents if a["meta"].get("tag", "") != tag]
+                overwritten.append({"tag": tag, "name": name, "type": ntype})
+            else:
+                added.append({"tag": tag, "name": name, "type": ntype})
+            ia_agents.append(new_entry)
+            ia_dirty = True
+
+        elif ntype == "external":
+            conflict = tag in existing_ext_tags
+            resolution = resolutions.get(tag, "skip") if conflict else "add"
+            if resolution == "skip":
+                skipped.append({"tag": tag, "name": name, "type": ntype})
+                continue
+            new_entry = {
+                "name": name,
+                "tag": tag,
+                "global_name": node.get("global_name", name),
+                "meta": node.get("meta", {})
+            }
+            if resolution == "overwrite":
+                ext_agents = [a for a in ext_agents if a.get("tag", "") != tag]
+                overwritten.append({"tag": tag, "name": name, "type": ntype})
+            else:
+                added.append({"tag": tag, "name": name, "type": ntype})
+            ext_agents.append(new_entry)
+            ext_dirty = True
+
+    # Persist changes
+    try:
+        if experts_dirty:
+            _team_experts_save(user_id, team_name, experts)
+        if ia_dirty:
+            _ia_save(user_id, ia_agents, team_name)
+        if ext_dirty:
+            with open(ext_path, "w", encoding="utf-8") as f:
+                json.dump(ext_agents, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        errors.append(str(e))
+
+    return jsonify({
+        "team": team_name,
+        "added": added,
+        "skipped": skipped,
+        "overwritten": overwritten,
+        "errors": errors
+    })
 
 
 @app.route("/teams/snapshot/preview", methods=["POST"])
