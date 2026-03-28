@@ -5682,12 +5682,13 @@ function renderMembers(members) {
     // 操作按钮：外部 agent 显示 /new, /reset(通过_meta), 和 /stop，内部 agent 显示 cancel
     let actionBtns = '';
     if (type === 'ext') {
+      const acpKey = (shortName || globalId || '').replace(/'/g, "\\'");
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','new')" class="member-action-btn" title="${t('tip_acp_new')}">🔄 new</button>
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','reset')" class="member-action-btn" title="${t('tip_acp_reset')}">🔄 reset</button>
-          <button onclick="event.stopPropagation();acpControl('${globalId.replace(/'/g, "\\'")}','stop')" class="member-action-btn member-action-danger" title="${t('tip_acp_stop')}">⏹ stop</button>
-          <button onclick="event.stopPropagation();acpStatus('${globalId.replace(/'/g, "\\'")}')" class="member-action-btn" title="${t('tip_acp_status')}">📊</button>
+          <button onclick="event.stopPropagation();acpControl('${acpKey}','new')" class="member-action-btn" title="${t('tip_acp_new')}">🔄 new</button>
+          <button onclick="event.stopPropagation();acpControl('${acpKey}','reset')" class="member-action-btn" title="${t('tip_acp_reset')}">🔄 reset</button>
+          <button onclick="event.stopPropagation();acpControl('${acpKey}','stop')" class="member-action-btn member-action-danger" title="${t('tip_acp_stop')}">⏹ stop</button>
+          <button onclick="event.stopPropagation();acpStatus('${acpKey}')" class="member-action-btn" title="${t('tip_acp_status')}">📊</button>
         </div>`;
     } else if (type === 'oasis') {
       actionBtns = `
@@ -7999,6 +8000,13 @@ async function restartServices() {
 
 // ── ACP external agent control ──
 
+function acpRequestTeam() {
+    const raw = (currentTeamName || '').trim();
+    if (!raw) return '';
+    const base = raw.split('#')[0].trim();
+    return base || raw;
+}
+
 async function acpControl(agentName, action) {
     const actionLabels = {
         'new': t('acp_new'),
@@ -8009,7 +8017,15 @@ async function acpControl(agentName, action) {
     if (!confirm(t('acp_confirm', {name: agentName, action: actionLabel}))) return;
     toast(t('acp_executing', {action: actionLabel}));
     try {
-        const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
+        const teamName = acpRequestTeam();
+        if (!teamName) {
+            toast(t('acp_request_failed') + ': ' + t('please_select_team'));
+            return;
+        }
+        if (!agentName) {
+            toast(t('acp_request_failed') + ': agent');
+            return;
+        }
 
         // Build request body based on action type
         const requestBody = {
@@ -8029,7 +8045,13 @@ async function acpControl(agentName, action) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(requestBody),
         });
-        const data = await r.json();
+        let data;
+        try {
+            data = await r.json();
+        } catch (_) {
+            toast(t('acp_request_failed') + ': HTTP ' + r.status);
+            return;
+        }
         if (r.ok && data.status === 'success') {
             toast(`✅ ${data.message || actionLabel + ' ' + t('success')}`);
         } else {
@@ -8043,13 +8065,27 @@ async function acpControl(agentName, action) {
 async function acpStatus(agentName) {
     toast(t('acp_query'));
     try {
-        const teamName = currentGroupId ? currentGroupId.split('_')[0] : '';
+        const teamName = acpRequestTeam();
+        if (!teamName) {
+            toast(t('acp_query_failed') + ': ' + t('please_select_team'));
+            return;
+        }
+        if (!agentName) {
+            toast(t('acp_query_failed') + ': agent');
+            return;
+        }
         const r = await fetch('/proxy_acp_status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ team: teamName, agent_name: agentName }),
         });
-        const data = await r.json();
+        let data;
+        try {
+            data = await r.json();
+        } catch (_) {
+            toast(t('acp_query_failed') + ': HTTP ' + r.status);
+            return;
+        }
         if (r.ok && data.status === 'success' && data.agents && data.agents.length > 0) {
             const a = data.agents[0];
             const statusEmoji = a.status === 'online' ? '🟢' : a.status === 'idle' ? '⚪' : '🔴';

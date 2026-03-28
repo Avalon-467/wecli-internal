@@ -509,6 +509,10 @@ class GroupService:
         members = await list_group_member_targets(self.group_db_path, group_id)
         member_count = len(members)
         is_private_chat = member_count <= 2  # owner + 1 agent = 私聊
+        owner_uid = user_id or await get_group_owner(self.group_db_path, group_id) or ""
+        human_user_hint = (
+            f"当前群主 owner=\"{owner_uid}\"。当前人类用户是「{owner_uid}」。"
+        )
 
         # Build external agent config map by global_id (need api_url etc. for ACP/HTTP)
         # We need to load external agent configs from the owner's team files
@@ -549,6 +553,7 @@ class GroupService:
                 # 私聊：不需要群聊标记，直接告知是私信
                 msg_prefix = f"[私聊] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，这是用户发给你的私信，请认真回复。\n"
+                              f"{human_user_hint}\n"
                               "请先 cd 到项目目录，然后使用 CLI 工具发送消息：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出内容，系统不会自动发布你的回复。\n"
@@ -556,6 +561,7 @@ class GroupService:
             elif mentions and global_id in mentions:
                 msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} @你 说:\n"
                 msg_suffix = (f"\n\n⚠️ 这是专门 @你 的消息，你必须回复！{agent_identity}。\n"
+                              f"{human_user_hint}\n"
                               "请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
@@ -563,6 +569,7 @@ class GroupService:
             else:
                 msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
+                              f"{human_user_hint}\n"
                               "💡 尽量等待人类用户发起讨论或提出问题后再参与，不要主动发起新话题。\n"
                               "如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
@@ -598,6 +605,7 @@ class GroupService:
                 trigger_url = f"http://127.0.0.1:{os.getenv('PORT_AGENT', '51200')}/system_trigger"
 
                 trigger_suffix = ("\n\n如果需要回复，请使用 send_to_group 工具发送消息到群里：\n"
+                                  f"  当前群主 owner=\"{owner_uid}\"；当前人类用户是「{owner_uid}」\n"
                                   f"  send_to_group(group_id=\"{group_id}\", content=\"你的回复内容\")\n"
                                   "注意：username 和 source_session 会自动注入，不要手动设置。\n"
                                   "系统不会自动发布你的回复，必须调用 send_to_group 工具。\n"
