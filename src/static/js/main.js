@@ -198,6 +198,8 @@ const i18n = {
         group_title: '👥 团队列表',
         group_new: '+ 新建',
         group_no_groups: '暂无团队',
+        group_rename_team: '重命名团队（仅文件夹）',
+        group_item_open_hint: '点击进入群聊',
         group_select_hint: '选择一个团队进行管理',
         group_create_hint: '创建或导入一个团队进行管理',
         group_members_btn: '👤 成员',
@@ -750,6 +752,8 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         group_title: '👥 Team List',
         group_new: '+ New',
         group_no_groups: 'No teams',
+        group_rename_team: 'Rename team (folder only)',
+        group_item_open_hint: 'Click to open team',
         group_select_hint: 'Select a team to manage',
         group_create_hint: 'Create or import a team to manage',
         group_members_btn: '👤 Members',
@@ -5919,11 +5923,14 @@ function renderGroupList(teams) {
     }
     container.innerHTML = teams.map(team => {
         const isActive = team === currentGroupId;
+        // encodeURIComponent 放入 onclick 内层单引号字符串，避免 JSON.stringify 的双引号截断 HTML 属性
+        const te = encodeURIComponent(team);
         return `
-            <div class="group-item ${isActive ? 'active' : ''}" onclick="openGroup('${team}')">
+            <div class="group-item ${isActive ? 'active' : ''}" onclick="void openGroup(decodeURIComponent('${te}'))">
                 <div class="group-name">${escapeHtml(team)}</div>
-                <div class="group-meta">点击进入群聊</div>
-                <button class="group-delete-btn" onclick="event.stopPropagation(); deleteTeamByName('${team}')">🗑️</button>
+                <div class="group-meta">${escapeHtml(t('group_item_open_hint'))}</div>
+                <button type="button" class="group-rename-btn" title="${escapeHtml(t('group_rename_team'))}" aria-label="${escapeHtml(t('group_rename_team'))}" onclick="event.stopPropagation(); renameTeamByName(decodeURIComponent('${te}'))">✏️</button>
+                <button type="button" class="group-delete-btn" title="删除团队" onclick="event.stopPropagation(); deleteTeamByName(decodeURIComponent('${te}'))">🗑️</button>
             </div>`;
     }).join('');
 }
@@ -6283,8 +6290,51 @@ async function submitCreateTeam() {
     }
 }
 
+async function renameTeamByName(oldName) {
+    const def = typeof oldName === 'string' ? oldName : '';
+    const newName = prompt(
+        currentLang === 'zh-CN'
+            ? '将团队文件夹重命名为（仅改 data/.../teams 下目录名）：'
+            : 'Rename team folder to (only renames the directory under teams/):',
+        def
+    );
+    if (newName == null) return;
+    const trimmed = String(newName).trim();
+    if (!trimmed || trimmed === oldName) return;
+    try {
+        const resp = await fetch(`/teams/${encodeURIComponent(oldName)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ new_name: trimmed }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            alert((currentLang === 'zh-CN' ? '重命名失败: ' : 'Rename failed: ') + (data.error || resp.statusText));
+            return;
+        }
+        if (typeof loadAgentTeams === 'function') await loadAgentTeams();
+        if (currentGroupId === oldName) {
+            currentGroupId = trimmed;
+            const gn = document.getElementById('group-active-name');
+            if (gn) gn.textContent = trimmed;
+            const sel = document.getElementById('orch-team-select');
+            if (sel && sel.value === oldName) sel.value = trimmed;
+        }
+        await loadGroupList();
+        if (typeof orchToast === 'function') {
+            orchToast(currentLang === 'zh-CN' ? '团队文件夹已重命名' : 'Team folder renamed');
+        }
+    } catch (e) {
+        alert((currentLang === 'zh-CN' ? '重命名失败: ' : 'Rename failed: ') + e.message);
+    }
+}
+
 async function deleteTeamByName(teamName) {
-    if (!confirm(`确定要删除团队 "${teamName}" 吗？`)) return;
+    const msg =
+        currentLang === 'zh-CN'
+            ? `确定要删除团队 "${teamName}" 吗？`
+            : `Delete team "${teamName}"?`;
+    if (!confirm(msg)) return;
     try {
         const resp = await fetch(`/teams/${encodeURIComponent(teamName)}`, {
             method: 'DELETE'
@@ -6796,10 +6846,7 @@ async function uploadTeam(input) {
     formData.append('team', currentGroupId);
 
     try {
-        const resp = await fetch('/teams/snapshot/upload', {
-            method: 'POST',
-            body: formData
-        });
+        const resp = await teamSnapshotUploadZipWithProgress(file, formData);
         if (!resp.ok) {
             const err = await resp.json();
             alert('上传失败: ' + (err.error || '未知错误'));

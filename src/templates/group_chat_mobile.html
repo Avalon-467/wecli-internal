@@ -16,6 +16,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
+<script src="/static/js/snapshot_zip_progress.js?v=20260329-snapshot2"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -3834,16 +3836,12 @@ async function importTeamFromZip(input) {
     return;
   }
 
-  toast(t('importing_snapshot'));
   const formData = new FormData();
   formData.append('file', file);
   formData.append('team', guessedTeam);
 
   try {
-    const resp = await fetch('/teams/snapshot/upload', {
-      method: 'POST',
-      body: formData
-    });
+    const resp = await teamSnapshotUploadZipWithProgress(file, formData);
     if (!resp.ok) {
       const err = await resp.json();
       toast(t('import_failed') + ': ' + (err.error || t('unknown_error')));
