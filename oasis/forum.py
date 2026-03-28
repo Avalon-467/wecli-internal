@@ -83,6 +83,7 @@ class DiscussionForum:
         self.created_at = time.time()
         self._start_time: float = 0.0   # set when discussion actually starts
         self._lock = asyncio.Lock()
+        self._changed = asyncio.Condition(self._lock)
         self._counter = 0
 
     def start_clock(self):
@@ -176,7 +177,7 @@ class DiscussionForum:
 
     async def publish(self, author: str, content: str, reply_to: int | None = None) -> Post:
         """Publish a new post to the forum (thread-safe)."""
-        async with self._lock:
+        async with self._changed:
             self._counter += 1
             post = Post(
                 id=self._counter,
@@ -187,11 +188,12 @@ class DiscussionForum:
                 round_num=self.current_round,
             )
             self.posts.append(post)
+            self._changed.notify_all()
             return post
 
     async def vote(self, voter: str, post_id: int, direction: str):
         """Vote on a post. Each voter can only vote once per post, cannot vote on own posts."""
-        async with self._lock:
+        async with self._changed:
             post = self._find(post_id)
             if post and voter != post.author and voter not in post.voters:
                 post.voters[voter] = direction
@@ -199,6 +201,7 @@ class DiscussionForum:
                     post.upvotes += 1
                 else:
                     post.downvotes += 1
+                self._changed.notify_all()
 
     async def browse(
         self,
@@ -238,6 +241,46 @@ class DiscussionForum:
         """Get total number of posts."""
         async with self._lock:
             return len(self.posts)
+
+    async def count_posts_by_author(self, author: str, round_num: int | None = None) -> int:
+        """Count posts from a specific author, optionally limited to one round."""
+        async with self._lock:
+            return sum(
+                1
+                for p in self.posts
+                if p.author == author and (round_num is None or p.round_num == round_num)
+            )
+
+    async def wait_for_author_post(
+        self,
+        author: str,
+        *,
+        round_num: int,
+        min_count: int,
+        timeout: float,
+    ) -> bool:
+        """Wait until the author has posted again in the target round or timeout expires."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(timeout, 0.0)
+
+        def _predicate() -> bool:
+            return sum(
+                1
+                for p in self.posts
+                if p.author == author and p.round_num == round_num
+            ) >= min_count
+
+        async with self._changed:
+            while True:
+                if _predicate():
+                    return True
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return False
+                try:
+                    await asyncio.wait_for(self._changed.wait(), timeout=remaining)
+                except asyncio.TimeoutError:
+                    return _predicate()
 
     def _find(self, post_id: int) -> Post | None:
         """Find a post by ID (caller must hold lock)."""

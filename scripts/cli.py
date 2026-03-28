@@ -745,6 +745,34 @@ def cmd_topics(args):
         else:
             _err(code, body)
 
+    elif args.action == "callback":
+        if not args.topic_id:
+            print("❌ 请指定 --topic-id", file=sys.stderr); return
+        if not args.author:
+            print("❌ 请指定 --author", file=sys.stderr); return
+        if args.round_num is None:
+            print("❌ 请指定 --round-num", file=sys.stderr); return
+        if not args.data:
+            print("❌ 请指定 --data <JSON对象>", file=sys.stderr); return
+        try:
+            result = json.loads(args.data)
+        except json.JSONDecodeError as e:
+            print(f"❌ --data 不是合法 JSON: {e}", file=sys.stderr); return
+        if not isinstance(result, dict):
+            print("❌ --data 必须是 JSON 对象", file=sys.stderr); return
+        data = {
+            "user_id": args.user,
+            "author": args.author,
+            "round_num": args.round_num,
+            "result": result,
+        }
+        code, body = _req("POST", f"{OASIS_BASE}/topics/{args.topic_id}/callback", data=data)
+        if code == 200:
+            print(f"✅ Agent callback 已提交到话题 {args.topic_id}")
+            _pp(body)
+        else:
+            _err(code, body)
+
     elif args.action == "delete-all":
         code, body = _req("DELETE", f"{OASIS_BASE}/topics", params=params)
         if code == 200:
@@ -2337,11 +2365,14 @@ def build_parser():
     # topics
     c = sub.add_parser("topics", help="OASIS 话题管理")
     c.add_argument("action", nargs="?", default="list",
-                   choices=["list", "show", "watch", "cancel", "purge", "delete-all"],
+                   choices=["list", "show", "watch", "cancel", "purge", "callback", "delete-all"],
                    help="操作 (默认: list)")
     c.add_argument("--topic-id", help="话题 ID")
     c.add_argument("--raw", action="store_true", help="输出原始 JSON (show 时)")
     c.add_argument("--full", action="store_true", help="不截断长内容 (show 时)")
+    c.add_argument("--author", help="回传作者名 (callback 时)")
+    c.add_argument("--round-num", type=int, help="目标轮次 (callback 时)")
+    c.add_argument("--data", help="回传 JSON 对象 (callback 时)")
 
     # experts
     c = sub.add_parser("personas", help="OASIS 人设管理")

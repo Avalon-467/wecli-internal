@@ -2,9 +2,10 @@
 OASIS Forum - Data models
 """
 
-from pydantic import BaseModel, Field
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
+
+from pydantic import BaseModel, Field
 
 
 class DiscussionStatus(str, Enum):
@@ -50,6 +51,14 @@ class ManualPostRequest(BaseModel):
     author: Optional[str] = None
     content: str = Field(min_length=1, max_length=8000)
     reply_to: Optional[int] = None
+
+
+class AgentCallbackRequest(BaseModel):
+    """Structured callback posted by an external agent during a running topic."""
+    user_id: str = "anonymous"
+    author: str = Field(min_length=1, max_length=200)
+    round_num: int = Field(ge=0)
+    result: dict[str, Any]
 
 
 class PostInfo(BaseModel):

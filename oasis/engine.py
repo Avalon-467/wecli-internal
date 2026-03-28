@@ -545,21 +545,6 @@ class DiscussionEngine:
             f"graph: {n_nodes} nodes, {n_edges} edges, mode={mode_label})"
         )
 
-        # ── ACP: start persistent connections for all ExternalExpert agents ──
-        acp_experts = [e for e in self.experts
-                       if isinstance(e, ExternalExpert) and e._acp_available]
-        if acp_experts:
-            print(f"[OASIS] 🔌 Starting ACP connections for {len(acp_experts)} external agent(s)...")
-            acp_results = await asyncio.gather(
-                *[e.acp_start() for e in acp_experts],
-                return_exceptions=True,
-            )
-            for e, result in zip(acp_experts, acp_results):
-                if isinstance(result, Exception):
-                    print(f"[OASIS] ⚠️ ACP start failed for {e.name}: {result}")
-            started = sum(1 for e in acp_experts if e._acp_started)
-            print(f"[OASIS] 🔌 ACP connections established: {started}/{len(acp_experts)}")
-
         try:
             max_repeats = 1
             if self.schedule.repeat:
@@ -606,16 +591,7 @@ class DiscussionEngine:
             self.forum.conclusion = f"讨论过程中出现错误: {str(e)}"
 
         finally:
-            # ── ACP: stop all persistent connections ──
-            acp_to_stop = [e for e in self.experts
-                           if isinstance(e, ExternalExpert) and e._acp_started]
-            if acp_to_stop:
-                print(f"[OASIS] 🔌 Stopping {len(acp_to_stop)} ACP connection(s)...")
-                await asyncio.gather(
-                    *[e.acp_stop() for e in acp_to_stop],
-                    return_exceptions=True,
-                )
-                print(f"[OASIS] 🔌 All ACP connections released.")
+            pass
 
     async def _run_graph(self):
         """Execute the graph using Pregel-style super-step iteration.
