@@ -1971,6 +1971,10 @@
     <span class="chat-action-icon">🔄</span>
     <span data-i18n="sync_members">同步成员</span>
   </div>
+  <div class="chat-action-item" onclick="closeChatActions(); resetAllGroupAgents();">
+    <span class="chat-action-icon">♻️</span>
+    <span data-i18n="reset_all_agents">一次重置所有 agent</span>
+  </div>
   <div class="chat-action-item danger" onclick="closeChatActions(); deleteGroup();">
     <span class="chat-action-icon">🗑️</span>
     <span data-i18n="dissolve_group">解散群聊</span>
@@ -2540,6 +2544,12 @@ const I18N = {
     internal_agent: '内部 Agent',
     external_agent: '外部 Agent',
     external_agent_desc: '此为外部 Agent（通过 ACP/HTTP 连接），详细配置请查看外部 Agent 配置文件。',
+    reset_all_agents: '一次重置所有 agent',
+    reset_all_confirm: '确定要一次重置当前群里的全部 agent 吗？\n\n- 外部 agent：创建新会话并重置上下文\n- 内部 agent：终止当前任务并清空历史',
+    reset_all_none: '当前群里没有可重置的 agent',
+    reset_all_running: '正在重置全部 agent...',
+    reset_all_done: '✅ 已重置 {done} 个 agent',
+    reset_all_partial: '⚠️ 已重置 {done}/{total} 个 agent，失败 {failed} 个',
 
     // ── Add agent ──
     add_members_title: '➕ 添加成员',
@@ -2943,6 +2953,12 @@ const I18N = {
     internal_agent: 'Internal Agent',
     external_agent: 'External Agent',
     external_agent_desc: 'This is an external Agent (connected via ACP/HTTP). Check the external Agent config for details.',
+    reset_all_agents: 'Reset All Agents',
+    reset_all_confirm: 'Reset all agents in this group?\n\n- External agents: create a new session and reset context\n- Internal agents: cancel current task and clear history',
+    reset_all_none: 'No agents to reset in this group',
+    reset_all_running: 'Resetting all agents...',
+    reset_all_done: '✅ Reset {done} agents',
+    reset_all_partial: '⚠️ Reset {done}/{total} agents, {failed} failed',
 
     add_members_title: '➕ Add Members',
     public_agent: 'Public Agents',
@@ -8007,6 +8023,38 @@ function acpRequestTeam() {
     return base || raw;
 }
 
+async function acpControlRequest(agentName, action) {
+    const teamName = acpRequestTeam();
+    if (!teamName) throw new Error(t('please_select_team'));
+    if (!agentName) throw new Error('agent');
+
+    const requestBody = {
+        team: teamName,
+        agent_name: agentName,
+        action: action
+    };
+    if (action === 'reset') {
+        requestBody.action = 'new';
+        requestBody.reset_session = true;
+    }
+
+    const r = await fetch('/proxy_acp_control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+    });
+    let data;
+    try {
+        data = await r.json();
+    } catch (_) {
+        throw new Error('HTTP ' + r.status);
+    }
+    if (!r.ok || data.status !== 'success') {
+        throw new Error(data.detail || data.error || action + ' ' + t('failed'));
+    }
+    return data;
+}
+
 async function acpControl(agentName, action) {
     const actionLabels = {
         'new': t('acp_new'),
@@ -8017,46 +8065,8 @@ async function acpControl(agentName, action) {
     if (!confirm(t('acp_confirm', {name: agentName, action: actionLabel}))) return;
     toast(t('acp_executing', {action: actionLabel}));
     try {
-        const teamName = acpRequestTeam();
-        if (!teamName) {
-            toast(t('acp_request_failed') + ': ' + t('please_select_team'));
-            return;
-        }
-        if (!agentName) {
-            toast(t('acp_request_failed') + ': agent');
-            return;
-        }
-
-        // Build request body based on action type
-        const requestBody = {
-            team: teamName,
-            agent_name: agentName,
-            action: action
-        };
-
-        // For 'reset' action: new session with reset_session flag (--reset-session via CLI)
-        if (action === 'reset') {
-            requestBody.action = 'new';
-            requestBody.reset_session = true;
-        }
-
-        const r = await fetch('/proxy_acp_control', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(requestBody),
-        });
-        let data;
-        try {
-            data = await r.json();
-        } catch (_) {
-            toast(t('acp_request_failed') + ': HTTP ' + r.status);
-            return;
-        }
-        if (r.ok && data.status === 'success') {
-            toast(`✅ ${data.message || actionLabel + ' ' + t('success')}`);
-        } else {
-            toast(`❌ ${data.detail || data.error || actionLabel + ' ' + t('failed')}`);
-        }
+        const data = await acpControlRequest(agentName, action);
+        toast(`✅ ${data.message || actionLabel + ' ' + t('success')}`);
     } catch (e) {
         toast(t('acp_request_failed') + ': ' + e.message);
     }
@@ -8103,47 +8113,83 @@ async function acpStatus(agentName) {
     }
 }
 
+async function cancelInternalAgentRequest(sid) {
+    const r = await fetch('/proxy_cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sid }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || data.error || t('cancel_failed'));
+    return data;
+}
+
 async function cancelInternalAgent(uid, sid) {
     if (!confirm(t('cancel_internal_confirm', {name: sid}))) return;
     toast(t('cancelling'));
     try {
-        const r = await fetch('/proxy_cancel', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: sid }),
-        });
-        const data = await r.json();
-        if (r.ok) {
-            if (data.cancelled === false) {
-                toast(t('cancel_no_task'));
-            } else {
-                toast(t('cancelled'));
-            }
+        const data = await cancelInternalAgentRequest(sid);
+        if (data.cancelled === false) {
+            toast(t('cancel_no_task'));
         } else {
-            toast('❌ ' + (data.detail || data.error || t('cancel_failed')));
+            toast(t('cancelled'));
         }
     } catch (e) {
         toast(t('acp_request_failed') + ': ' + e.message);
     }
 }
 
+async function deleteInternalSessionRequest(sid) {
+    const r = await fetch('/proxy_delete_session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sid }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || data.error || t('clear_failed'));
+    return data;
+}
+
 async function deleteInternalSession(uid, sid) {
     if (!confirm(t('delete_session_confirm', {name: sid}))) return;
     toast(t('clearing'));
     try {
-        const r = await fetch('/proxy_delete_session', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: sid }),
-        });
-        const data = await r.json();
-        if (r.ok) {
-            toast(t('session_cleared'));
-        } else {
-            toast('❌ ' + (data.detail || data.error || t('clear_failed')));
-        }
+        await deleteInternalSessionRequest(sid);
+        toast(t('session_cleared'));
     } catch (e) {
         toast(t('acp_request_failed') + ': ' + e.message);
+    }
+}
+
+async function resetAllGroupAgents() {
+    const agents = currentMembers.filter(m => (m.member_type || '') !== 'owner');
+    if (!agents.length) {
+        toast(t('reset_all_none'));
+        return;
+    }
+    if (!confirm(t('reset_all_confirm'))) return;
+    toast(t('reset_all_running'));
+
+    const results = await Promise.allSettled(agents.map(async (m) => {
+        const type = m.member_type || '';
+        const sid = m.global_id || '';
+        if (type === 'ext') {
+            const key = m.short_name || m.title || sid;
+            await acpControlRequest(key, 'reset');
+            return;
+        }
+        if (type === 'oasis') {
+            await cancelInternalAgentRequest(sid);
+            await deleteInternalSessionRequest(sid);
+        }
+    }));
+
+    const done = results.filter(r => r.status === 'fulfilled').length;
+    const failed = results.length - done;
+    if (!failed) {
+        toast(t('reset_all_done', { done }));
+    } else {
+        toast(t('reset_all_partial', { done, total: results.length, failed }));
     }
 }
 

@@ -491,8 +491,9 @@ def _build_discuss_callback_prompt(
         p for p in [
             identity,
             "你正在通过 ACP 长连接被 OASIS 调度。",
-            "公开发言/投票/选择必须由你主动调用 CLI 回传到 OASIS，系统不会解析你的 ACP 文本并代发。",
-            "如果你决定本轮不发言，可以只返回一句很短的确认，不要提交 callback。",
+            "公开发言/投票/选择必须由你主动调用 CLI callback 回传到 OASIS，系统不会解析你的 ACP 文本并代发。",
+            "换句话说：如果你没有执行 callback 命令/工具，哪怕你在 ACP 正文里写了完整答案，也会被视为本轮没有回复。",
+            "如果你决定本轮不发言，可以只返回一句很短的确认，但是必须提交 callback说明你不需要补充。",
             "**重要行为规则：**\n"
             "0. **子 Agent 身份**：你是被上级调度系统（OASIS 工作流引擎）调用的子 Agent，只负责当前轮次的思考与回传\n"
             "1. **禁止自动开启子工作流**：除非明确点名，否则不得自行开启任何子讨论或子工作流\n"
@@ -503,12 +504,13 @@ def _build_discuss_callback_prompt(
     user_parts = [
         f"讨论主题: {question}",
         f"\n当前论坛内容:\n{posts_text}",
-        "\n如果你要公开发言、投票或做分支选择，请主动执行以下命令回传：",
+        "\n如果你要公开发言、投票或做分支选择，你必须主动执行以下命令回传：",
         callback_hint,
         "\n回传 JSON 格式示例：",
         '{"teamclaw_type": "oasis reply", "reply_to": 2, "content": "你的观点（200字以内，观点鲜明）", "votes": [{"post_id": 1, "direction": "up"}]}',
         '{"teamclaw_type": "oasis choose", "choose": {"option": "A", "reason": "理由"}, "content": "补充说明"}',
         "\n注意：不要把最终 JSON 直接放在 ACP 回复正文里，ACP 回复正文只用于简短确认。",
+        "⚠️ 只有 callback 命令/工具提交到 OASIS 的内容才算正式回复；纯文本正文不算。",
     ]
     if instruction:
         user_parts.append(f"\n📋 本轮你的专项指令：{instruction}\n请在 callback 的内容里体现这个指令。")
@@ -545,10 +547,11 @@ def _build_execute_callback_prompt(
         label = "前序 agent 的执行结果" if first_turn else "其他 agent 的新结果"
         parts.append(f"\n{label}:\n{prior_posts_text}")
     parts.append("\n如果你产出了执行结果，请不要把最终 JSON 直接写在 ACP 回复正文里。")
-    parts.append("请主动执行以下命令，把结构化结果回传到 OASIS：")
+    parts.append("你必须主动执行以下命令，把结构化结果回传到 OASIS：")
     parts.append(callback_hint)
     parts.append("\n回传 JSON 示例：")
     parts.append('{"teamclaw_type": "oasis reply", "reply_to": null, "content": "你的执行结果", "votes": []}')
+    parts.append("⚠️ 只有 callback 命令/工具回传的结果才会进入 OASIS；你在 ACP 正文里直接写结果不会被采纳。")
     parts.append("\n如果本轮没有新增结果，可以只返回一句很短的确认，不要提交 callback。")
     parts.append(_BEHAVIOR_RULES)
     return "\n".join(parts)
@@ -1220,7 +1223,8 @@ class ExternalExpert:
     # Works in both discussion mode (JSON reply/vote) and execute mode
     _OASIS_REPLY_INSTRUCTION = (
         "\n\n⚠️ IMPORTANT — OASIS JSON reply protocol:\n"
-        "当你需要发布给其他 agent 或公开的信息时，必须在回复中包含一个 JSON 对象。\n"
+        "当你需要发布给其他 agent 或公开的信息时，必须通过 callback/工具提交一个 JSON 对象到 OASIS。\n"
+        "仅仅在当前回复正文里写 JSON 或自然语言答案，不算正式回传，系统不会自动代你发布。\n"
         "JSON 的 \"teamclaw_type\" 字段决定回复类型：\n\n"
         "1. 讨论发言（teamclaw_type=\"oasis reply\"）：\n"
         '{\n'
@@ -1239,7 +1243,7 @@ class ExternalExpert:
         "- 一轮只能回复一次 JSON，teamclaw_type 字段区分于其他协议的 type 字段\n"
         "- JSON 前后可以有其他文字，系统会自动提取 JSON 部分\n"
         "- ⚠️ JSON 必须是合法的单行 JSON：content 等字符串字段内不能有实际换行，请把所有内容写在同一行内（需要换行请用 \\n 转义）\n"
-        "- 没有合规 JSON 的回复不会被发布\n"
+        "- 没有通过 callback/工具提交的合规 JSON，回复不会被发布\n"
         "- 回复最后必须添加三行 end padding 防止传输截断：\n"
         "[end padding]\n"
         "[end padding]\n"
