@@ -62,10 +62,17 @@ html, body {
     z-index: 99999; transition: opacity 0.5s ease;
 }
 #app-splash.fade-out { opacity: 0; pointer-events: none; }
-#app-splash .splash-icon { width: 80px; height: 80px; border-radius: 20px; margin-bottom: 16px; animation: splash-bounce 1s ease infinite; }
+#app-splash .splash-icon { width: 80px; height: 80px; margin-bottom: 16px; animation: splash-bounce 1s ease infinite; }
+#app-splash .splash-logo { filter: drop-shadow(0 10px 24px rgba(36, 72, 216, 0.3)); }
 #app-splash .splash-title { color: white; font-size: 22px; font-weight: 700; letter-spacing: 1px; }
-#app-splash .splash-sub { color: rgba(255,255,255,0.5); font-size: 12px; margin-top: 8px; }
+#app-splash .splash-sub { color: rgba(219,234,254,0.74); font-size: 12px; margin-top: 8px; letter-spacing: 0.1em; text-transform: uppercase; }
 @keyframes splash-bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.login-brand-mark {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 8px 18px rgba(37, 80, 230, 0.18));
+}
 /* Offline banner */
 #offline-banner {
     display: none; position: fixed; top: 0; left: 0; right: 0;
@@ -1427,6 +1434,12 @@ header {
 .tab-bar-brand {
     display: flex; align-items: center; gap: 6px; padding: 0 10px;
     border-right: 1px solid #e5e7eb; flex-shrink: 0;
+}
+.tab-bar-logo-mark {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 4px 10px rgba(37, 80, 230, 0.16));
 }
 .tab-bar-brand-text {
     display: flex; flex-direction: column; line-height: 1.2;
