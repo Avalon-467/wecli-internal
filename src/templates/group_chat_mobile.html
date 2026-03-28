@@ -2666,6 +2666,23 @@ const I18N = {
     sg_exec: '执行限制',
     sg_security: '安全',
     sg_other: '其他',
+    settings_llm_sync_title: '🔄 同步本地配置',
+    settings_openclaw_import: '🦞 从 OpenClaw 导入',
+    settings_openclaw_import_hint_ready: '自动读取已配置的 API Key、模型和 Provider',
+    settings_openclaw_import_hint_missing: '⚠️ 未检测到 OpenClaw（未安装）',
+    settings_openclaw_export: '🦞 导出到 OpenClaw',
+    settings_openclaw_export_hint_ready: '把当前 TeamClaw 的 LLM 设置写回 OpenClaw 默认模型',
+    settings_openclaw_export_hint_missing: '⚠️ 未检测到 OpenClaw（未安装）',
+    settings_openclaw_importing: '正在从 OpenClaw 读取配置...',
+    settings_openclaw_imported: '✅ 已从 OpenClaw 导入配置',
+    settings_openclaw_exporting: '正在把当前配置导出到 OpenClaw...',
+    settings_openclaw_exported: '✅ 已导出到 OpenClaw',
+    settings_openclaw_export_missing: '⚠️ 请先填写 API Key、Base URL 和模型',
+    settings_openclaw_detect_hint: '，点击“检测模型”确认',
+    settings_openclaw_gateway_restarted: 'OpenClaw Gateway 已自动重载',
+    settings_openclaw_gateway_restart_failed: '已写入配置，但 Gateway 重载失败',
+    settings_antigravity_ready_subtitle: '通过 Google One Pro 会员免费访问 Claude / Gemini / GPT',
+    settings_antigravity_missing_subtitle: '⚠️ Antigravity 未运行（未启动或无法连接）',
     sg_tts_help: '留空时会自动跟随当前 LLM provider。检测到 OpenAI 时默认使用 gpt-4o-mini-tts / alloy / whisper-1；检测到 Gemini 时默认使用 gemini-2.5-flash-preview-tts / charon。',
     sg_tinyfish_help: '配置 TinyFish Web Agent API、监控目标文件与每日价格巡检计划。保存后重启服务，scheduler 会按 cron 自动执行。',
     sf_tts_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
@@ -3082,6 +3099,23 @@ const I18N = {
     sg_exec: 'Execution Limits',
     sg_security: 'Security',
     sg_other: 'Other',
+    settings_llm_sync_title: '🔄 Sync Local Config',
+    settings_openclaw_import: '🦞 Import from OpenClaw',
+    settings_openclaw_import_hint_ready: 'Read the configured API key, model, and provider from OpenClaw',
+    settings_openclaw_import_hint_missing: '⚠️ OpenClaw was not detected',
+    settings_openclaw_export: '🦞 Export to OpenClaw',
+    settings_openclaw_export_hint_ready: 'Write the current TeamClaw LLM settings back to OpenClaw defaults',
+    settings_openclaw_export_hint_missing: '⚠️ OpenClaw was not detected',
+    settings_openclaw_importing: 'Reading configuration from OpenClaw...',
+    settings_openclaw_imported: '✅ Imported configuration from OpenClaw',
+    settings_openclaw_exporting: 'Writing the current configuration to OpenClaw...',
+    settings_openclaw_exported: '✅ Exported configuration to OpenClaw',
+    settings_openclaw_export_missing: '⚠️ API key, base URL, and model are required',
+    settings_openclaw_detect_hint: '. Tap "Detect Models" to confirm.',
+    settings_openclaw_gateway_restarted: 'OpenClaw Gateway reloaded automatically',
+    settings_openclaw_gateway_restart_failed: 'Config was saved, but Gateway reload failed',
+    settings_antigravity_ready_subtitle: 'Use Claude / Gemini / GPT via Google One Pro',
+    settings_antigravity_missing_subtitle: '⚠️ Antigravity is not running or cannot be reached',
     sg_tts_help: 'When empty, automatically follows the current LLM provider. OpenAI uses gpt-4o-mini-tts / alloy / whisper-1; Gemini uses gemini-2.5-flash-preview-tts / charon.',
     sg_tinyfish_help: 'Configure TinyFish Web Agent API access, the competitor target file, and the daily pricing-monitor schedule. Save and restart to let the scheduler pick up cron changes.',
     sf_tts_model: 'When empty, follows the current LLM provider. OpenAI defaults to gpt-4o-mini-tts, Gemini to gemini-2.5-flash-preview-tts.',
@@ -7624,27 +7658,25 @@ function _renderLlmGroup(settings) {
     const curUrl = settings['LLM_BASE_URL'] || '';
     const curModel = settings['LLM_MODEL'] || '';
     const curVision = settings['LLM_VISION_SUPPORT'] || '';
+    const renderActionButton = (id, labelKey, subtitleId, onclick) =>
+        '<button id="' + id + '" onclick="' + onclick + '" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">' +
+            escapeHtml(t(labelKey)) +
+            '<span id="' + subtitleId + '" style="display:block;font-size:11px;font-weight:400;color:var(--text-hint);margin-top:2px;">' + escapeHtml(t('loading')) + '</span>' +
+        '</button>';
 
     let html = '<div class="settings-group" id="settings-llm-group">';
     html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('sg_llm')) + ' <span class="settings-chevron">▼</span></div>';
     html += '<div class="settings-group-body">';
 
-    // ── One-click import area ──
+    // ── One-click sync area ──
     html += '<div style="margin-bottom:12px;padding:12px;background:var(--bg);border-radius:8px;">';
-    html += '<div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">🔍 一键导入本地配置</div>';
+    html += '<div style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:8px;">' + escapeHtml(t('settings_llm_sync_title')) + '</div>';
     html += '<div style="display:flex;flex-direction:column;gap:8px;">';
-    // OpenClaw button
-    html += '<button id="settings-import-openclaw-btn" onclick="settingsImportOpenClaw()" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">';
-    html += '🦞 从 OpenClaw 导入';
-    html += '<span id="settings-openclaw-subtitle" style="display:block;font-size:11px;font-weight:400;color:var(--text-hint);margin-top:2px;">检测中...</span>';
-    html += '</button>';
-    // Antigravity button
-    html += '<button id="settings-use-antigravity-btn" onclick="settingsUseAntigravity()" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">';
-    html += '⚡ 使用 Antigravity 免费模型';
-    html += '<span id="settings-antigravity-subtitle" style="display:block;font-size:11px;font-weight:400;color:var(--text-hint);margin-top:2px;">检测中...</span>';
-    html += '</button>';
+    html += renderActionButton('settings-import-openclaw-btn', 'settings_openclaw_import', 'settings-openclaw-import-subtitle', 'settingsImportOpenClaw()');
+    html += renderActionButton('settings-export-openclaw-btn', 'settings_openclaw_export', 'settings-openclaw-export-subtitle', 'settingsExportOpenClaw()');
+    html += renderActionButton('settings-use-antigravity-btn', 'sg_antigravity_apply', 'settings-antigravity-subtitle', 'settingsUseAntigravity()');
     html += '</div>';
-    html += '<div id="settings-import-status" style="margin-top:6px;font-size:11px;color:var(--text-secondary);"></div>';
+    html += '<div id="settings-llm-sync-status" style="margin-top:6px;font-size:11px;color:var(--text-secondary);"></div>';
     html += '</div>';
 
     // ── Provider dropdown ──
@@ -7850,6 +7882,72 @@ async function tinyfishRunNow() {
     }
 }
 
+const _SETTINGS_OPENCLAW_PROVIDER_MAP = {
+    openai: 'openai',
+    deepseek: 'deepseek',
+    google: 'google',
+    anthropic: 'anthropic',
+    antigravity: 'antigravity',
+    minimax: 'minimax',
+    ollama: 'ollama',
+};
+
+function _setSettingsActionButtonState(button, available) {
+    if (!button) return;
+    button.disabled = !available;
+    button.style.opacity = available ? '1' : '0.45';
+    button.style.cursor = available ? 'pointer' : 'not-allowed';
+}
+
+function _applySettingsImportedLlmConfig(data) {
+    const providerSel = document.getElementById('settings-llm-provider');
+    const keyInput = document.getElementById('settings-llm-key');
+    const urlInput = document.getElementById('settings-llm-url');
+    const modelSel = document.getElementById('settings-llm-model');
+
+    const providerValue = data.provider ? (_SETTINGS_OPENCLAW_PROVIDER_MAP[data.provider] || data.provider) : '';
+    if (providerSel && providerValue) {
+        const exists = Array.from(providerSel.options).some(function(option) { return option.value === providerValue; });
+        if (!exists) {
+            const opt = document.createElement('option');
+            opt.value = providerValue;
+            opt.textContent = providerValue;
+            providerSel.appendChild(opt);
+        }
+        providerSel.value = providerValue;
+    }
+    if (keyInput && data.api_key) {
+        keyInput.value = data.api_key;
+        keyInput.type = 'text';
+    }
+    if (urlInput && data.base_url) {
+        urlInput.value = data.base_url;
+    }
+    if (modelSel && data.model) {
+        const exists = Array.from(modelSel.options).some(function(option) { return option.value === data.model; });
+        if (!exists) {
+            const opt = document.createElement('option');
+            opt.value = data.model;
+            opt.textContent = data.model;
+            modelSel.insertBefore(opt, modelSel.firstChild || null);
+        }
+        modelSel.value = data.model;
+    }
+}
+
+function _collectSettingsLlmConfig() {
+    const providerEl = document.getElementById('settings-llm-provider');
+    const keyEl = document.getElementById('settings-llm-key');
+    const urlEl = document.getElementById('settings-llm-url');
+    const modelEl = document.getElementById('settings-llm-model');
+    return {
+        provider: providerEl ? providerEl.value.trim() : '',
+        api_key: keyEl ? keyEl.value.trim() : '',
+        base_url: urlEl ? urlEl.value.trim() : '',
+        model: modelEl ? modelEl.value.trim() : '',
+    };
+}
+
 /** Settings LLM 组初始化：检测导入按钮可用性，设定 key 输入类型 */
 function _initSettingsLlmGroup(settings) {
     const provider = (settings || {})['LLM_PROVIDER'] || '';
@@ -7859,28 +7957,21 @@ function _initSettingsLlmGroup(settings) {
     }
     // Async check import button availability
     fetch('/api/setup_status').then(r => r.json()).then(status => {
-        const openclawBtn = document.getElementById('settings-import-openclaw-btn');
+        const openclawImportBtn = document.getElementById('settings-import-openclaw-btn');
+        const openclawExportBtn = document.getElementById('settings-export-openclaw-btn');
         const antigravityBtn = document.getElementById('settings-use-antigravity-btn');
-        const openclawSub = document.getElementById('settings-openclaw-subtitle');
+        const openclawImportSub = document.getElementById('settings-openclaw-import-subtitle');
+        const openclawExportSub = document.getElementById('settings-openclaw-export-subtitle');
         const antigravitySub = document.getElementById('settings-antigravity-subtitle');
-        if (openclawBtn) {
-            const ok = status && status.openclaw_installed;
-            openclawBtn.disabled = !ok;
-            openclawBtn.style.opacity = ok ? '1' : '0.45';
-            openclawBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
-            if (openclawSub) openclawSub.textContent = ok
-                ? '自动读取已配置的 API Key、模型和 Provider'
-                : '⚠️ 未检测到 OpenClaw（未安装）';
-        }
-        if (antigravityBtn) {
-            const ok = status && status.antigravity_running;
-            antigravityBtn.disabled = !ok;
-            antigravityBtn.style.opacity = ok ? '1' : '0.45';
-            antigravityBtn.style.cursor = ok ? 'pointer' : 'not-allowed';
-            if (antigravitySub) antigravitySub.textContent = ok
-                ? '通过 Google One Pro 会员免费访问 Claude / Gemini / GPT'
-                : '⚠️ Antigravity 未运行（未启动或无法连接）';
-        }
+        const openclawAvailable = Boolean(status && status.openclaw_installed);
+        _setSettingsActionButtonState(openclawImportBtn, openclawAvailable);
+        _setSettingsActionButtonState(openclawExportBtn, openclawAvailable);
+        if (openclawImportSub) openclawImportSub.textContent = t(openclawAvailable ? 'settings_openclaw_import_hint_ready' : 'settings_openclaw_import_hint_missing');
+        if (openclawExportSub) openclawExportSub.textContent = t(openclawAvailable ? 'settings_openclaw_export_hint_ready' : 'settings_openclaw_export_hint_missing');
+
+        const antigravityAvailable = Boolean(status && status.antigravity_running);
+        _setSettingsActionButtonState(antigravityBtn, antigravityAvailable);
+        if (antigravitySub) antigravitySub.textContent = t(antigravityAvailable ? 'settings_antigravity_ready_subtitle' : 'settings_antigravity_missing_subtitle');
     }).catch(() => {});
 }
 
@@ -7994,11 +8085,12 @@ async function settingsDetectModels() {
 /** 一键从 OpenClaw 导入配置 */
 async function settingsImportOpenClaw() {
     const btn = document.getElementById('settings-import-openclaw-btn');
-    const statusEl = document.getElementById('settings-import-status');
+    const statusEl = document.getElementById('settings-llm-sync-status');
+    if (!btn || !statusEl) return;
 
     btn.disabled = true;
     btn.style.opacity = '0.6';
-    statusEl.textContent = '正在从 OpenClaw 读取配置...';
+    statusEl.textContent = t('settings_openclaw_importing');
 
     try {
         const resp = await fetch('/api/import_openclaw_config');
@@ -8009,23 +8101,8 @@ async function settingsImportOpenClaw() {
             return;
         }
 
-        // Fill provider
-        const providerSel = document.getElementById('settings-llm-provider');
-        if (data.provider && providerSel) {
-            const providerMap = { openai: 'openai', deepseek: 'deepseek', google: 'google', anthropic: 'anthropic', antigravity: 'antigravity', minimax: 'minimax', ollama: 'ollama' };
-            providerSel.value = providerMap[data.provider] || '';
-        }
-        // Fill API Key
-        const keyInput = document.getElementById('settings-llm-key');
-        if (data.api_key && keyInput) {
-            keyInput.value = data.api_key;
-            keyInput.type = 'text';
-        }
-        // Fill Base URL
-        const urlInput = document.getElementById('settings-llm-url');
-        if (data.base_url && urlInput) urlInput.value = data.base_url;
-
-        statusEl.textContent = '✅ 已从 OpenClaw 导入配置' + (data.model ? '（模型: ' + data.model + '）' : '') + '，点击"检测模型"确认';
+        _applySettingsImportedLlmConfig(data);
+        statusEl.textContent = t('settings_openclaw_imported') + (data.model ? ' (' + data.model + ')' : '') + t('settings_openclaw_detect_hint');
 
         // Auto-trigger model detection
         setTimeout(() => settingsDetectModels(), 300);
@@ -8038,14 +8115,61 @@ async function settingsImportOpenClaw() {
     }
 }
 
-/** 一键使用 Antigravity */
-async function settingsUseAntigravity() {
-    const btn = document.getElementById('settings-use-antigravity-btn');
-    const statusEl = document.getElementById('settings-import-status');
+/** 一键导出当前配置到 OpenClaw */
+async function settingsExportOpenClaw() {
+    const btn = document.getElementById('settings-export-openclaw-btn');
+    const statusEl = document.getElementById('settings-llm-sync-status');
+    if (!btn || !statusEl) return;
+
+    const payload = _collectSettingsLlmConfig();
+    if (!payload.api_key || !payload.base_url || !payload.model) {
+        statusEl.textContent = t('settings_openclaw_export_missing');
+        return;
+    }
 
     btn.disabled = true;
     btn.style.opacity = '0.6';
-    statusEl.textContent = '正在配置 Antigravity...';
+    statusEl.textContent = t('settings_openclaw_exporting');
+
+    try {
+        const resp = await fetch('/api/export_openclaw_config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+
+        if (!resp.ok || data.ok === false || data.error) {
+            statusEl.textContent = '⚠️ ' + (data.error || '导出失败');
+            return;
+        }
+
+        let suffix = '';
+        if (data.gateway_running && data.gateway_restarted) {
+            suffix = ' · ' + t('settings_openclaw_gateway_restarted');
+        } else if (data.gateway_running && !data.gateway_restarted && data.restart_error) {
+            suffix = ' · ' + t('settings_openclaw_gateway_restart_failed');
+        }
+        statusEl.textContent = t('settings_openclaw_exported') + (data.model_ref ? ' (' + data.model_ref + ')' : '') + suffix;
+    } catch (e) {
+        statusEl.textContent = '⚠️ ' + e.message;
+    } finally {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+    }
+}
+
+/** 一键使用 Antigravity */
+async function settingsUseAntigravity() {
+    const btn = document.getElementById('settings-use-antigravity-btn');
+    const statusEl = document.getElementById('settings-llm-sync-status');
+    if (!statusEl) return;
+
+    if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+    }
+    statusEl.textContent = t('sg_antigravity_apply');
 
     // Set provider to antigravity, which auto-fills key and URL
     const providerSel = document.getElementById('settings-llm-provider');
@@ -8054,13 +8178,15 @@ async function settingsUseAntigravity() {
         settingsLlmProviderChanged();
     }
 
-    statusEl.textContent = '✅ 已选择 Antigravity，正在检测可用模型...';
+    statusEl.textContent = t('sg_antigravity_applied');
 
     // Auto-trigger model detection
     setTimeout(() => {
         settingsDetectModels();
-        btn.disabled = false;
-        btn.style.opacity = '1';
+        if (btn) {
+            btn.disabled = false;
+            btn.style.opacity = '1';
+        }
     }, 300);
 }
 

@@ -361,6 +361,50 @@ def import_openclaw_config():
     })
 
 
+@app.route("/api/export_openclaw_config", methods=["POST"])
+def export_openclaw_config():
+    """将当前 TeamClaw LLM 设置写回 OpenClaw 默认 provider/model。"""
+    import shutil
+    import sys
+
+    oc_bin = shutil.which("openclaw")
+    if not oc_bin:
+        return jsonify({"ok": False, "error": "OpenClaw 未安装"}), 404
+
+    data = request.get_json(force=True) or {}
+    api_key = (data.get("api_key") or "").strip()
+    base_url = (data.get("base_url") or "").strip()
+    model = (data.get("model") or "").strip()
+    provider = (data.get("provider") or "").strip()
+
+    if not api_key or not base_url or not model:
+        return jsonify({
+            "ok": False,
+            "error": "api_key, base_url and model are required",
+        }), 400
+
+    script_dir = os.path.join(root_dir, "selfskill", "scripts")
+    sys_path_backup = list(sys.path)
+    try:
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        from configure_openclaw import export_llm_config_to_openclaw
+        result = export_llm_config_to_openclaw(
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+            provider=provider,
+        )
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"写入 OpenClaw 配置失败: {e}"}), 500
+    finally:
+        sys.path[:] = sys_path_backup
+
+    return jsonify(result)
+
+
 @app.route("/api/discover_models", methods=["POST"])
 def discover_models():
     """代理调用 /v1/models 端点，返回可用模型列表。

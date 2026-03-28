@@ -13,8 +13,10 @@ API token 等配置，并写入 TeamClaw 的 config/.env。
     python selfskill/scripts/configure_openclaw.py --init-workspace    # 仅初始化 workspace 默认模板
 """
 
+import copy
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -668,6 +670,238 @@ def sync_llm_config_from_openclaw():
         print("   ℹ️ LLM 配置已是最新，无需同步")
 
     return synced
+
+
+def _infer_teamclaw_provider(provider, base_url="", model=""):
+    """根据 TeamClaw 当前配置推断 OpenClaw provider id。"""
+    if isinstance(provider, str) and provider.strip():
+        return provider.strip().lower()
+
+    base = (base_url or "").strip().lower()
+    model_name = (model or "").strip().lower()
+
+    base_markers = [
+        ("api.deepseek.com", "deepseek"),
+        ("api.openai.com", "openai"),
+        ("generativelanguage.googleapis.com", "google"),
+        ("api.anthropic.com", "anthropic"),
+        ("api.minimaxi.com", "minimax"),
+        ("127.0.0.1:8045", "antigravity"),
+        ("localhost:8045", "antigravity"),
+        ("127.0.0.1:11434", "ollama"),
+        ("localhost:11434", "ollama"),
+    ]
+    for marker, provider_id in base_markers:
+        if marker in base:
+            return provider_id
+
+    model_markers = [
+        (("deepseek",), "deepseek"),
+        (("claude",), "anthropic"),
+        (("gemini",), "google"),
+        (("minimax", "abab"), "minimax"),
+        (("gpt-", "o1", "o3", "o4"), "openai"),
+    ]
+    for markers, provider_id in model_markers:
+        if any(model_name.startswith(marker) for marker in markers):
+            return provider_id
+
+    return "openai"
+
+
+def _openclaw_provider_api(provider_id):
+    """将 TeamClaw provider 映射到 OpenClaw provider API 类型。"""
+    provider = (provider_id or "").strip().lower()
+    if provider == "anthropic":
+        return "anthropic-messages"
+    if provider == "google":
+        return "google-generative-ai"
+    return "openai-completions"
+
+
+def _strip_base_url_suffixes(base_url):
+    """去掉常见 endpoint 后缀，保留 provider base URL。"""
+    value = (base_url or "").strip().rstrip("/")
+    if not value:
+        return ""
+
+    suffixes = (
+        "/chat/completions",
+        "/models",
+        "/messages",
+        "/responses",
+    )
+    lowered = value.lower()
+    for suffix in suffixes:
+        if lowered.endswith(suffix):
+            value = value[: -len(suffix)]
+            lowered = value.lower()
+            break
+    return value.rstrip("/")
+
+
+def _normalize_openclaw_base_url(provider_id, base_url):
+    """将 TeamClaw 的 base URL 规范为 OpenClaw provider 所需格式。"""
+    value = _strip_base_url_suffixes(base_url)
+    if not value:
+        return ""
+
+    api_type = _openclaw_provider_api(provider_id)
+    if api_type == "openai-completions":
+        if not re.search(r"/v\d+(?:[a-z0-9._-]+)?$", value, re.IGNORECASE):
+            value = value.rstrip("/") + "/v1"
+    return value
+
+
+def _looks_like_reasoning_model(model_id):
+    model = (model_id or "").strip().lower()
+    markers = (
+        "reasoner",
+        "reasoning",
+        "r1",
+        "o1",
+        "o3",
+        "o4",
+        "think",
+    )
+    return any(marker in model for marker in markers)
+
+
+def _looks_like_vision_model(provider_id, model_id):
+    provider = (provider_id or "").strip().lower()
+    model = (model_id or "").strip().lower()
+
+    if provider in {"google", "anthropic"}:
+        return True
+
+    markers = (
+        "vision",
+        "image",
+        "multimodal",
+        "gpt-4o",
+        "gpt-4.1",
+        "gpt-5",
+        "gemini",
+        "claude",
+        "o1",
+        "o3",
+        "o4",
+    )
+    return any(marker in model for marker in markers)
+
+
+def _build_openclaw_model_entry(model_id, provider_id, existing=None):
+    """构造 OpenClaw provider.models 中的模型描述。"""
+    entry = existing.copy() if isinstance(existing, dict) else {}
+    entry["id"] = model_id
+    entry.setdefault("name", model_id)
+    entry.setdefault("reasoning", _looks_like_reasoning_model(model_id))
+    entry.setdefault(
+        "input",
+        ["text", "image"] if _looks_like_vision_model(provider_id, model_id) else ["text"],
+    )
+    entry.setdefault("contextWindow", 128000)
+    entry.setdefault("maxTokens", 8192)
+    return entry
+
+
+def _write_openclaw_config(config):
+    os.makedirs(os.path.dirname(OPENCLAW_CONFIG_PATH), exist_ok=True)
+    with open(OPENCLAW_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def export_llm_config_to_openclaw(api_key, base_url, model, provider=""):
+    """将 TeamClaw 当前 LLM 设置写回 OpenClaw 默认模型配置。"""
+    api_key = (api_key or "").strip()
+    base_url = (base_url or "").strip()
+    model = (model or "").strip()
+    provider_id = _infer_teamclaw_provider(provider, base_url, model)
+
+    if not api_key:
+        raise ValueError("LLM_API_KEY 不能为空")
+    if not base_url:
+        raise ValueError("LLM_BASE_URL 不能为空")
+    if not model:
+        raise ValueError("LLM_MODEL 不能为空")
+
+    config = load_openclaw_config()
+    if not isinstance(config, dict):
+        config = {}
+    original_config = copy.deepcopy(config)
+
+    agents_cfg = config.setdefault("agents", {})
+    defaults_cfg = agents_cfg.setdefault("defaults", {})
+    model_defaults = defaults_cfg.setdefault("model", {})
+    default_models = defaults_cfg.setdefault("models", {})
+
+    models_cfg = config.setdefault("models", {})
+    providers_cfg = models_cfg.setdefault("providers", {})
+
+    provider_cfg = providers_cfg.get(provider_id)
+    if not isinstance(provider_cfg, dict):
+        provider_cfg = {}
+
+    provider_cfg["baseUrl"] = _normalize_openclaw_base_url(provider_id, base_url)
+    provider_cfg["apiKey"] = api_key
+    provider_cfg["api"] = _openclaw_provider_api(provider_id)
+
+    models_list = provider_cfg.get("models")
+    if not isinstance(models_list, list):
+        models_list = []
+
+    existing_entry = None
+    existing_index = None
+    for index, entry in enumerate(models_list):
+        if isinstance(entry, dict) and entry.get("id") == model:
+            existing_entry = entry
+            existing_index = index
+            break
+
+    updated_entry = _build_openclaw_model_entry(model, provider_id, existing=existing_entry)
+    if existing_index is None:
+        models_list.append(updated_entry)
+    else:
+        models_list[existing_index] = updated_entry
+    provider_cfg["models"] = models_list
+    providers_cfg[provider_id] = provider_cfg
+
+    model_ref = f"{provider_id}/{model}"
+    if not isinstance(default_models, dict):
+        default_models = {}
+        defaults_cfg["models"] = default_models
+    default_models.setdefault(model_ref, {})
+    if not isinstance(model_defaults, dict):
+        model_defaults = {}
+        defaults_cfg["model"] = model_defaults
+    model_defaults["primary"] = model_ref
+
+    changed = config != original_config
+    if changed:
+        _write_openclaw_config(config)
+
+    gateway_runtime = detect_gateway_runtime()
+    gateway_running = gateway_runtime == "running"
+    gateway_restarted = False
+    restart_error = ""
+    if changed and gateway_running:
+        rc, out, err = run_cmd(["openclaw", "gateway", "restart"], timeout=30)
+        gateway_restarted = rc == 0
+        if rc != 0:
+            restart_error = err or out or "gateway restart failed"
+
+    return {
+        "ok": True,
+        "provider": provider_id,
+        "model": model,
+        "model_ref": model_ref,
+        "config_path": OPENCLAW_CONFIG_PATH,
+        "changed": changed,
+        "gateway_running": gateway_running,
+        "gateway_restarted": gateway_restarted,
+        "restart_error": restart_error,
+    }
 
 
 def auto_detect_and_configure():
