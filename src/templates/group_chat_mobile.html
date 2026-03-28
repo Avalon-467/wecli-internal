@@ -23,13 +23,13 @@
     --bg-card: #ffffff;
     --bg-chat: #f0f0f0;
     --bg-nav: #f7f7f7;
-    --primary: #07c160;
-    --primary-dark: #06ad56;
+    --primary: #1e3a8a;
+    --primary-dark: #1e40af;
     --text: #1a1a1a;
     --text-secondary: #888;
     --text-hint: #bbb;
     --border: #e5e5e5;
-    --msg-self: #95ec69;
+    --msg-self: #8eee98;
     --msg-other: #ffffff;
     --msg-system: rgba(0,0,0,0.06);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -67,7 +67,7 @@
     .app-container { max-width: 100%; box-shadow: none; }
   }
 
-  /* ── Shared header bar (WeChat style) ── */
+  /* ── Shared header bar  ── */
   .header {
     position: absolute; top: 0; left: 0; right: 0;
     height: var(--header-h);
@@ -110,7 +110,7 @@
   }
   .header-back-btn:active { background: rgba(0,0,0,0.06); }
 
-  /* ── Bottom Tab Bar (WeChat style) ── */
+  /* ── Bottom Tab Bar  ── */
   .tab-bar {
     position: absolute; bottom: 0; left: 0; right: 0;
     height: calc(var(--tab-h) + var(--safe-bottom));
@@ -128,9 +128,9 @@
   .tab-item:active { opacity: 0.7; }
   .tab-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; position: relative; }
   .tab-icon svg { width: 24px; height: 24px; fill: #8c8c8c; }
-  .tab-item.active .tab-icon svg { fill: var(--primary); }
+  .tab-item.active .tab-icon svg { fill: #1e3a8a; }
   .tab-label { font-size: 10px; color: #8c8c8c; line-height: 1; }
-  .tab-item.active .tab-label { color: var(--primary); }
+  .tab-item.active .tab-label { color: #1e3a8a; }
   .tab-badge {
     position: absolute; top: -3px; right: -8px;
     min-width: 16px; height: 16px; padding: 0 5px;
@@ -177,7 +177,7 @@
     color: var(--text); outline: none;
     box-sizing: border-box;
   }
-  .chat-search-input:focus { border-color: var(--primary); }
+  .chat-search-input:focus { border-color: #07c160; }
   .chat-search-wrap {
     position: relative;
   }
@@ -188,7 +188,7 @@
   /* ── Pin indicator ── */
   .group-item.pinned { background: rgba(102, 126, 234, 0.04); }
   .pin-badge {
-    font-size: 11px; color: var(--primary); margin-left: 4px;
+    font-size: 11px; color: #07c160; margin-left: 4px;
   }
   .pin-divider {
     font-size: 11px; color: var(--text-hint);
@@ -205,7 +205,7 @@
   /* ── Single avatar (private chat / fallback) ── */
   .group-avatar {
     width: 46px; height: 46px; border-radius: 6px;
-    background: var(--primary);
+    background: #07c160;
     display: flex; align-items: center; justify-content: center;
     font-size: 18px; color: #fff; font-weight: 700;
     flex-shrink: 0;
@@ -261,7 +261,7 @@
   }
   .group-badge.hidden { display: none; }
 
-  /* ── Swipe-to-action (WeChat style) ── */
+  /* ── Swipe-to-action  ── */
   .swipe-wrapper {
     position: relative; overflow: hidden;
     background: var(--bg-card);
@@ -333,7 +333,7 @@
     font-size: 15px; font-weight: 700; color: #fff;
     flex-shrink: 0;
   }
-  .msg-row.self .msg-avatar { background: var(--primary); }
+  .msg-row.self .msg-avatar { background: #07c160; }
 
   .msg-body { flex: 1; min-width: 0; margin: 0 10px; overflow: hidden; max-width: calc(100% - 50px); }
   .msg-sender {
@@ -717,7 +717,7 @@
 
   .send-btn {
     width: 56px; height: 36px;
-    background: var(--primary);
+    background: #07c160;
     color: #fff; border: none; border-radius: 4px;
     font-size: 15px; font-weight: 600;
     cursor: pointer;
@@ -739,7 +739,7 @@
   .workflow-btn:active { background: rgba(0,0,0,0.06); }
   .workflow-btn.active { color: #fff; background: linear-gradient(135deg, #52c41a, #389e0d); border-radius: 50%; }
 
-  /* ── Members drawer (WeChat full-screen sub-page) ── */
+  /* ── Members drawer  ── */
   .drawer-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0,0,0,0.35);
@@ -910,7 +910,7 @@
   }
   .side-panel-input:focus {
     outline: none;
-    border-color: var(--primary);
+    border-color: #07c160;
     box-shadow: 0 0 0 2px rgba(7,193,96,0.08);
   }
   .side-panel-tag-list {
@@ -986,7 +986,7 @@
   .side-panel-primary-btn {
     width: 100%;
     padding: 12px;
-    background: var(--primary);
+    background: #07c160;
     color: #fff;
     border: none;
     border-radius: 10px;
@@ -996,7 +996,7 @@
   }
   .side-panel-primary-btn:active { opacity: 0.88; }
 
-  /* ── Agent Detail (WeChat style full-screen sub-page) ── */
+  /* ── Agent Detail  ── */
   .agent-detail-overlay {
     position: fixed; inset: 0; z-index: 10000;
     background: var(--bg);
@@ -1436,7 +1436,7 @@
   .oasis-detail-action-btn.delete { color: #f55; }
   .oasis-detail-action-btn.delete:active { background: #fef2f2; }
   .oasis-detail-action-btn.overview {
-    color: var(--primary);
+    color: #07c160;
     background: var(--bg-card);
     font-weight: 600;
   }
@@ -1518,7 +1518,7 @@
     display: inline-block;
     width: 20px; height: 20px;
     border: 2px solid var(--border);
-    border-top-color: var(--primary);
+    border-top-color: #07c160;
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
@@ -1548,7 +1548,7 @@
     font-size: 14px; background: var(--bg);
     box-sizing: border-box;
   }
-  .contacts-search-input:focus { border-color: var(--primary); outline: none; }
+  .contacts-search-input:focus { border-color: #07c160; outline: none; }
   .contacts-team-switcher {
     display: flex; align-items: center; gap: 8px;
     padding: 10px 16px; background: var(--bg-card);
@@ -1639,7 +1639,7 @@
   .contact-avatar.preset { background: #67c23a; }
   .contact-avatar.custom { background: #e040fb; }
 
-  /* ── Discover Tab (WeChat settings-list style) ── */
+  /* ── Discover Tab  ── */
   .discover-area {
     flex: 1; margin-top: var(--header-h);
     margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
@@ -1677,7 +1677,7 @@
   }
   .profile-avatar-large {
     width: 64px; height: 64px; border-radius: 8px;
-    background: var(--primary);
+    background: #07c160;
     display: flex; align-items: center; justify-content: center;
     font-size: 28px; color: #fff; font-weight: 700; flex-shrink: 0;
   }
@@ -1708,7 +1708,7 @@
   }
   .profile-logout-btn:active { background: #f0f0f0; }
 
-  /* ── Profile Sub-page (WeChat style full-screen page) ── */
+  /* ── Profile Sub-page  ── */
   .profile-subpage {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: var(--bg); z-index: 800;
@@ -1757,7 +1757,7 @@
     resize: none; box-sizing: border-box; outline: none;
     margin: 12px 16px; width: calc(100% - 32px);
   }
-  .profile-edit-textarea:focus { box-shadow: 0 0 0 1.5px var(--primary); }
+  .profile-edit-textarea:focus { box-shadow: 0 0 0 1.5px #07c160; }
   .profile-subpage-footer {
     padding: 12px 16px; padding-bottom: calc(12px + var(--safe-bottom));
     background: var(--bg-card); border-top: 0.5px solid var(--border);
@@ -1767,12 +1767,12 @@
     flex: 1; padding: 12px; border-radius: 8px; font-size: 15px;
     font-weight: 600; cursor: pointer; border: none;
   }
-  .profile-footer-save { background: var(--primary); color: #fff; }
+  .profile-footer-save { background: #07c160; /* 绿色 */ color: #fff; }
   .profile-footer-save:active { opacity: .85; }
   .profile-footer-cancel { background: #f0f0f0; color: var(--text); }
   .profile-footer-cancel:active { background: #e5e5e5; }
 
-  /* ── Settings (WeChat style full-screen sub-page) ── */
+  /* ── Settings  ── */
   .settings-modal-overlay {
     position: fixed; inset: 0; z-index: 9999;
     background: var(--bg);
@@ -1840,7 +1840,7 @@
     font-family: inherit;
   }
   .settings-input:focus {
-    outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(7, 193, 96, 0.1);
+    outline: none; border-color: #07c160; box-shadow: 0 0 0 2px rgba(7, 193, 96, 0.1);
   }
   .settings-input::placeholder { color: var(--text-hint); }
   .settings-footer {
@@ -1854,7 +1854,7 @@
   }
   .settings-btn-cancel { background: #f0f0f0; color: var(--text); }
   .settings-btn-cancel:active { background: #e5e5e5; }
-  .settings-btn-save { background: var(--primary); color: #fff; }
+  .settings-btn-save { background: #07c160; color: #fff; }
   .settings-btn-save:active { opacity: .85; }
   .settings-btn-restart {
     background: #ff9500; color: #fff;
@@ -2010,8 +2010,8 @@
         <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
         <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
         <div style="display:flex;gap:8px;margin-top:8px;">
-          <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
-          <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
+          <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:#07c160;border:1px solid #07c160;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+          <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:#07c160;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
         </div>
       </div>
       <!-- 选项2: 上传导入 -->
@@ -2082,7 +2082,7 @@
   </div>
 </div>
 
-<!-- User Profile Sub-page (slides in from right, WeChat style) -->
+<!-- User Profile Sub-page  -->
 <div class="profile-subpage" id="profile-subpage">
   <div class="profile-subpage-header">
     <button class="profile-subpage-back" onclick="closeProfileSubpage()">
@@ -2110,7 +2110,7 @@
   </div>
   <div class="tab-item" data-tab="contacts" onclick="switchTab('contacts')">
     <div class="tab-icon">
-      <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2v2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2V4a2 2 0 0 1 2-2m0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6m0 10c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4"/></svg>
     </div>
     <span class="tab-label" data-i18n="tab_contacts">通讯录</span>
   </div>
@@ -2130,7 +2130,7 @@
 
 </div><!-- end app-container -->
 
-<!-- ═══════════════ Settings (WeChat style full-screen sub-page) ═══════════════ -->
+<!-- ═══════════════ Settings  ═══════════════ -->
 <div id="settings-modal" class="settings-modal-overlay" style="display:none;">
   <div class="settings-modal">
     <div class="settings-header">
@@ -2222,8 +2222,8 @@
           <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
           <textarea id="hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
-            <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
+            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:#07c160;border:1px solid #07c160;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+            <button onclick="importFromHub()" style="flex:1;padding:8px;background:#07c160;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
           </div>
         </div>
         <!-- 选项2: 上传导入 -->
@@ -2253,7 +2253,7 @@
       <label style="display:block;font-size:12px;color:var(--text-hint);margin-bottom:4px;" data-i18n="group_name_preview">群聊名称预览</label>
       <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);" data-i18n="please_select_team">请选择团队</div>
     </div>
-    <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_group">创建群聊</button>
+    <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:#07c160;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_group">创建群聊</button>
   </div>
 </div>
 
@@ -2290,7 +2290,7 @@
     </div>
     <div id="add-agent-footer" style="padding:12px;border-top:1px solid var(--border);display:none;">
       <div id="add-agent-selected-info" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;"></div>
-      <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:var(--primary);color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;" data-i18n="confirm_add">确认添加</button>
+      <button onclick="confirmAddAgents()" style="width:100%;padding:12px;background:#07c160;color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;" data-i18n="confirm_add">确认添加</button>
     </div>
   </div>
 </div>
@@ -2317,7 +2317,7 @@
   </div>
 </div>
 
-<!-- Agent Detail (WeChat style slide-in sub-page) -->
+<!-- Agent Detail  -->
 <div id="agent-detail-overlay" class="agent-detail-overlay" style="display:none;">
   <div class="agent-detail-dialog">
     <div class="agent-detail-header">
@@ -3495,7 +3495,7 @@ function renderGroupList(list) {
 }
 
 // ══════════════════════════════════════════════════════════
-// Swipe-to-action (WeChat / QQ style)
+// Swipe-to-action 
 // ══════════════════════════════════════════════════════════
 const SWIPE_THRESHOLD = 144; // px to fully reveal actions
 let _swipeActiveWrapper = null; // currently open swipe wrapper
@@ -6147,7 +6147,7 @@ async function loadAddAgentMembers() {
         const initial = (a.short_name[0] || '?').toUpperCase();
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
             <div class="contact-avatar oasis">${initial}</div>
             <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
@@ -6163,7 +6163,7 @@ async function loadAddAgentMembers() {
         const initial = (a.short_name[0] || '?').toUpperCase();
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
             <div class="contact-avatar ext">${initial}</div>
             <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
@@ -6182,7 +6182,7 @@ async function loadAddAgentMembers() {
         const checked = addAgentSelected.has(key) ? 'checked' : '';
         return `
           <label class="contact-item expert-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
             <div class="contact-avatar custom">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
             <span class="contact-type-pill prompt">Prompt</span>
@@ -6202,7 +6202,7 @@ async function loadAddAgentMembers() {
         const checked = addAgentSelected.has(key) ? 'checked' : '';
         return `
           <label class="contact-item expert-item" style="cursor:pointer;display:flex;align-items:center;">
-            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:var(--primary);">
+            <input type="checkbox" value="${esc(key)}" data-short="${esc(dname)}" data-type="expert" data-tag="${esc(exp.tag || '')}" data-persona="${esc(exp.persona || '')}" data-temperature="${esc(exp.temperature || '')}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
             <div class="contact-avatar preset">${emoji}</div>
             <div class="contact-name">${esc(dname)}</div>
             <span class="contact-type-pill prompt">Prompt</span>
@@ -6522,7 +6522,7 @@ function renderAgentDetailBody(name, agentId, memberType, data, agentInfo) {
   // Add private chat button
   const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
   html += `<div style="padding:16px;">
-    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>
+    <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:#07c160;color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>
   </div>`;
   return html;
 }
@@ -6593,12 +6593,12 @@ function renderAgentBasicInfo(name, memberType, agentInfo) {
     // Expert: create internal agent with persona, then start private chat
     const ecInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
     html += `<div style="padding:16px;">
-      <button onclick="startExpertChat(JSON.parse(this.dataset.info))" data-info="${ecInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_expert_chat')}</button>
+      <button onclick="startExpertChat(JSON.parse(this.dataset.info))" data-info="${ecInfo}" style="width:100%;padding:14px;background:#07c160;color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_expert_chat')}</button>
     </div>`;
   } else {
     const pcInfo = JSON.stringify(agentInfo).replace(/'/g, "\\'").replace(/"/g, '&quot;');
     html += `<div style="padding:16px;display:flex;flex-direction:column;gap:10px;">
-      <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>`;
+      <button onclick="startPrivateChat(JSON.parse(this.dataset.info))" data-info="${pcInfo}" style="width:100%;padding:14px;background:#07c160;color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;">${t('start_private_chat')}</button>`;
 
     // Add delete button for internal agents only
     if (memberType === 'oasis' || memberType === 'internal') {
@@ -7389,8 +7389,8 @@ async function loadProfile() {
         <span class="profile-row-icon">🌐</span>
         <span class="profile-row-label" style="flex:1;">${t('language_label')}</span>
         <div style="display:flex;gap:4px;">
-          <button onclick="setLang('zh')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'zh' ? 'var(--primary)' : 'var(--border)'};background:${_currentLang === 'zh' ? 'var(--primary)' : 'var(--bg-card)'};color:${_currentLang === 'zh' ? 'white' : 'var(--text)'};">中文</button>
-          <button onclick="setLang('en')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'en' ? 'var(--primary)' : 'var(--border)'};background:${_currentLang === 'en' ? 'var(--primary)' : 'var(--bg-card)'};color:${_currentLang === 'en' ? 'white' : 'var(--text)'};">English</button>
+          <button onclick="setLang('zh')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'zh' ? '#07c160' : 'var(--border)'};background:${_currentLang === 'zh' ? '#07c160' : 'var(--bg-card)'};color:${_currentLang === 'zh' ? 'white' : 'var(--text)'};">中文</button>
+          <button onclick="setLang('en')" style="padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;border:1.5px solid ${_currentLang === 'en' ? '#07c160' : 'var(--border)'};background:${_currentLang === 'en' ? '#07c160' : 'var(--bg-card)'};color:${_currentLang === 'en' ? 'white' : 'var(--text)'};">English</button>
         </div>
       </div>
     </div>
@@ -7399,7 +7399,7 @@ async function loadProfile() {
   `;
 }
 
-// ── Profile Sub-page (WeChat style) ──
+// ── Profile Sub-page  ──
 let _profileEditing = false;
 
 function openProfileSubpage() {
@@ -7415,7 +7415,7 @@ function openProfileSubpage() {
         <div class="profile-view-text">${esc(userProfileText)}</div>
       </div>
       <div style="padding:0 16px;">
-        <button onclick="startProfileEdit()" style="width:100%;padding:12px;background:var(--bg-card);color:var(--primary);border:1.5px solid var(--primary);border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">${t('edit_profile')}</button>
+        <button onclick="startProfileEdit()" style="width:100%;padding:12px;background:var(--bg-card);color:#07c160;border:1.5px solid #07c160;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">${t('edit_profile')}</button>
       </div>`;
   } else {
     body.innerHTML = `
@@ -7423,7 +7423,7 @@ function openProfileSubpage() {
         <div style="font-size:48px;margin-bottom:12px;">📝</div>
         <div>${t('no_profile_data')}</div>
         <div style="margin-top:16px;">
-          <button onclick="startProfileEdit()" style="padding:10px 28px;background:var(--primary);color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">${t('edit_profile')}</button>
+          <button onclick="startProfileEdit()" style="padding:10px 28px;background:#07c160;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;">${t('edit_profile')}</button>
         </div>
       </div>`;
   }
@@ -7705,7 +7705,7 @@ function _renderLlmGroup(settings) {
     }
     html += '<option value="">（点击"检测模型"获取列表）</option>';
     html += '</select>';
-    html += '<button id="settings-detect-models-btn" onclick="settingsDetectModels()" style="padding:10px 14px;border-radius:8px;border:none;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">检测模型</button>';
+    html += '<button id="settings-detect-models-btn" onclick="settingsDetectModels()" style="padding:10px 14px;border-radius:8px;border:none;background:#07c160;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">检测模型</button>';
     html += '</div>';
     html += '<div id="settings-detect-status" style="margin-top:4px;font-size:11px;color:var(--text-secondary);"></div>';
     html += '</div>';
