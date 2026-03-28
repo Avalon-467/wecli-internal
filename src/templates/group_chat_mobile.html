@@ -16,6 +16,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="/static/css/markdown-shared.css">
+<script src="/static/js/markdown-shared.js"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -1986,9 +1988,9 @@
       <!-- Hub 导入展开区 -->
       <div id="contacts-hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
         <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
-        <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
+        <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://teamclawhub.com/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
         <div style="display:flex;gap:8px;margin-top:8px;">
-          <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+          <button onclick="openTeamHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
           <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
         </div>
       </div>
@@ -2036,11 +2038,21 @@
       </div>
     </div>
     <div class="discover-section">
-      <div class="discover-card" onclick="window.open('https://flowhub-mu.vercel.app','_blank')">
+      <div class="discover-card" onclick="openTeamHub()">
         <div class="discover-card-icon">🌐</div>
         <div class="discover-card-body">
           <div class="discover-card-title" data-i18n="tab_team_hub">Team Hub</div>
           <div class="discover-card-desc" data-i18n="discover_hub_desc">浏览社区分享的团队配置</div>
+        </div>
+        <div class="discover-card-arrow">›</div>
+      </div>
+    </div>
+    <div class="discover-section">
+      <div class="discover-card" onclick="openTeamCreator()">
+        <div class="discover-card-icon">🛠️</div>
+        <div class="discover-card-body">
+          <div class="discover-card-title" data-i18n="team_creator">Team Creator</div>
+          <div class="discover-card-desc" data-i18n="discover_creator_desc">创建并发布新的团队页面</div>
         </div>
         <div class="discover-card-arrow">›</div>
       </div>
@@ -2198,9 +2210,9 @@
         <!-- Hub 导入展开区 -->
         <div id="hub-import-area" style="display:none;margin-bottom:8px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);">
           <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
-          <textarea id="hub-curl-input" placeholder="curl -L 'https://flowhub-mu.vercel.app/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
+          <textarea id="hub-curl-input" placeholder="curl -L 'https://teamclawhub.com/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button onclick="window.open('https://flowhub-mu.vercel.app','_blank')" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+            <button onclick="openTeamHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
             <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
           </div>
         </div>
@@ -2369,7 +2381,7 @@
             <span class="oasis-conclusion-toggle" id="oasis-conclusion-toggle">▼</span>
           </div>
         </div>
-        <div class="oasis-conclusion-content" id="oasis-conclusion-text"></div>
+        <div class="oasis-conclusion-content markdown-body tc-markdown" id="oasis-conclusion-text"></div>
       </div>
     </div>
   </div>
@@ -2397,6 +2409,8 @@ const I18N = {
     header_discover: '发现',
     discover_studio_desc: '管理你的 Agent、编排工作流',
     discover_hub_desc: '浏览社区分享的团队配置',
+    team_creator: 'Team Creator',
+    discover_creator_desc: '创建并发布新的团队页面',
     tab_profile: '个人',
 
     // ── Common ──
@@ -2807,6 +2821,8 @@ const I18N = {
     header_discover: 'Discover',
     discover_studio_desc: 'Manage Agents & orchestrate workflows',
     discover_hub_desc: 'Browse community-shared team configs',
+    team_creator: 'Team Creator',
+    discover_creator_desc: 'Create and publish new team pages',
     tab_profile: 'Me',
 
     back: 'Back',
@@ -4154,8 +4170,7 @@ function renderMessages(msgs) {
     return;
   }
   body.innerHTML = msgs.map(m => renderOneMsgHTML(m)).join('');
-  // 代码高亮
-  body.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+  if (window.TeamClawMarkdown) window.TeamClawMarkdown.highlight(body);
   // 将初始加载的消息 ID 加入去重集合，防止后续 poll 重复渲染
   msgs.forEach(m => { if (m.id) renderedMsgIds.add(m.id); });
   updateLastMsgId(msgs);
@@ -4174,9 +4189,8 @@ function appendMessages(msgs) {
     if (m.id && renderedMsgIds.has(m.id)) return;
     if (m.id) renderedMsgIds.add(m.id);
     body.insertAdjacentHTML('beforeend', renderOneMsgHTML(m));
-    // 对新追加的消息中的代码块进行高亮
     const lastChild = body.lastElementChild;
-    if (lastChild) lastChild.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
+    if (lastChild && window.TeamClawMarkdown) window.TeamClawMarkdown.highlight(lastChild);
   });
   updateLastMsgId(msgs);
   scrollToBottom();
@@ -4211,9 +4225,9 @@ function renderOneMsgHTML(m) {
   const rawContent = m.content || '';
   let contentHTML;
   let bubbleClass = 'msg-bubble';
-  if (!isSelf && typeof marked !== 'undefined') {
-    contentHTML = marked.parse(rawContent);
-    bubbleClass += ' markdown-body';
+  if (!isSelf) {
+    contentHTML = window.TeamClawMarkdown ? window.TeamClawMarkdown.render(rawContent) : esc(rawContent);
+    bubbleClass += ' markdown-body tc-markdown';
   } else {
     contentHTML = esc(rawContent);
   }
@@ -5041,8 +5055,11 @@ function renderOasisDetail(detail) {
   // Conclusion
   const conclusionArea = document.getElementById('oasis-conclusion-area');
   if (detail.conclusion && detail.status === 'concluded') {
-    const html = (typeof marked !== 'undefined') ? marked.parse(detail.conclusion) : esc(detail.conclusion);
-    document.getElementById('oasis-conclusion-text').innerHTML = html;
+    if (window.TeamClawMarkdown) {
+      window.TeamClawMarkdown.renderInto(document.getElementById('oasis-conclusion-text'), detail.conclusion);
+    } else {
+      document.getElementById('oasis-conclusion-text').innerHTML = esc(detail.conclusion);
+    }
     document.getElementById('oasis-conclusion-text').style.display = '';
     const toggleEl = document.getElementById('oasis-conclusion-toggle');
     if (toggleEl) toggleEl.textContent = '▼';
@@ -5110,7 +5127,7 @@ function renderOasisPosts(posts, timeline) {
     const isReply = p.reply_to !== null && p.reply_to !== undefined;
     const totalVotes = (p.upvotes || 0) + (p.downvotes || 0);
     const upPct = totalVotes > 0 ? ((p.upvotes || 0) / totalVotes * 100) : 50;
-    const contentHtml = (typeof marked !== 'undefined') ? marked.parse(p.content || '') : esc(p.content || '');
+    const contentHtml = window.TeamClawMarkdown ? window.TeamClawMarkdown.render(p.content || '') : esc(p.content || '');
 
     return `
       <div class="oasis-post-item${isReply ? ' is-reply' : ''}">
@@ -5123,7 +5140,7 @@ function renderOasisPosts(posts, timeline) {
             <span class="oasis-post-id">#${p.id}</span>
           </div>
         </div>
-        <div class="oasis-post-content">${contentHtml}</div>
+        <div class="oasis-post-content markdown-body tc-markdown">${contentHtml}</div>
         ${totalVotes > 0 ? `
           <div class="oasis-vote-row">
             <span class="oasis-vote-label">👍 ${p.upvotes || 0}</span>
@@ -5140,9 +5157,7 @@ function renderOasisPosts(posts, timeline) {
   box.scrollTop = box.scrollHeight;
 
   // Highlight code blocks
-  box.querySelectorAll('pre code').forEach(el => {
-    try { if (typeof hljs !== 'undefined') hljs.highlightElement(el); } catch(e) {}
-  });
+  if (window.TeamClawMarkdown) window.TeamClawMarkdown.highlight(box);
 }
 
 // ── Detail Polling with change detection (1.5s, matches main page) ──
@@ -5473,9 +5488,19 @@ setInterval(() => {
 }, 10000);
 
 // ── Team Studio ──
+const TEAM_HUB_URL = 'https://teamclawhub.com';
+
 function openTeamStudio() {
   // Navigate to the main Team Studio page
   window.location.href = '/studio';
+}
+
+function openTeamHub() {
+  window.open(TEAM_HUB_URL, '_blank');
+}
+
+function openTeamCreator() {
+  window.location.href = '/creator';
 }
 
 // ── Polling ──

@@ -1225,13 +1225,29 @@ function applyTranslations() {
     }
 }
 
-marked.setOptions({
-    highlight: function(code, lang) {
-        const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-        return hljs.highlight(code, { language }).value;
-    },
-    langPrefix: 'hljs language-'
-});
+function renderMarkdown(content) {
+    if (window.TeamClawMarkdown) return window.TeamClawMarkdown.render(content);
+    return (typeof marked !== 'undefined' && content) ? marked.parse(content) : '';
+}
+
+function highlightMarkdownIn(root) {
+    if (window.TeamClawMarkdown) {
+        window.TeamClawMarkdown.highlight(root);
+        return;
+    }
+    if (!root || typeof hljs === 'undefined') return;
+    root.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+}
+
+function renderMarkdownInto(element, content) {
+    if (window.TeamClawMarkdown) {
+        window.TeamClawMarkdown.renderInto(element, content);
+        return;
+    }
+    if (!element) return;
+    element.innerHTML = renderMarkdown(content);
+    highlightMarkdownIn(element);
+}
 
 let currentUserId = null;
 let currentSessionId = null;
@@ -2210,8 +2226,8 @@ async function switchToSession(sessionId, force = false) {
                 }
                 chatBox.innerHTML += `
                     <div class="flex justify-start">
-                        <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700 markdown-body" data-tts-ready="1">
-                            ${toolCallsHtml}${msg.content ? marked.parse(msg.content) : '<span class="text-gray-400 text-xs">('+t('tool_calling')+')</span>'}
+                        <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700 markdown-body tc-markdown" data-tts-ready="1">
+                            ${toolCallsHtml}${msg.content ? renderMarkdown(msg.content) : '<span class="text-gray-400 text-xs">('+t('tool_calling')+')</span>'}
                         </div>
                     </div>`;
             }
@@ -2223,7 +2239,7 @@ async function switchToSession(sessionId, force = false) {
             div.appendChild(ttsBtn);
         });
         // 高亮代码块
-        chatBox.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+        highlightMarkdownIn(chatBox);
         chatBox.scrollTop = chatBox.scrollHeight;
     } catch (e) {
         chatBox.innerHTML = `
@@ -3679,9 +3695,9 @@ function appendMessage(content, isUser = false, images = [], fileNames = [], aud
             div.innerText = content;
         }
     } else {
-        div.className += " markdown-body";
-        div.innerHTML = marked.parse(content);
-        div.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+        div.className += " markdown-body tc-markdown";
+        div.innerHTML = renderMarkdown(content);
+        highlightMarkdownIn(div);
         // AI 消息添加朗读按钮（content 非空时）
         if (content) {
             const ttsBtn = createTtsButton(() => extractTtsTextFromElement(div));
@@ -3851,8 +3867,8 @@ async function handleSend() {
         // 辅助函数：封存当前文本气泡，添加朗读按钮
         function sealCurrentBubble() {
             if (fullText && agentDiv) {
-                agentDiv.innerHTML = marked.parse(fullText);
-                agentDiv.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
+                agentDiv.innerHTML = renderMarkdown(fullText);
+                highlightMarkdownIn(agentDiv);
                 const ttsBtn = createTtsButton(() => extractTtsTextFromElement(agentDiv));
                 agentDiv.appendChild(ttsBtn);
                 allSegmentTexts.push(fullText);
@@ -3929,13 +3945,9 @@ async function handleSend() {
                     // --- 处理文本内容 ---
                     if (delta.content) {
                         fullText += delta.content;
-                        agentDiv.innerHTML = marked.parse(fullText);
-                        agentDiv.querySelectorAll('pre code').forEach((block) => {
-                            if (!block.dataset.highlighted) {
-                                hljs.highlightElement(block);
-                                block.dataset.highlighted = 'true';
-                            }
-                        });
+                        agentDiv.innerHTML = renderMarkdown(fullText);
+                        agentDiv.classList.add('tc-markdown');
+                        highlightMarkdownIn(agentDiv);
                         chatBox.scrollTop = chatBox.scrollHeight;
                     }
                 } catch(e) {
@@ -3946,8 +3958,8 @@ async function handleSend() {
 
         // 流式结束：封存最后一个气泡
         if (fullText) {
-            agentDiv.innerHTML = marked.parse(fullText);
-            agentDiv.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+            agentDiv.innerHTML = renderMarkdown(fullText);
+            highlightMarkdownIn(agentDiv);
             const ttsBtn = createTtsButton(() => extractTtsTextFromElement(agentDiv));
             agentDiv.appendChild(ttsBtn);
             chatBox.scrollTop = chatBox.scrollHeight;
@@ -3966,7 +3978,7 @@ async function handleSend() {
         if (error.name === 'AbortError') {
             if (agentDiv) {
                 fullText += '\n\n' + t('thinking_stopped');
-                agentDiv.innerHTML = marked.parse(fullText);
+                agentDiv.innerHTML = renderMarkdown(fullText);
             } else {
                 appendMessage(t('thinking_stopped'), false);
             }
@@ -4967,7 +4979,7 @@ function renderTopicDetail(detail) {
     // Show/hide conclusion
     const conclusionArea = document.getElementById('oasis-conclusion-area');
     if (detail.conclusion && detail.status === 'concluded') {
-        document.getElementById('oasis-conclusion-text').innerHTML = marked.parse(detail.conclusion || '');
+        renderMarkdownInto(document.getElementById('oasis-conclusion-text'), detail.conclusion || '');
         conclusionArea.style.display = 'block';
         // Reset to expanded state
         const textEl = document.getElementById('oasis-conclusion-text');
@@ -5385,7 +5397,7 @@ function renderPosts(posts, timeline, _isDiscussion) {
                         </div>
                         <div class="oasis-town-post-time">${fmtElapsed(p.elapsed)}</div>
                     </div>
-                    <div class="oasis-town-speech markdown-body">${marked.parse(p.content || '')}</div>
+                    <div class="oasis-town-speech markdown-body tc-markdown">${renderMarkdown(p.content || '')}</div>
                     <div class="oasis-town-post-footer">
                         <div class="oasis-town-post-meta">
                             <span class="oasis-town-vote-summary">#${p.id}</span>
@@ -5407,10 +5419,7 @@ function renderPosts(posts, timeline, _isDiscussion) {
         box.scrollTop = box.scrollHeight;
     }
 
-    // Highlight code blocks in rendered markdown
-    box.querySelectorAll('pre code').forEach(el => {
-        try { hljs.highlightElement(el); } catch(e) {}
-    });
+    highlightMarkdownIn(box);
 }
 
 function startDetailPolling(topicId) {
@@ -5957,11 +5966,11 @@ function renderGroupMessages(messages) {
         return `
             <div class="group-msg ${msgClass}" ${isAgent ? 'data-agent-sender="'+escapeHtml(m.sender)+'"' : ''}>
                 <div class="group-msg-sender">${escapeHtml(displayName)}</div>
-                <div class="group-msg-content markdown-body">${marked.parse(m.content || '')}</div>
+                <div class="group-msg-content markdown-body tc-markdown">${renderMarkdown(m.content || '')}</div>
                 <div class="group-msg-time">${timeStr}</div>
             </div>`;
     }).join('');
-    box.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+    highlightMarkdownIn(box);
     box.querySelectorAll('.group-msg.agent[data-agent-sender]').forEach(el => applyAgentColor(el, el.dataset.agentSender));
     box.scrollTop = box.scrollHeight;
 }
@@ -5993,9 +6002,9 @@ function appendGroupMessages(messages) {
         div.className = `group-msg ${msgClass}`;
         div.innerHTML = `
             <div class="group-msg-sender">${escapeHtml(displayName)}</div>
-            <div class="group-msg-content markdown-body">${marked.parse(m.content || '')}</div>
+            <div class="group-msg-content markdown-body tc-markdown">${renderMarkdown(m.content || '')}</div>
             <div class="group-msg-time">${timeStr}</div>`;
-        div.querySelectorAll('pre code').forEach((block) => hljs.highlightElement(block));
+        highlightMarkdownIn(div);
         if (isAgent) applyAgentColor(div, m.sender);
         box.appendChild(div);
         if (m.id > groupLastMsgId) groupLastMsgId = m.id;
@@ -6703,6 +6712,7 @@ async function uploadTeam(input) {
 }
 
 // ── Import team dropdown & Hub import ──
+const TEAM_HUB_URL = 'https://teamclawhub.com';
 
 function toggleImportDropdown() {
     const dd = document.getElementById('import-dropdown');
@@ -6733,6 +6743,10 @@ function _closeImportDropdownOutside(e) {
 function showHubImportModal() {
     const modal = document.getElementById('hub-import-modal');
     if (modal) modal.style.display = 'flex';
+}
+
+function openTeamHub() {
+    window.open(TEAM_HUB_URL, '_blank');
 }
 
 function closeHubImportModal() {
