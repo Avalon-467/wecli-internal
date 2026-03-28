@@ -7,6 +7,7 @@ API token 等配置，并写入 TeamClaw 的 config/.env。
 
 用法:
     python selfskill/scripts/configure_openclaw.py --auto-detect       # 自动探测并配置（含 workspace 初始化）
+    python selfskill/scripts/configure_openclaw.py --sync-teamclaw-llm # 将 TeamClaw 当前 LLM 配置回写到 OpenClaw
     python selfskill/scripts/configure_openclaw.py --status            # 仅显示检测状态
     python selfskill/scripts/configure_openclaw.py --install-guide     # 输出 OpenClaw 安装/初始化流程
     python selfskill/scripts/configure_openclaw.py --repair-health     # 检查并修复轻量健康问题
@@ -611,10 +612,17 @@ def detect_llm_config_from_openclaw():
     else:
         provider_cfg = {}
 
-    api_key = provider_cfg.get("apiKey") or ""
-    if not api_key:
-        # fallback: 从 openclaw.json env 段取 OPENAI_API_KEY
-        api_key = (config.get("env") or {}).get("OPENAI_API_KEY", "")
+    provider_name = (provider_id or "").strip().lower()
+    api_key = ""
+    if isinstance(provider_cfg, dict):
+        api_key = (provider_cfg.get("apiKey") or "").strip()
+    # OpenClaw 的 openai provider 会优先读取 env.OPENAI_API_KEY。
+    # 导入 TeamClaw 时必须按实际生效值返回，避免“看起来已同步、实际仍在用旧 key”。
+    if provider_name == "openai":
+        api_key = ((config.get("env") or {}).get("OPENAI_API_KEY") or "").strip() or api_key
+    elif not api_key and not provider_name:
+        # fallback: 未识别出 provider 时，尽量返回 env 中的 OpenAI key
+        api_key = ((config.get("env") or {}).get("OPENAI_API_KEY") or "").strip()
 
     base_url = provider_cfg.get("baseUrl") or ""
     # OpenClaw baseUrl 通常带 /v1，TeamClaw 的 LLM_BASE_URL 不带
@@ -867,6 +875,15 @@ def export_llm_config_to_openclaw(api_key, base_url, model, provider=""):
     provider_cfg["models"] = models_list
     providers_cfg[provider_id] = provider_cfg
 
+    if provider_id == "openai":
+        env_cfg = config.get("env")
+        if not isinstance(env_cfg, dict):
+            env_cfg = {}
+            config["env"] = env_cfg
+        # OpenClaw 的 openai provider 可能优先读取 env.OPENAI_API_KEY。
+        # 这里必须和 provider.apiKey 一并写，避免实际运行继续命中旧凭据。
+        env_cfg["OPENAI_API_KEY"] = api_key
+
     model_ref = f"{provider_id}/{model}"
     if not isinstance(default_models, dict):
         default_models = {}
@@ -902,6 +919,37 @@ def export_llm_config_to_openclaw(api_key, base_url, model, provider=""):
         "gateway_restarted": gateway_restarted,
         "restart_error": restart_error,
     }
+
+
+def read_teamclaw_llm_config():
+    """读取 TeamClaw 当前 LLM 配置。"""
+    _, kvs = read_env()
+    return {
+        "LLM_API_KEY": (kvs.get("LLM_API_KEY") or "").strip(),
+        "LLM_BASE_URL": (kvs.get("LLM_BASE_URL") or "").strip(),
+        "LLM_MODEL": (kvs.get("LLM_MODEL") or "").strip(),
+        "LLM_PROVIDER": (kvs.get("LLM_PROVIDER") or "").strip(),
+    }
+
+
+def sync_teamclaw_llm_to_openclaw():
+    """将 TeamClaw 当前 LLM 配置回写到 OpenClaw。"""
+    config = read_teamclaw_llm_config()
+    missing = [
+        key for key in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")
+        if not config.get(key)
+    ]
+    if missing:
+        raise ValueError(
+            "TeamClaw 当前 LLM 配置不完整，缺少: " + ", ".join(missing)
+        )
+
+    return export_llm_config_to_openclaw(
+        api_key=config["LLM_API_KEY"],
+        base_url=config["LLM_BASE_URL"],
+        model=config["LLM_MODEL"],
+        provider=config.get("LLM_PROVIDER", ""),
+    )
 
 
 def auto_detect_and_configure():
@@ -1645,6 +1693,22 @@ def main():
 
     if cmd == "--auto-detect":
         auto_detect_and_configure()
+    elif cmd == "--sync-teamclaw-llm":
+        try:
+            print("🔄 将 TeamClaw 当前 LLM 配置同步到 OpenClaw...")
+            result = sync_teamclaw_llm_to_openclaw()
+            print(f"   Provider: {result.get('provider')}")
+            print(f"   Model: {result.get('model_ref')}")
+            print(f"   Config: {result.get('config_path')}")
+            if result.get("gateway_running"):
+                if result.get("gateway_restarted"):
+                    print("   ✅ OpenClaw gateway 已自动重载")
+                elif result.get("restart_error"):
+                    print(f"   ⚠️ 已写入配置，但 gateway 重载失败: {result['restart_error']}")
+            print("✅ TeamClaw → OpenClaw LLM 同步完成")
+        except Exception as e:
+            print(f"❌ 同步失败: {e}", file=sys.stderr)
+            sys.exit(1)
     elif cmd == "--status":
         show_status()
     elif cmd == "--install-guide":

@@ -22,7 +22,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Iterator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -279,6 +279,73 @@ class TinyFishClient:
             return []
         body = self._post("/v1/runs/batch", {"run_ids": run_ids})
         return list(body.get("data") or [])
+
+    def run_sse(self, target: Target) -> Iterator[dict[str, Any]]:
+        request = urllib.request.Request(
+            f"{self.base_url}/v1/automation/run-sse",
+            data=json.dumps(target.to_payload()).encode("utf-8"),
+            headers=self.headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                yield from iter_sse_json_events(response)
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", errors="replace")
+            try:
+                body: Any = json.loads(raw) if raw else {"error": exc.reason}
+            except json.JSONDecodeError:
+                body = {"error": raw or exc.reason}
+            raise RuntimeError(f"TinyFish API {exc.code} on /v1/automation/run-sse: {body}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Failed to reach TinyFish on /v1/automation/run-sse: {exc.reason}") from exc
+
+
+def _decode_sse_event(event_name: str | None, data_lines: list[str]) -> dict[str, Any] | None:
+    payload = "\n".join(data_lines).strip()
+    if not payload:
+        return None
+    try:
+        parsed = json.loads(payload)
+    except json.JSONDecodeError:
+        parsed = {"raw": payload}
+
+    if isinstance(parsed, dict):
+        event = dict(parsed)
+    else:
+        event = {"data": parsed}
+
+    if event_name and "type" not in event:
+        event["type"] = event_name
+    return event
+
+
+def iter_sse_json_events(lines: Iterable[Any]) -> Iterator[dict[str, Any]]:
+    data_lines: list[str] = []
+    event_name: str | None = None
+
+    for raw_line in lines:
+        line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, bytes) else str(raw_line)
+        line = line.rstrip("\r\n")
+        if not line:
+            event = _decode_sse_event(event_name, data_lines)
+            if event is not None:
+                yield event
+            data_lines = []
+            event_name = None
+            continue
+        if line.startswith(":"):
+            continue
+        field, _, value = line.partition(":")
+        value = value.lstrip(" ")
+        if field == "event":
+            event_name = value or event_name
+        elif field == "data":
+            data_lines.append(value)
+
+    event = _decode_sse_event(event_name, data_lines)
+    if event is not None:
+        yield event
 
 
 class MonitorDB:
@@ -899,6 +966,45 @@ def format_summary(results: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def serialize_targets(targets: list[Target]) -> list[dict[str, Any]]:
+    return [
+        {
+            "site_key": target.site_key,
+            "site_name": target.name,
+            "url": target.url,
+            "browser_profile": target.browser_profile,
+        }
+        for target in targets
+    ]
+
+
+def list_configured_targets(targets_path: str | Path | None = None) -> list[dict[str, Any]]:
+    return serialize_targets(load_targets(get_targets_path(targets_path)))
+
+
+def list_configured_targets_safe(targets_path: str | Path | None = None) -> tuple[list[dict[str, Any]], str | None]:
+    try:
+        return list_configured_targets(targets_path), None
+    except FileNotFoundError:
+        return [], None
+    except Exception as exc:
+        return [], str(exc)
+
+
+def load_target_by_site_key(
+    site_key: str,
+    *,
+    targets_path: str | Path | None = None,
+) -> Target:
+    normalized = site_key.strip()
+    if not normalized:
+        raise ValueError("site_key is required.")
+    matches = load_targets(get_targets_path(targets_path), {normalized})
+    if not matches:
+        raise ValueError(f"Target not found: {normalized}")
+    return matches[0]
+
+
 def get_api_key() -> str:
     return os.getenv("TINYFISH_API_KEY", "").strip()
 
@@ -965,7 +1071,7 @@ def submit_monitor_run(
         response: dict[str, Any] = {
             "submitted": len(run_ids),
             "run_ids": run_ids,
-            "targets": [{"site_key": target.site_key, "site_name": target.name, "url": target.url} for target in targets],
+            "targets": serialize_targets(targets),
             "waited": wait,
         }
         if wait:
@@ -1058,9 +1164,12 @@ def get_monitor_overview(
     snapshots_per_site: int = 20,
 ) -> dict[str, Any]:
     db = MonitorDB(get_db_path(db_path))
+    targets, targets_error = list_configured_targets_safe()
     try:
         return {
             "config": get_monitor_config(),
+            "targets": targets,
+            "targets_error": targets_error,
             "pending_runs": db.count_pending_runs(),
             "recent_runs": [
                 {
@@ -1105,6 +1214,64 @@ def get_latest_site_snapshots(
             if site["site_key"] == site_key:
                 return site
         return {"site_key": site_key, "snapshots": []}
+    finally:
+        db.close()
+
+
+def stream_live_run(
+    *,
+    site_key: str,
+    targets_path: str | Path | None = None,
+    db_path: str | Path | None = None,
+    request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
+) -> Iterator[dict[str, Any]]:
+    target = load_target_by_site_key(site_key, targets_path=targets_path)
+    client = create_client(request_timeout)
+    db = MonitorDB(get_db_path(db_path))
+    submitted_run_id: str | None = None
+    started_at: str | None = None
+
+    try:
+        for event in client.run_sse(target):
+            event_type = str(event.get("type") or "").upper()
+            run_id = str(event.get("run_id") or submitted_run_id or "").strip() or None
+
+            if run_id and submitted_run_id is None:
+                submitted_run_id = run_id
+                db.record_submissions([target], [run_id])
+
+            if event_type == "STARTED":
+                started_at = str(event.get("timestamp") or event.get("started_at") or utc_now())
+
+            if event_type == "COMPLETE" and submitted_run_id:
+                run_record = {
+                    "run_id": submitted_run_id,
+                    "status": str(event.get("status") or "COMPLETED").upper(),
+                    "created_at": event.get("created_at") or started_at,
+                    "started_at": event.get("started_at") or started_at,
+                    "finished_at": event.get("finished_at") or event.get("timestamp") or utc_now(),
+                    "error": event.get("error") or event.get("errors"),
+                    "result": event.get("result"),
+                }
+                summary = db.persist_run_result(target, run_record)
+                event = {**event, "teamclaw_summary": summary}
+
+            yield event
+    except Exception as exc:
+        if submitted_run_id:
+            db.persist_run_result(
+                target,
+                {
+                    "run_id": submitted_run_id,
+                    "status": "FAILED",
+                    "created_at": started_at,
+                    "started_at": started_at,
+                    "finished_at": utc_now(),
+                    "error": {"message": str(exc)},
+                    "result": {},
+                },
+            )
+        raise
     finally:
         db.close()
 

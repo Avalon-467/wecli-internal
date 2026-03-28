@@ -29,6 +29,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 | Build a Team | [`build_team.md`](./build_team.md) | [`example_team.md`](./example_team.md) |
 | Create / debug workflow YAML | [`create_workflow.md`](./create_workflow.md) | [`example_team.md`](./example_team.md) |
 | Configure OpenClaw or external agents | [`openclaw-commands.md`](./openclaw-commands.md) | [`build_team.md`](./build_team.md) |
+| Configure TinyFish competitor monitoring | [`tinyfish-monitor.md`](./tinyfish-monitor.md) | [`runtime-reference.md`](./runtime-reference.md), [`repo-index.md`](./repo-index.md) |
 | Inspect ports, proxies, or service boundaries | [`ports.md`](./ports.md) | [`repo-index.md`](./repo-index.md) |
 | Deploy, migrate, or rollback | [`migration-playbook.md`](./migration-playbook.md) | [`backend-refactor-plan.md`](./backend-refactor-plan.md), [`repo-index.md`](./repo-index.md) |
 
@@ -47,6 +48,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 - [`oasis-reference.md`](./oasis-reference.md): OASIS runtime model, expert types, execution semantics
 - [`example_team.md`](./example_team.md): concrete file layout for a Team
 - [`openclaw-commands.md`](./openclaw-commands.md): OpenClaw command and config reference
+- [`tinyfish-monitor.md`](./tinyfish-monitor.md): TinyFish competitor monitoring, live crawl, and price-change persistence
 - [`ports.md`](./ports.md): ports, proxy routes, exposure rules
 
 ### Maintainer / Developer Docs
@@ -77,6 +79,12 @@ If you are an agent, do **not** load everything by default. Start here and read 
 1. Read [`openclaw-commands.md`](./openclaw-commands.md)
 2. Read the OpenClaw section in [`build_team.md`](./build_team.md)
 3. Inspect `oasis/openclaw_routes.py`, `oasis/openclaw_cli.py`, and related scripts via [`repo-index.md`](./repo-index.md)
+
+### Operate TinyFish monitoring
+
+1. Read [`tinyfish-monitor.md`](./tinyfish-monitor.md)
+2. Read [`runtime-reference.md`](./runtime-reference.md) if you need the service or storage map
+3. Inspect the indexed TinyFish files in [`repo-index.md`](./repo-index.md) before editing code
 
 ### Modify the codebase
 

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Creator</title>
+    <link rel="stylesheet" href="/static/css/creator.css">
+    <script src="/static/js/tinyfish-live-shared.js"></script>
+</head>
+<body>
+    <div class="creator-shell">
+        <header class="creator-header">
+            <a class="creator-link" href="/mobile_group_chat">← 消息中心</a>
+            <div class="creator-title-wrap">
+                <div class="creator-kicker">Local Team Builder</div>
+                <h1 class="creator-title">Team Creator</h1>
+            </div>
+            <a class="creator-link creator-link-secondary" href="/studio">Team Studio</a>
+        </header>
+
+        <main class="creator-main">
+            <section class="creator-hero">
+                <div class="creator-hero-copy">
+                    <div class="creator-badge">TinyFish Live Crawl</div>
+                    <p class="creator-hero-text">
+                        这里先接入 TinyFish 的实时爬取过程。明天你继续开发 Team Creator 页面主体时，
+                        目标选择、实时日志、Watch Live 和结果摘要都可以直接复用。
+                    </p>
+                </div>
+                <div class="creator-hero-meta">
+                    <div id="creator-config-pill" class="creator-pill">Loading...</div>
+                    <div id="creator-page-status" class="creator-page-status">正在读取 TinyFish 配置...</div>
+                </div>
+            </section>
+
+            <section class="creator-grid">
+                <section class="creator-card creator-card-live">
+                    <div class="creator-card-head">
+                        <div>
+                            <div class="creator-card-kicker">Live Crawl</div>
+                            <h2>实时爬取过程</h2>
+                        </div>
+                        <button id="creator-refresh-btn" class="creator-btn creator-btn-secondary" type="button">刷新概览</button>
+                    </div>
+
+                    <div class="creator-controls">
+                        <label class="creator-field">
+                            <span>目标站点</span>
+                            <select id="creator-target-select">
+                                <option value="">正在加载目标...</option>
+                            </select>
+                        </label>
+                        <div class="creator-actions">
+                            <button id="creator-start-btn" class="creator-btn" type="button">开始 Live Crawl</button>
+                            <button id="creator-stop-btn" class="creator-btn creator-btn-secondary" type="button" disabled>停止查看</button>
+                        </div>
+                    </div>
+
+                    <div id="creator-live-status" class="creator-live-status">选择一个目标后即可开始实时查看 TinyFish 爬取过程</div>
+                    <div id="creator-live-watch" class="creator-live-watch"></div>
+                    <div class="creator-preview-wrap">
+                        <div class="creator-preview-head">
+                            <div class="creator-card-kicker">Live Browser Preview</div>
+                            <div class="creator-preview-hint">实时 iframe 预览，用户只能观看，不能交互</div>
+                        </div>
+                        <div class="creator-preview-frame-wrap">
+                            <iframe id="creator-live-preview" title="TinyFish Live Browser Preview" class="creator-preview-frame" loading="lazy"></iframe>
+                            <div id="creator-live-preview-placeholder" class="creator-preview-placeholder">等待 TinyFish 返回 streaming_url...</div>
+                        </div>
+                    </div>
+                    <div id="creator-live-log" class="creator-live-log">还没有实时事件</div>
+                    <div id="creator-live-result" class="creator-live-result"></div>
+                </section>
+
+                <aside class="creator-side">
+                    <section class="creator-card">
+                        <div class="creator-card-kicker">Config</div>
+                        <h2>当前配置</h2>
+                        <div id="creator-config" class="creator-stack"></div>
+                    </section>
+
+                    <section class="creator-card">
+                        <div class="creator-card-kicker">Recent Runs</div>
+                        <h2>最近运行</h2>
+                        <div id="creator-runs" class="creator-stack"></div>
+                    </section>
+
+                    <section class="creator-card">
+                        <div class="creator-card-kicker">Snapshots</div>
+                        <h2>最新站点快照</h2>
+                        <div id="creator-sites" class="creator-stack"></div>
+                    </section>
+
+                    <section class="creator-card">
+                        <div class="creator-card-kicker">Next</div>
+                        <h2>明天可直接接着做</h2>
+                        <div class="creator-roadmap">
+                            <div>团队页面模板与布局编辑</div>
+                            <div>团队资料与成员信息发布</div>
+                            <div>抓取结果转成 Creator 页面素材</div>
+                        </div>
+                    </section>
+                </aside>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/js/creator.js"></script>
+</body>
+</html>

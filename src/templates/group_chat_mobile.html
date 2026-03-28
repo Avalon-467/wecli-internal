@@ -18,6 +18,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <link rel="stylesheet" href="/static/css/markdown-shared.css">
 <script src="/static/js/markdown-shared.js"></script>
+<script src="/static/js/tinyfish-live-shared.js"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -2666,6 +2667,7 @@ const I18N = {
     sg_exec: '执行限制',
     sg_security: '安全',
     sg_other: '其他',
+    settings_secret_saved_placeholder: '已保存（{mask}），留空不修改',
     settings_llm_sync_title: '🔄 同步本地配置',
     settings_openclaw_import: '🦞 从 OpenClaw 导入',
     settings_openclaw_import_hint_ready: '自动读取已配置的 API Key、模型和 Provider',
@@ -2706,6 +2708,21 @@ const I18N = {
     tinyfish_no_sites: '暂无站点快照',
     tinyfish_no_changes: '暂无价格变化记录',
     tinyfish_no_runs: '暂无运行记录',
+    tinyfish_live_title: '实时爬取过程',
+    tinyfish_live_run: 'Live Crawl',
+    tinyfish_live_stop: '停止查看',
+    tinyfish_live_target_loading: '正在加载目标...',
+    tinyfish_live_target_empty: '暂无可用目标',
+    tinyfish_live_status_idle: '选择一个目标后即可查看实时爬取过程',
+    tinyfish_live_status_connecting: '正在连接 TinyFish SSE',
+    tinyfish_live_status_running: 'TinyFish 正在实时爬取中',
+    tinyfish_live_status_done: 'TinyFish 实时任务结束',
+    tinyfish_live_open_watch: '打开 TinyFish Live Watch',
+    tinyfish_live_no_events: '还没有实时事件',
+    tinyfish_live_stream_closed: '实时流已结束',
+    tinyfish_live_stopped: '已停止本地实时查看',
+    tinyfish_live_missing_target: '请先选择一个目标站点',
+    tinyfish_live_result_title: '本次实时任务结果',
 
     // ── OASIS sidebar ──
     oasis_topics: '📋 讨论话题',
@@ -3099,6 +3116,7 @@ const I18N = {
     sg_exec: 'Execution Limits',
     sg_security: 'Security',
     sg_other: 'Other',
+    settings_secret_saved_placeholder: 'Saved ({mask}). Leave blank to keep it unchanged',
     settings_llm_sync_title: '🔄 Sync Local Config',
     settings_openclaw_import: '🦞 Import from OpenClaw',
     settings_openclaw_import_hint_ready: 'Read the configured API key, model, and provider from OpenClaw',
@@ -3139,6 +3157,21 @@ const I18N = {
     tinyfish_no_sites: 'No site snapshots yet',
     tinyfish_no_changes: 'No price changes recorded yet',
     tinyfish_no_runs: 'No monitor runs recorded yet',
+    tinyfish_live_title: 'Live Crawl',
+    tinyfish_live_run: 'Live Crawl',
+    tinyfish_live_stop: 'Stop Viewing',
+    tinyfish_live_target_loading: 'Loading targets...',
+    tinyfish_live_target_empty: 'No configured targets',
+    tinyfish_live_status_idle: 'Choose a target to watch the crawl in real time',
+    tinyfish_live_status_connecting: 'Connecting to TinyFish SSE',
+    tinyfish_live_status_running: 'TinyFish crawl is running live',
+    tinyfish_live_status_done: 'TinyFish live run finished',
+    tinyfish_live_open_watch: 'Open TinyFish Live Watch',
+    tinyfish_live_no_events: 'No live events yet',
+    tinyfish_live_stream_closed: 'Live stream closed',
+    tinyfish_live_stopped: 'Stopped local live viewing',
+    tinyfish_live_missing_target: 'Choose a target site first',
+    tinyfish_live_result_title: 'Live Run Result',
 
     oasis_topics: '📋 Discussion Topics',
     oasis_clear_all: '🗑️ Clear All',
@@ -3327,10 +3360,12 @@ function applyLangToDOM() {
 let currentGroupId = null;
 let currentGroupName = '';
 let currentTeamName = '';
+let currentTab = 'chats';
 let lastMsgId = 0;
 const renderedMsgIds = new Set();
 let pollTimer = null;
 let oasisPollTimer = null;
+let groupsPollTimer = null;
 // BroadcastChannel: receive OASIS data from main page without extra polling
 const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
     ? new BroadcastChannel('oasis-data-sync')
@@ -3353,9 +3388,115 @@ let workflowGroups = [];  // [{group, team, layouts}] — 公共 + 各 team
 let workflowExpandedGroups = new Set();
 let contactsTeamList = [];  // teams for contacts
 let contactsLoaded = false;
+let groupListInitialized = false;
+const groupSnapshots = new Map();   // gid -> {messageCount, lastMessageTime}
+const groupUnreadCounts = new Map(); // gid -> unread count
+
+function getGroupId(group) {
+  return (group && (group.group_id || group.id) || '').toString();
+}
+
+function normalizeGroupMessageCount(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function normalizeGroupLastMessageTime(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function getGroupSnapshot(group) {
+  return {
+    messageCount: normalizeGroupMessageCount(group?.message_count),
+    lastMessageTime: normalizeGroupLastMessageTime(group?.last_message_time),
+  };
+}
+
+function getUnreadCount(gid) {
+  return groupUnreadCounts.get(gid) || 0;
+}
+
+function getTotalUnreadCount() {
+  let total = 0;
+  groupUnreadCounts.forEach(count => { total += count; });
+  return total;
+}
+
+function updateChatBadge() {
+  const badge = document.getElementById('chat-badge');
+  if (!badge) return;
+  const total = getTotalUnreadCount();
+  if (total > 0) {
+    badge.textContent = total > 99 ? '99+' : String(total);
+    badge.classList.add('show');
+  } else {
+    badge.textContent = '';
+    badge.classList.remove('show');
+  }
+}
+
+function clearGroupUnread(gid, rerender = true) {
+  if (!gid) return;
+  if (groupUnreadCounts.delete(gid)) {
+    updateChatBadge();
+    if (rerender && groups.length) renderGroupList(groups);
+  }
+}
+
+function syncGroupSnapshotsAndUnread(nextGroups) {
+  const nextIds = new Set();
+  nextGroups.forEach(group => {
+    const gid = getGroupId(group);
+    if (!gid) return;
+    nextIds.add(gid);
+    const nextSnapshot = getGroupSnapshot(group);
+    const prevSnapshot = groupSnapshots.get(gid);
+    if (groupListInitialized && prevSnapshot) {
+      const hasNewMessages =
+        nextSnapshot.messageCount > prevSnapshot.messageCount ||
+        nextSnapshot.lastMessageTime > prevSnapshot.lastMessageTime;
+      if (hasNewMessages && gid !== currentGroupId) {
+        const delta = Math.max(1, nextSnapshot.messageCount - prevSnapshot.messageCount);
+        groupUnreadCounts.set(gid, getUnreadCount(gid) + delta);
+      }
+    }
+    groupSnapshots.set(gid, nextSnapshot);
+  });
+
+  Array.from(groupSnapshots.keys()).forEach(gid => {
+    if (!nextIds.has(gid)) groupSnapshots.delete(gid);
+  });
+  Array.from(groupUnreadCounts.keys()).forEach(gid => {
+    if (!nextIds.has(gid)) groupUnreadCounts.delete(gid);
+  });
+
+  groupListInitialized = true;
+  updateChatBadge();
+}
+
+function updateCurrentGroupSnapshotFromMessages(gid, msgs) {
+  if (!gid || !msgs.length) return;
+  const lastMsg = msgs[msgs.length - 1];
+  const known = groupSnapshots.get(gid) || { messageCount: 0, lastMessageTime: 0 };
+  const group = groups.find(g => getGroupId(g) === gid);
+
+  let messageCount = known.messageCount + msgs.length;
+  let lastMessageTime = Math.max(known.lastMessageTime, normalizeGroupLastMessageTime(lastMsg?.timestamp));
+
+  if (group) {
+    const currentCount = normalizeGroupMessageCount(group.message_count);
+    messageCount = Math.max(currentCount + msgs.length, messageCount);
+    group.message_count = messageCount;
+    if (lastMsg?.timestamp) group.last_message_time = lastMsg.timestamp;
+  }
+
+  groupSnapshots.set(gid, { messageCount, lastMessageTime });
+}
 
 // ── Tab switching ──
 function switchTab(tab) {
+  currentTab = tab;
   document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
   document.getElementById('tab-' + tab).classList.add('active');
@@ -3426,16 +3567,37 @@ function filterGroupList() {
   renderGroupList(groups);
 }
 
-async function refreshGroups() {
+async function refreshGroups(options = {}) {
+  const { silent = false, refreshMute = true } = options;
   const container = document.getElementById('group-list-container');
   try {
     const data = await api('GET', '/proxy_groups');
-    groups = Array.isArray(data) ? data : (data.groups || []);
-    // Batch fetch mute status for all groups
-    await refreshMuteStatuses(groups);
+    const nextGroups = Array.isArray(data) ? data : (data.groups || []);
+    if (refreshMute) {
+      // Batch fetch mute status for all groups
+      await refreshMuteStatuses(nextGroups);
+    }
+    syncGroupSnapshotsAndUnread(nextGroups);
+    groups = nextGroups;
     renderGroupList(groups);
   } catch (e) {
-    container.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="text">${e.message}</div></div>`;
+    if (!silent) {
+      container.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="text">${e.message}</div></div>`;
+    }
+  }
+}
+
+function startGroupsPolling() {
+  stopGroupsPolling();
+  groupsPollTimer = setInterval(() => {
+    refreshGroups({ silent: true, refreshMute: false });
+  }, 5000);
+}
+
+function stopGroupsPolling() {
+  if (groupsPollTimer) {
+    clearInterval(groupsPollTimer);
+    groupsPollTimer = null;
   }
 }
 
@@ -3524,6 +3686,7 @@ function renderGroupList(list) {
 
     const displayName = isPrivate ? `🤖 ${name}` : name;
     const isMutedGroup = mutedGroupIds.has(gid);
+    const unreadCount = getUnreadCount(gid);
     const escapedGid = gid.replace(/'/g, "\\'");
     const escapedName = name.replace(/'/g, "\\'");
 
@@ -3539,6 +3702,7 @@ function renderGroupList(list) {
             <div class="group-meta-row">
               <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
               ${isMutedGroup ? '<span class="group-mute-icon">🔇</span>' : ''}
+              <span class="group-badge${unreadCount ? '' : ' hidden'}">${unreadCount > 99 ? '99+' : unreadCount || ''}</span>
             </div>
           </div>
         </div>
@@ -4197,6 +4361,7 @@ async function openChat(groupId, name) {
   currentGroupName = name;
   lastMsgId = 0;
   renderedMsgIds.clear();
+  clearGroupUnread(groupId, false);
 
   document.getElementById('chat-title').textContent = name;
   document.getElementById('chat-body').innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
@@ -4258,15 +4423,19 @@ function appendMessages(msgs) {
   const hint = body.querySelector('.refresh-hint');
   if (hint) hint.remove();
   
+  const appended = [];
   msgs.forEach(m => {
     // 去重：跳过已经渲染过的消息
     if (m.id && renderedMsgIds.has(m.id)) return;
     if (m.id) renderedMsgIds.add(m.id);
+    appended.push(m);
     body.insertAdjacentHTML('beforeend', renderOneMsgHTML(m));
     const lastChild = body.lastElementChild;
     if (lastChild && window.TeamClawMarkdown) window.TeamClawMarkdown.highlight(lastChild);
   });
-  updateLastMsgId(msgs);
+  if (!appended.length) return;
+  updateLastMsgId(appended);
+  updateCurrentGroupSnapshotFromMessages(currentGroupId, appended);
   scrollToBottom();
 }
 
@@ -7527,6 +7696,23 @@ const SETTINGS_FIELD_HELP = {
 
 let _settingsCache = {};
 
+function _isMaskedSettingsSecretValue(value) {
+    return typeof value === 'string' && value.includes('****');
+}
+
+function _getSettingsInputValueAndPlaceholder(value, fallbackPlaceholder, isPassword) {
+    if (isPassword && _isMaskedSettingsSecretValue(value)) {
+        return {
+            value: '',
+            placeholder: t('settings_secret_saved_placeholder', { mask: value }),
+        };
+    }
+    return {
+        value: value || '',
+        placeholder: fallbackPlaceholder,
+    };
+}
+
 function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str;
@@ -7620,10 +7806,11 @@ function _renderGroup(groupMeta, keys, settings) {
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const inputState = _getSettingsInputValueAndPlaceholder(val, key, isPassword);
         const helpText = SETTINGS_FIELD_HELP[key] ? t(SETTINGS_FIELD_HELP[key]) : '';
         html += '<div class="settings-field">';
         html += '<label class="settings-label" title="' + key + '">' + key + '</label>';
-        html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(val) + '" placeholder="' + key + '" autocomplete="off" />';
+        html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(inputState.value) + '" placeholder="' + escapeHtml(inputState.placeholder) + '" autocomplete="off" />';
         if (helpText) {
             html += '<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#6b7280;">' + escapeHtml(helpText) + '</div>';
         }
@@ -7658,6 +7845,7 @@ function _renderLlmGroup(settings) {
     const curUrl = settings['LLM_BASE_URL'] || '';
     const curModel = settings['LLM_MODEL'] || '';
     const curVision = settings['LLM_VISION_SUPPORT'] || '';
+    const apiKeyInputState = _getSettingsInputValueAndPlaceholder(curKey, 'API Key', true);
     const renderActionButton = (id, labelKey, subtitleId, onclick) =>
         '<button id="' + id + '" onclick="' + onclick + '" style="width:100%;padding:11px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:14px;font-weight:500;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background=\'#f5f5f5\'" onmouseout="if(!this.disabled)this.style.background=\'var(--bg-card)\'">' +
             escapeHtml(t(labelKey)) +
@@ -7705,7 +7893,7 @@ function _renderLlmGroup(settings) {
     // ── API Key ──
     html += '<div class="settings-field">';
     html += '<label class="settings-label">LLM_API_KEY</label>';
-    html += '<input class="settings-input" data-key="LLM_API_KEY" id="settings-llm-key" type="password" value="' + escapeHtml(curKey) + '" placeholder="API Key" autocomplete="off" />';
+    html += '<input class="settings-input" data-key="LLM_API_KEY" id="settings-llm-key" type="password" value="' + escapeHtml(apiKeyInputState.value) + '" placeholder="' + escapeHtml(apiKeyInputState.placeholder) + '" autocomplete="off" />';
     html += '</div>';
 
     // ── Base URL ──
@@ -7758,10 +7946,11 @@ function _renderTinyfishGroup(settings) {
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const inputState = _getSettingsInputValueAndPlaceholder(val, key, isPassword);
         const helpText = SETTINGS_FIELD_HELP[key] ? t(SETTINGS_FIELD_HELP[key]) : '';
         html += '<div class="settings-field">';
         html += '<label class="settings-label" title="' + key + '">' + key + '</label>';
-        html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(val) + '" placeholder="' + key + '" autocomplete="off" />';
+        html += '<input class="settings-input" data-key="' + key + '" type="' + (isPassword ? 'password' : 'text') + '" value="' + escapeHtml(inputState.value) + '" placeholder="' + escapeHtml(inputState.placeholder) + '" autocomplete="off" />';
         if (helpText) {
             html += '<div style="margin-top:5px;font-size:11px;line-height:1.5;color:var(--text-secondary);">' + escapeHtml(helpText) + '</div>';
         }
@@ -8198,6 +8387,7 @@ async function saveSettings() {
         if (!key) return;
         const val = inp.value.trim();
         const orig = _settingsCache[key] || '';
+        if (_isMaskedSettingsSecretValue(orig) && val === '') return;
         if (val !== orig) updates[key] = val;
     });
     if (Object.keys(updates).length === 0) {
@@ -8499,6 +8689,7 @@ window.location.href = '/studio?redirect=group_chat';
   }
 
   refreshGroups();
+  startGroupsPolling();
 
   // Check LLM API config
   try {

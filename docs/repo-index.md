@@ -21,7 +21,7 @@ Use this file when an agent needs to **index the repo before reading code**. It 
 | `src/` | Main backend, frontend proxy, MCP tools, frontend assets |
 | `oasis/` | OASIS engine and OpenClaw routes |
 | `chatbot/` | Telegram / QQ bot integrations |
-| `config/` | `.env`, requirements, users |
+| `config/` | `.env`, TinyFish target files, requirements, users |
 | `data/` | runtime DBs, prompts, user files, workflow files |
 | `test/` | automated tests |
 | `visual/` | standalone visual orchestrator app |
@@ -35,7 +35,9 @@ Read these first for setup or environment changes:
 | `selfskill/scripts/run.sh` | primary Linux / macOS install, configure, start flow |
 | `selfskill/scripts/run.ps1` | primary Windows install, configure, start flow |
 | `selfskill/scripts/configure.py` | `.env` initialization and configuration logic |
+| `selfskill/scripts/configure_openclaw.py` | OpenClaw detection plus TeamClaw/OpenClaw LLM sync logic |
 | `config/.env.example` | config template and inline guidance |
+| `config/tinyfish_targets.example.json` | example TinyFish competitor target schema |
 | `scripts/setup_apikey.sh` | legacy API key helper |
 | `scripts/setup_apikey.ps1` | legacy Windows API key helper |
 | `manual_run.sh` | manual startup helper with guardrails |
@@ -55,6 +57,7 @@ These are the main services TeamClaw runs:
 | `src/mainagent.py` | Agent API bootstrap and router composition |
 | `src/front.py` | Flask frontend and proxy gateway |
 | `src/time.py` | scheduler service |
+| `src/tinyfish_monitor_service.py` | shared TinyFish monitor runtime used by frontend, scheduler, and CLI |
 | `oasis/server.py` | OASIS service |
 | `scripts/launcher.py` | multi-service startup order |
 
@@ -198,6 +201,9 @@ When changing code, check the nearest validation surface:
 | `test/test_agent_runtime_state.py` | runtime state unit tests |
 | `test/test_openai_protocol.py` | OpenAI protocol unit tests |
 | `test/test_integration.py` | cross-service integration tests |
+| `test/test_tinyfish_monitor.py` | TinyFish target loading, persistence, and polling tests |
+| `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
+| `python test/tinyfish_live_smoke.py --site <site_key>` | opt-in real TinyFish smoke test |
 | `uv run scripts/cli.py status` | smoke test services |
 | `python -m py_compile <file>` | quick syntax check for touched Python files |
 | `node --check src/static/js/main.js` | quick JS syntax check |
@@ -243,6 +249,26 @@ Read:
 - `oasis/openclaw_routes.py`
 - `oasis/openclaw_cli.py`
 - `docs/build_team.md`
+
+### "TeamClaw and OpenClaw model settings drift"
+
+Read:
+
+- `docs/openclaw-commands.md`
+- `selfskill/scripts/configure_openclaw.py`
+- `selfskill/scripts/configure.py`
+- `config/.env.example`
+
+### "TinyFish monitor or pricing change detection is wrong"
+
+Read:
+
+- `docs/tinyfish-monitor.md`
+- `src/tinyfish_monitor_service.py`
+- `src/front.py`
+- `src/time.py`
+- `config/tinyfish_targets.example.json`
+- `test/test_tinyfish_monitor.py`
 
 ### "Frontend route or login behavior is wrong"
 

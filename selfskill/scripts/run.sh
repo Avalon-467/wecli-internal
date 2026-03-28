@@ -15,6 +15,7 @@
 #   bash selfskill/scripts/run.sh configure --batch K1=V1 K2=V2  # 批量设置配置
 #   bash selfskill/scripts/run.sh configure --show               # 查看当前配置
 #   bash selfskill/scripts/run.sh configure --init               # 从模板初始化 .env
+#   bash selfskill/scripts/run.sh sync-openclaw-llm              # 将 TeamClaw 当前 LLM 配置回写到 OpenClaw
 #   bash selfskill/scripts/run.sh check-openclaw                 # 检测/安装 OpenClaw
 #   bash selfskill/scripts/run.sh cli chat "你好"                # CLI: 发送消息
 #   bash selfskill/scripts/run.sh cli sessions                   # CLI: 查看会话
@@ -447,6 +448,11 @@ case "${1:-help}" in
         exit 0
         ;;
 
+    sync-openclaw-llm)
+        python selfskill/scripts/configure_openclaw.py --sync-teamclaw-llm
+        exit $?
+        ;;
+
     cli)
         # CLI 控制工具：像操作前端一样控制 Agent
         shift
@@ -772,6 +778,7 @@ case "${1:-help}" in
         echo "  configure --show               查看当前配置"
         echo "  configure --init               从模板初始化 .env"
         echo "  auto-model                     查询 API 可用模型列表（供 agent 选择）"
+        echo "  sync-openclaw-llm              将 TeamClaw 当前 LLM 配置回写到 OpenClaw"
         echo "  check-openclaw                 检测/安装 OpenClaw 并自动配置集成"
         echo "  check-openclaw-weixin          检测/安装 OpenClaw 微信插件并提示扫码/绑定"
         echo "  bind-openclaw-channel <agent> <bind_key>  绑定 OpenClaw channel 到指定 agent"

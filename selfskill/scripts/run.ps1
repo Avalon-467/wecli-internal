@@ -226,6 +226,7 @@ function Show-Help {
     Write-Host "  add-user <name> <password>     Create or update a password user"
     Write-Host "  configure ...                  Run selfskill/scripts/configure.py"
     Write-Host "  auto-model                     Query available models from the configured API"
+    Write-Host "  sync-openclaw-llm              Sync TeamClaw's current LLM config back to OpenClaw"
     Write-Host "  cli ...                        Run scripts/cli.py"
     Write-Host "  check-openclaw                 Detect or install OpenClaw"
     Write-Host "  check-openclaw-weixin          Install or inspect the OpenClaw Weixin plugin"
@@ -665,6 +666,11 @@ switch ($Command) {
 
     "auto-model" {
         $code = Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--auto-model")
+        exit $code
+    }
+
+    "sync-openclaw-llm" {
+        $code = Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--sync-teamclaw-llm")
         exit $code
     }
 

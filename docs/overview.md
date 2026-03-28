@@ -9,7 +9,7 @@ TeamClaw is an OpenAI-compatible AI agent system with:
 - a local `/v1/chat/completions` endpoint
 - a built-in multi-persona orchestration engine called OASIS
 - lightweight built-in agents for files, commands, and messaging
-- optional integrations such as OpenClaw, Telegram, QQ, and Cloudflare Tunnel
+- optional integrations such as OpenClaw, TinyFish competitor monitoring, Telegram, QQ, and Cloudflare Tunnel
 
 ## Core Concepts
 
@@ -39,6 +39,7 @@ OASIS is the workflow engine behind coordinated persona-driven discussions and e
 - multi-session and multi-user isolation
 - Web UI on the local machine
 - scheduled tasks
+- competitor-site monitoring through TinyFish
 - optional bot integration
 - optional public exposure through Cloudflare Tunnel
 

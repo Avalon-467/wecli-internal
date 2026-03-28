@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, session, Response, redirect
+from flask import Flask, render_template, request, jsonify, session, Response, redirect, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 import hashlib
 import requests
@@ -14,6 +14,7 @@ from tinyfish_monitor_service import (
     get_latest_site_snapshots,
     get_monitor_overview,
     poll_pending_runs_once,
+    stream_live_run,
     submit_monitor_run,
 )
 
@@ -503,6 +504,35 @@ def tinyfish_run():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.route("/api/tinyfish/live-run", methods=["POST"])
+def tinyfish_live_run():
+    """Proxy TinyFish run-sse and persist the final run into the monitor DB."""
+    body = request.get_json(silent=True) or {}
+    site_key = str(body.get("site_key") or body.get("site") or "").strip()
+    if not site_key:
+        return jsonify({"ok": False, "error": "site_key is required"}), 400
+
+    request_timeout = int(body.get("request_timeout", 300))
+
+    def generate():
+        try:
+            for event in stream_live_run(site_key=site_key, request_timeout=request_timeout):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            payload = {"type": "ERROR", "error": str(exc)}
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @app.route("/api/tinyfish/sites/<site_key>")
 def tinyfish_site_latest(site_key):
     """Return latest stored snapshots for a single competitor site."""
@@ -511,6 +541,12 @@ def tinyfish_site_latest(site_key):
         return jsonify({"ok": True, "site": data})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/creator")
+def creator():
+    """Team Creator page with TinyFish Live Crawl integration."""
+    return render_template("creator.html")
 
 
 @app.route("/studio")

@@ -567,6 +567,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_tinyfish: 'TinyFish 竞品监控',
         settings_group_security: '安全密钥',
         settings_group_other: '其他',
+        settings_secret_saved_placeholder: '已保存（{mask}），留空不修改',
         settings_llm_sync_title: '🔄 同步本地配置',
         settings_openclaw_import: '🦞 从 OpenClaw 导入',
         settings_openclaw_import_hint_ready: '自动读取已配置的 API Key、模型和 Provider',
@@ -607,6 +608,21 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_tinyfish_no_sites: '暂无站点快照',
         settings_tinyfish_no_changes: '暂无价格变化记录',
         settings_tinyfish_no_runs: '暂无运行记录',
+        settings_tinyfish_live_title: '实时爬取过程',
+        settings_tinyfish_live_run: 'Live Crawl',
+        settings_tinyfish_live_stop: '停止查看',
+        settings_tinyfish_live_target_loading: '正在加载目标...',
+        settings_tinyfish_live_target_empty: '暂无可用目标',
+        settings_tinyfish_live_status_idle: '选择一个目标后即可查看实时爬取过程',
+        settings_tinyfish_live_status_connecting: '正在连接 TinyFish SSE',
+        settings_tinyfish_live_status_running: 'TinyFish 正在实时爬取中',
+        settings_tinyfish_live_status_done: 'TinyFish 实时任务结束',
+        settings_tinyfish_live_open_watch: '打开 TinyFish Live Watch',
+        settings_tinyfish_live_no_events: '还没有实时事件',
+        settings_tinyfish_live_stream_closed: '实时流已结束',
+        settings_tinyfish_live_stopped: '已停止本地实时查看',
+        settings_tinyfish_live_missing_target: '请先选择一个目标站点',
+        settings_tinyfish_live_result_title: '本次实时任务结果',
         settings_antigravity_preset: '🚀 Antigravity 免费模型预设',
         settings_antigravity_hint: '一键填入 Antigravity-Manager 反代配置，通过 Google One Pro 会员免费使用模型。确保 Antigravity-Manager 已在本机运行。',
         settings_antigravity_apply: '应用 Antigravity 预设',
@@ -1159,6 +1175,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_tinyfish: 'TinyFish Monitor',
         settings_group_security: 'Security',
         settings_group_other: 'Other',
+        settings_secret_saved_placeholder: 'Saved ({mask}). Leave blank to keep it unchanged',
         settings_llm_sync_title: '🔄 Sync Local Config',
         settings_openclaw_import: '🦞 Import from OpenClaw',
         settings_openclaw_import_hint_ready: 'Read the configured API key, model, and provider from OpenClaw',
@@ -1199,6 +1216,21 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_tinyfish_no_sites: 'No site snapshots yet',
         settings_tinyfish_no_changes: 'No price changes recorded yet',
         settings_tinyfish_no_runs: 'No monitor runs recorded yet',
+        settings_tinyfish_live_title: 'Live Crawl',
+        settings_tinyfish_live_run: 'Live Crawl',
+        settings_tinyfish_live_stop: 'Stop Viewing',
+        settings_tinyfish_live_target_loading: 'Loading targets...',
+        settings_tinyfish_live_target_empty: 'No configured targets',
+        settings_tinyfish_live_status_idle: 'Choose a target to watch the crawl in real time',
+        settings_tinyfish_live_status_connecting: 'Connecting to TinyFish SSE',
+        settings_tinyfish_live_status_running: 'TinyFish crawl is running live',
+        settings_tinyfish_live_status_done: 'TinyFish live run finished',
+        settings_tinyfish_live_open_watch: 'Open TinyFish Live Watch',
+        settings_tinyfish_live_no_events: 'No live events yet',
+        settings_tinyfish_live_stream_closed: 'Live stream closed',
+        settings_tinyfish_live_stopped: 'Stopped local live viewing',
+        settings_tinyfish_live_missing_target: 'Choose a target site first',
+        settings_tinyfish_live_result_title: 'Live Run Result',
         settings_antigravity_preset: '🚀 Antigravity Free Models Preset',
         settings_antigravity_hint: 'Auto-fill Antigravity-Manager config. Uses Google One Pro membership for free model access. Make sure Antigravity-Manager is running locally.',
         settings_antigravity_apply: 'Apply Antigravity Preset',
@@ -2520,6 +2552,23 @@ const SETTINGS_FIELD_HELP_KEYS = {
 
 let _settingsCache = {};
 
+function _isMaskedSettingsSecretValue(value) {
+    return typeof value === 'string' && value.includes('****');
+}
+
+function _getSettingsInputValueAndPlaceholder(value, fallbackPlaceholder, isPassword) {
+    if (isPassword && _isMaskedSettingsSecretValue(value)) {
+        return {
+            value: '',
+            placeholder: t('settings_secret_saved_placeholder', { mask: value }),
+        };
+    }
+    return {
+        value: value || '',
+        placeholder: fallbackPlaceholder,
+    };
+}
+
 async function openSettings() {
     const modal = document.getElementById('settings-modal');
     const body = document.getElementById('settings-body');
@@ -2593,6 +2642,7 @@ function _renderLlmGroup(settings) {
     const curUrl = settings['LLM_BASE_URL'] || '';
     const curModel = settings['LLM_MODEL'] || '';
     const curVision = settings['LLM_VISION_SUPPORT'] || '';
+    const apiKeyInputState = _getSettingsInputValueAndPlaceholder(curKey, 'API Key', true);
     const renderActionButton = (id, labelKey, subtitleId, onclick) => `
         <button id="${id}" onclick="${onclick}" style="width:100%;padding:11px 14px;border-radius:8px;border:1px solid #e5e7eb;background:#fff;color:#111827;font-size:14px;font-weight:600;cursor:pointer;text-align:left;transition:background .15s;" onmouseover="if(!this.disabled)this.style.background='#f9fafb'" onmouseout="if(!this.disabled)this.style.background='#fff'">
             ${t(labelKey)}
@@ -2641,7 +2691,7 @@ function _renderLlmGroup(settings) {
     // API Key
     html += `<div class="settings-field">`;
     html += `<label class="settings-label">LLM_API_KEY</label>`;
-    html += `<input class="settings-input" data-key="LLM_API_KEY" id="settings-llm-key" type="password" value="${escapeHtml(curKey)}" placeholder="API Key" autocomplete="off" />`;
+    html += `<input class="settings-input" data-key="LLM_API_KEY" id="settings-llm-key" type="password" value="${escapeHtml(apiKeyInputState.value)}" placeholder="${escapeHtml(apiKeyInputState.placeholder)}" autocomplete="off" />`;
     html += `</div>`;
 
     // Base URL
@@ -2694,11 +2744,12 @@ function _renderTinyfishGroup(settings) {
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const inputState = _getSettingsInputValueAndPlaceholder(val, key, isPassword);
         const helpKey = SETTINGS_FIELD_HELP_KEYS[key];
         const helpText = helpKey ? t(helpKey) : '';
         html += `<div class="settings-field">`;
         html += `<label class="settings-label" title="${key}">${key}</label>`;
-        html += `<input class="settings-input" data-key="${key}" type="${isPassword ? 'password' : 'text'}" value="${escapeHtml(val)}" placeholder="${key}" autocomplete="off" />`;
+        html += `<input class="settings-input" data-key="${key}" type="${isPassword ? 'password' : 'text'}" value="${escapeHtml(inputState.value)}" placeholder="${escapeHtml(inputState.placeholder)}" autocomplete="off" />`;
         if (helpText) {
             html += `<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#9ca3af;">${escapeHtml(helpText)}</div>`;
         }
@@ -2743,6 +2794,7 @@ async function refreshTinyfishMonitorPanel(sync = true) {
             <div><strong>Targets:</strong> ${escapeHtml(cfg.targets_path || '-')} ${cfg.targets_path_exists ? '✅' : '⚠️'}</div>
             <div><strong>DB:</strong> ${escapeHtml(cfg.db_path || '-')}</div>
             <div><strong>Cron:</strong> ${escapeHtml(cfg.cron || '-')}</div>
+            ${data.targets_error ? `<div><strong>Targets Error:</strong> ${escapeHtml(data.targets_error)}</div>` : ''}
         `;
 
         const recentRuns = (data.recent_runs || []).slice(0, 5);
@@ -3137,11 +3189,12 @@ function _renderGroup(groupMeta, keys, settings) {
     for (const key of keys) {
         const val = settings[key] || '';
         const isPassword = /KEY|TOKEN|SECRET|PASSWORD/i.test(key);
+        const inputState = _getSettingsInputValueAndPlaceholder(val, key, isPassword);
         const helpKey = SETTINGS_FIELD_HELP_KEYS[key];
         const helpText = helpKey ? t(helpKey) : '';
         html += `<div class="settings-field">`;
         html += `<label class="settings-label" title="${key}">${key}</label>`;
-        html += `<input class="settings-input" data-key="${key}" type="${isPassword ? 'password' : 'text'}" value="${escapeHtml(val)}" placeholder="${key}" autocomplete="off" />`;
+        html += `<input class="settings-input" data-key="${key}" type="${isPassword ? 'password' : 'text'}" value="${escapeHtml(inputState.value)}" placeholder="${escapeHtml(inputState.placeholder)}" autocomplete="off" />`;
         if (helpText) {
             html += `<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#9ca3af;">${escapeHtml(helpText)}</div>`;
         }
@@ -3169,6 +3222,9 @@ async function saveSettings() {
         if (!key) return;
         const val = (inp.tagName === 'SELECT' ? inp.value : inp.value.trim());
         const orig = _settingsCache[key] || '';
+        if (inp.tagName !== 'SELECT' && _isMaskedSettingsSecretValue(orig) && val === '') {
+            return;
+        }
         if (val !== orig) {
             updates[key] = val;
         }

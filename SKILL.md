@@ -1,6 +1,6 @@
 ---
 name: "TeamClaw"
-description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, design workflows via visual canvas. Supports Team conversations, scheduled tasks, Telegram/QQ bots, and Cloudflare Tunnel for remote access."
+description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, design workflows via visual canvas. Supports Team conversations, scheduled tasks, Telegram/QQ bots, TinyFish competitor monitoring, and Cloudflare Tunnel for remote access."
 user-invokable: true
 compatibility:
   - "deepseek"
@@ -12,7 +12,7 @@ compatibility:
   - "antigravity"
   - "minimax"
 
-argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] Cloudflare Tunnel starts automatically with 'start' command for mobile access; PUBLIC_DOMAIN is set by tunnel.py."
+argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TINYFISH_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] Cloudflare Tunnel starts automatically with 'start' command for mobile access; PUBLIC_DOMAIN is set by tunnel.py."
 
 metadata:
   version: "1.0.4"
@@ -28,6 +28,7 @@ metadata:
     - "chatbot_whitelist"
   integrations:
     - "openclaw"
+    - "tinyfish"
     - "telegram"
     - "qq"
     - "cloudflare_tunnel"
@@ -58,6 +59,7 @@ Read only the relevant docs:
 | Build or edit a Team | [docs/build_team.md](./docs/build_team.md) | [docs/example_team.md](./docs/example_team.md) |
 | Create or debug a workflow YAML | [docs/create_workflow.md](./docs/create_workflow.md) | [docs/example_team.md](./docs/example_team.md) |
 | Configure OpenClaw integration | [docs/openclaw-commands.md](./docs/openclaw-commands.md) | [docs/build_team.md](./docs/build_team.md) |
+| Configure TinyFish competitor monitoring | [docs/tinyfish-monitor.md](./docs/tinyfish-monitor.md) | [docs/runtime-reference.md](./docs/runtime-reference.md), [docs/repo-index.md](./docs/repo-index.md) |
 | Debug ports / service wiring / frontend proxy routes | [docs/ports.md](./docs/ports.md) | [docs/repo-index.md](./docs/repo-index.md) |
 | Refactor / deploy / rollback | [docs/migration-playbook.md](./docs/migration-playbook.md) | [docs/backend-refactor-plan.md](./docs/backend-refactor-plan.md), [docs/repo-index.md](./docs/repo-index.md) |
 
@@ -111,6 +113,7 @@ The goal is a **silent, non-interactive install**. The AI code CLI agent should 
 10. Before adding an OpenClaw agent into a Team, always run `openclaw sessions` and confirm the target agent already exists.
 11. On Windows PowerShell, prefer `openclaw.cmd` for channel and plugin commands. `openclaw` may resolve to `openclaw.ps1`, which can fail under restrictive execution policies.
 12. For the Weixin plugin on Windows, do not trust the official `npx -y @tencent-weixin/openclaw-weixin-cli@latest install` path as the only route. It may fail because the installer shells out to `which openclaw`. Fall back to manual plugin install with `openclaw.cmd`.
+13. If TeamClaw LLM settings change after OpenClaw is already installed, prefer finishing the provider/model selection before pushing TeamClaw config back into OpenClaw. Partial edits intentionally do not auto-sync; use `sync-openclaw-llm` when the desired LLM config is final.
 
 ## Standard Install Flow
 
@@ -273,6 +276,18 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 auto-model
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure LLM_MODEL <model>
 ```
 
+If OpenClaw is installed on the same machine, TeamClaw now supports an explicit reverse sync back into OpenClaw:
+
+```bash
+bash selfskill/scripts/run.sh sync-openclaw-llm
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 sync-openclaw-llm
+```
+
+`configure` also auto-syncs safe LLM updates when the TeamClaw config is complete. Partial edits that only touch `LLM_API_KEY` or `LLM_BASE_URL` intentionally stop short of rewriting OpenClaw, so a half-finished provider switch does not leak into the OpenClaw default model config.
+
 For managed terminals, CI, or agent runners that clean up child processes after the command exits, use `start-foreground` instead of `start`.
 
 ### Windows WSL Fallback
@@ -394,6 +409,7 @@ See [docs/repo-index.md](./docs/repo-index.md) and [docs/example_team.md](./docs
 - [docs/create_workflow.md](./docs/create_workflow.md) — workflow YAML format
 - [docs/example_team.md](./docs/example_team.md) — example Team files
 - [docs/openclaw-commands.md](./docs/openclaw-commands.md) — OpenClaw commands and patterns
+- [docs/tinyfish-monitor.md](./docs/tinyfish-monitor.md) — TinyFish monitor operations and persistence model
 - [docs/ports.md](./docs/ports.md) — service map and ports
 - [docs/migration-playbook.md](./docs/migration-playbook.md) — deployment / rollback
 - [docs/backend-refactor-plan.md](./docs/backend-refactor-plan.md) — architecture roadmap

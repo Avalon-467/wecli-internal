@@ -12,6 +12,59 @@
     `openclaw config unset gateway.auth.token`
     `openclaw gateway restart`
 
+## TeamClaw / OpenClaw LLM 双向同步
+
+### OpenClaw -> TeamClaw
+
+已有的导入路径仍然有效：
+
+- 前端首次登录向导里的 `🦞 从 OpenClaw 导入`
+- `bash selfskill/scripts/run.sh check-openclaw`
+- `powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 check-openclaw`
+
+它们会自动探测 OpenClaw 的 gateway 地址、默认模型和 provider，并尽量写回 TeamClaw 的 `config/.env`。
+
+### TeamClaw -> OpenClaw
+
+现在也支持把 TeamClaw 当前 LLM 配置反向写回 OpenClaw 默认模型：
+
+```bash
+bash selfskill/scripts/run.sh sync-openclaw-llm
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 sync-openclaw-llm
+```
+
+同步内容包括：
+
+- `models.providers.<provider>.baseUrl`
+- `models.providers.<provider>.apiKey`
+- `models.providers.<provider>.models[]`
+- `agents.defaults.model.primary`
+
+如果 OpenClaw gateway 正在运行，脚本会在写入后自动尝试重载 gateway。
+
+### 自动同步触发规则
+
+`selfskill/scripts/configure.py` 现在会在 OpenClaw 已安装、且 TeamClaw LLM 配置完整时尝试自动同步，但只在“足够安全”的情况下触发：
+
+- 更新了 `LLM_MODEL` 或 `LLM_PROVIDER`
+- 或者一次批量更新了 `LLM_API_KEY + LLM_BASE_URL + LLM_MODEL`
+
+如果你只改了 `LLM_API_KEY` 或 `LLM_BASE_URL`，脚本会故意停住并打印提示，不会把半成品 provider 切换写回 OpenClaw。
+
+### OpenAI provider 的隐藏坑
+
+OpenClaw 的 `openai` provider 运行时可能优先读取 `env.OPENAI_API_KEY`，而不是只看 `models.providers.openai.apiKey`。
+
+因此 TeamClaw 反向同步到 OpenAI provider 时，会同时写两处：
+
+- `models.providers.openai.apiKey`
+- `env.OPENAI_API_KEY`
+
+否则会出现“配置文件看起来已同步，但 OpenClaw 实际仍在用旧 key”的假同步问题。
+
 ## 疑难杂症总结
 
 ### 1. Windows PowerShell 执行策略拦住 `openclaw`

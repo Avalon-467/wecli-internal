@@ -91,7 +91,7 @@ python scripts/tunnel.py
 
 Or start it via the TeamClaw run scripts / frontend settings panel.
 
-TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, and **Cloudflare Tunnel**. It supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives free access to 67+ models (Claude, Gemini, GPT) for users with a Google One Pro membership (e.g. via student verification), and **[MiniMax](https://platform.minimaxi.com/)** with its 1M-context M2.7 model.
+TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, **TinyFish competitor monitoring**, and **Cloudflare Tunnel**. It supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives free access to 67+ models (Claude, Gemini, GPT) for users with a Google One Pro membership (e.g. via student verification), and **[MiniMax](https://platform.minimaxi.com/)** with its 1M-context M2.7 model.
 
 It is designed for both:
 
@@ -120,6 +120,7 @@ It is designed for both:
 | **Multimodal I/O** | Images, files, voice input, TTS, provider-aware audio defaults |
 | **Bots** | Telegram and QQ integrations |
 | **Automation** | Scheduled tasks and long-running workflow execution |
+| **TinyFish monitor** | Crawl competitor pricing pages, store snapshots, and detect price changes over time |
 | **Remote access** | Cloudflare Tunnel plus login-token / password flows |
 | **Import / export** | Share or restore Teams and related assets |
 
@@ -129,6 +130,7 @@ It is designed for both:
 - **Team debate and execution**: let multiple experts challenge, refine, and conclude on the same task
 - **Live debate observability**: watch an OASIS discussion as a pixel town in the chat tab and inject nudges while it is running
 - **AI integration hub**: connect bots, external agent runtimes, and other OpenAI-compatible clients
+- **Competitor monitoring**: schedule daily pricing crawls, compare stored snapshots, and inspect live crawl events from the settings UI
 - **Operational cockpit**: manage settings, ports, audio, workflows, public access, and users from one place
 
 ## Product Highlights
@@ -160,6 +162,7 @@ TeamClaw is no longer just chat + orchestration. It also includes:
 - Telegram and QQ bot integration
 - voice input and text-to-speech
 - provider-aware audio defaults for OpenAI / Gemini-style setups
+- TinyFish competitor-site monitoring with scheduled runs, live crawl, and price-change history
 - settings UI and restart flow
 - login tokens and password-based remote access
 - scheduled tasks and system-triggered execution
@@ -189,6 +192,7 @@ Deep dives:
 - [`docs/create_workflow.md`](./docs/create_workflow.md): workflow YAML grammar and examples
 - [`docs/cli.md`](./docs/cli.md): CLI command reference
 - [`docs/openclaw-commands.md`](./docs/openclaw-commands.md): OpenClaw integration commands
+- [`docs/tinyfish-monitor.md`](./docs/tinyfish-monitor.md): TinyFish competitor monitor and pricing-change tracking
 - [`docs/ports.md`](./docs/ports.md): ports, exposure, proxy routes
 
 ## License
@@ -296,6 +300,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 - **Telegram / QQ Bot**
 - **图片 / 文件 / 语音 / TTS**
 - **定时任务**
+- **TinyFish 竞品网站监控**
 - **Cloudflare Tunnel 公网访问**
 
 它同时适合两类人：
@@ -325,6 +330,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 | **多模态 I/O** | 图片、文件、语音输入、TTS、provider-aware 音频默认值 |
 | **Bot 集成** | Telegram / QQ |
 | **自动化** | 定时任务、长流程工作流执行 |
+| **TinyFish 竞品监控** | 通过 TinyFish Web Agent 抓取竞品页面、保存价格快照并检测变化 |
 | **远程访问** | Cloudflare Tunnel + token / 密码登录 |
 | **导入导出** | 分享和恢复 Team 及相关资源 |
 
@@ -334,6 +340,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 - **多专家讨论与执行**：让多个专家相互挑战、补充、汇总结论
 - **实时观战与插话**：在 chat tab 里用像素小镇观察 OASIS 讨论进展，并在中途继续加 prompt
 - **AI 集成中枢**：接 Bot、接 OpenClaw、接外部 API Agent、接已有 OpenAI 客户端
+- **竞品价格巡检**：定时抓取公开定价页，保存快照，对比新增 / 调价 / 下线项目
 - **运维控制面板**：统一管理设置、音频、端口、用户、工作流和公网访问
 
 ## 产品亮点
@@ -365,6 +372,7 @@ TeamClaw 现在不只是“聊天 + 编排”，还包括：
 - Telegram / QQ Bot
 - 语音输入和文字转语音
 - OpenAI / Gemini 风格配置下的 provider-aware 音频默认值
+- TinyFish 竞品监控，支持定时巡检、实时爬取和价格变化记录
 - 设置页与一键重启
 - 登录 token 与远程密码登录
 - 定时任务与 system trigger 执行
@@ -394,6 +402,7 @@ TeamClaw 的一些设计也受到了这些开源项目的启发：
 - [`docs/create_workflow.md`](./docs/create_workflow.md)：workflow YAML 语法与示例
 - [`docs/cli.md`](./docs/cli.md)：CLI 命令参考
 - [`docs/openclaw-commands.md`](./docs/openclaw-commands.md)：OpenClaw 集成命令
+- [`docs/tinyfish-monitor.md`](./docs/tinyfish-monitor.md)：TinyFish 竞品监控与价格变化追踪
 - [`docs/ports.md`](./docs/ports.md)：端口、暴露方式、代理路由
 
 ## 许可证

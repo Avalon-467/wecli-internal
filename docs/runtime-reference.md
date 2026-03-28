@@ -21,6 +21,12 @@ Browser / Web UI
         -> mainagent.py (OpenAI-compatible agent API)
         -> oasis/server.py (OASIS orchestration service)
         -> time.py (scheduler service)
+        -> tinyfish_monitor_service.py (TinyFish status / run / live crawl helper)
+
+Scheduler:
+    time.py
+        -> tinyfish_monitor_service.py
+            -> TinyFish Web Agent API
 
 Bots:
     telegrambot.py / QQbot.py
@@ -35,6 +41,7 @@ Bots:
 | Agent API | `src/mainagent.py` | OpenAI-compatible API, chat/session/settings system |
 | Scheduler | `src/time.py` | scheduled task runner and trigger source |
 | OASIS | `oasis/server.py` | workflows, experts, topics, OpenClaw-related orchestration |
+| TinyFish monitor | `src/tinyfish_monitor_service.py` | TinyFish API client, SQLite persistence, price change detection, live crawl stream persistence |
 
 ## MCP Tool Layer
 
@@ -79,8 +86,10 @@ Important runtime data locations:
 ```text
 config/.env
 config/users.json
+config/tinyfish_targets.json
 data/agent_memory.db
 data/group_chat.db
+data/tinyfish_monitor.db
 data/prompts/
 data/user_files/{user_id}/...
 ```
@@ -110,6 +119,7 @@ Related docs:
 | Settings / ops | `src/settings_routes.py`, `src/settings_service.py`, `src/ops_routes.py`, `src/ops_service.py` |
 | Frontend proxy | `src/front.py`, `src/front_group_routes.py`, `src/front_oasis_routes.py`, `src/front_session_routes.py` |
 | OASIS runtime | `oasis/server.py`, `oasis/engine.py`, `oasis/scheduler.py`, `oasis/experts.py` |
+| TinyFish monitor | `src/tinyfish_monitor_service.py`, `src/front.py`, `src/time.py` |
 
 For the full repo map, read [repo-index.md](./repo-index.md).
 
@@ -121,6 +131,7 @@ At a high level, TeamClaw exposes:
 - session and settings endpoints
 - group chat endpoints
 - OASIS topics / experts / workflows endpoints
+- TinyFish monitor endpoints for status, manual runs, live crawl SSE, and stored site snapshots
 - frontend proxy endpoints
 
 Use [ports.md](./ports.md) for the fuller route inventory.
@@ -142,4 +153,5 @@ Use [ports.md](./ports.md) for the fuller route inventory.
 - [overview.md](./overview.md)
 - [ports.md](./ports.md)
 - [repo-index.md](./repo-index.md)
+- [tinyfish-monitor.md](./tinyfish-monitor.md)
 - [migration-playbook.md](./migration-playbook.md)
