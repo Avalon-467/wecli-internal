@@ -71,6 +71,14 @@ scheduler = AsyncIOScheduler(job_defaults={
 PORT_AGENT = int(os.getenv("PORT_AGENT", "51200"))
 AGENT_URL = f"http://127.0.0.1:{PORT_AGENT}/system_trigger"
 INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "")
+TINYFISH_MONITOR_JOB_ID = "__tinyfish_monitor__"
+
+
+def _parse_cron(cron_expr: str) -> list[str]:
+    parts = cron_expr.split()
+    if len(parts) != 5:
+        raise ValueError("Cron must have 5 fields: minute hour day month day_of_week")
+    return parts
 
 async def trigger_agent(user_id: str, text: str, session_id: str = "default"):
     """到达定时时间，向 Agent 发送 HTTP 请求"""
@@ -95,7 +103,7 @@ def restore_tasks():
     restored = 0
     for task_id, info in tasks.items():
         try:
-            c = info["cron"].split()
+            c = _parse_cron(info["cron"])
             scheduler.add_job(
                 trigger_agent,
                 'cron',
@@ -111,12 +119,51 @@ def restore_tasks():
     
     print(f"✅ 已从 {TASKS_FILE} 恢复 {restored} 个定时任务")
 
+
+def trigger_tinyfish_monitor():
+    """到达定时时间，执行 TinyFish 竞品价格监控。"""
+    try:
+        from tinyfish_monitor_service import run_scheduled_monitor_job
+
+        result = run_scheduled_monitor_job()
+        submitted = result.get("submitted", 0)
+        completed = len(result.get("results", []))
+        print(f"[{datetime.now()}] TinyFish monitor 完成: submitted={submitted}, completed={completed}")
+    except Exception as e:
+        print(f"[{datetime.now()}] TinyFish monitor 执行失败: {e}")
+
+
+def restore_tinyfish_monitor_task():
+    enabled = os.getenv("TINYFISH_MONITOR_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+    cron_expr = os.getenv("TINYFISH_MONITOR_CRON", "").strip()
+
+    if not enabled:
+        print("📭 TinyFish monitor 未启用")
+        return
+    if not cron_expr:
+        print("📭 TinyFish monitor 未配置 cron")
+        return
+
+    try:
+        c = _parse_cron(cron_expr)
+        scheduler.add_job(
+            trigger_tinyfish_monitor,
+            'cron',
+            minute=c[0], hour=c[1], day=c[2], month=c[3], day_of_week=c[4],
+            id=TINYFISH_MONITOR_JOB_ID,
+            replace_existing=True,
+        )
+        print(f"✅ 已恢复 TinyFish monitor 任务: cron={cron_expr}")
+    except Exception as e:
+        print(f"⚠️ TinyFish monitor 任务恢复失败: {e}")
+
 # --- 生命周期 ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("定时调度中心启动...")
     scheduler.start()
     restore_tasks()
+    restore_tinyfish_monitor_task()
     yield
     print("定时调度中心关闭...")
     scheduler.shutdown()
@@ -127,7 +174,7 @@ app = FastAPI(title="TeamBot Scheduler", lifespan=lifespan)
 async def add_task(task: CronTask):
     task_id = str(uuid.uuid4())[:8]
     try:
-        c = task.cron.split()
+        c = _parse_cron(task.cron)
         scheduler.add_job(
             trigger_agent,
             'cron',
@@ -161,7 +208,7 @@ async def list_tasks():
             "text": j.args[1], 
             "cron": tasks.get(j.id, {}).get("cron", str(j.trigger)),
             "next_run": str(j.next_run_time)
-        } for j in scheduler.get_jobs()
+        } for j in scheduler.get_jobs() if j.id != TINYFISH_MONITOR_JOB_ID
     ]
 
 @app.delete("/tasks/{task_id}")

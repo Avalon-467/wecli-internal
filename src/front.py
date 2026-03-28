@@ -10,6 +10,12 @@ from cron_utils import get_agent_cron_jobs, restore_cron_jobs
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
 from front_session_routes import register_session_routes
+from tinyfish_monitor_service import (
+    get_latest_site_snapshots,
+    get_monitor_overview,
+    poll_pending_runs_once,
+    submit_monitor_run,
+)
 
 # 加载 .env 配置
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -408,6 +414,59 @@ def discover_models():
         return jsonify({"error": f"Cannot connect: {e.reason}"}), 502
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/tinyfish/status")
+def tinyfish_status():
+    """Return TinyFish monitor config, recent runs, changes, and latest snapshots."""
+    sync = request.args.get("sync", "").strip().lower() in {"1", "true", "yes"}
+    if sync:
+        try:
+            poll_pending_runs_once()
+        except Exception:
+            # Overview should still be readable even if polling fails.
+            pass
+
+    try:
+        overview = get_monitor_overview(
+            recent_change_limit=int(request.args.get("changes", "20")),
+            recent_run_limit=int(request.args.get("runs", "10")),
+            latest_site_limit=int(request.args.get("sites", "10")),
+            snapshots_per_site=int(request.args.get("snapshots", "20")),
+        )
+        return jsonify({"ok": True, **overview})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/tinyfish/run", methods=["POST"])
+def tinyfish_run():
+    """Submit a TinyFish monitor run. Defaults to async submission only."""
+    body = request.get_json(silent=True) or {}
+    raw_sites = body.get("site_keys") or body.get("sites") or []
+    selected_sites = {str(item).strip() for item in raw_sites if str(item).strip()} or None
+    wait = bool(body.get("wait", False))
+    try:
+        result = submit_monitor_run(
+            selected_sites=selected_sites,
+            wait=wait,
+            poll_interval=float(body.get("poll_interval", 5.0)),
+            max_wait_seconds=int(body.get("max_wait", 900)),
+            request_timeout=int(body.get("request_timeout", 60)),
+        )
+        return jsonify({"ok": True, **result})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/tinyfish/sites/<site_key>")
+def tinyfish_site_latest(site_key):
+    """Return latest stored snapshots for a single competitor site."""
+    try:
+        data = get_latest_site_snapshots(site_key, snapshots_limit=int(request.args.get("limit", "50")))
+        return jsonify({"ok": True, "site": data})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 
 @app.route("/studio")
