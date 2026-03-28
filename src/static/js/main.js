@@ -479,6 +479,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         export_preview_desc: '请选择要导出的内容：',
         export_preview_tip: '💡 提示：取消勾选某分类后，该分类下的内容将不会被导出',
         export_agents: '内部 Agents',
+        export_external_agents: '外部 Agents',
         export_personas: '自定义人设',
         export_skills: 'Skills',
         export_managed_skills: '托管 Skills',
@@ -1038,6 +1039,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         export_preview_desc: 'Please select items to export:',
         export_preview_tip: '💡 Tip: Uncheck a category to exclude it from export',
         export_agents: 'Internal Agents',
+        export_external_agents: 'External Agents',
         export_personas: 'Custom Personas',
         export_skills: 'Skills',
         export_managed_skills: 'Managed Skills',
@@ -6541,6 +6543,20 @@ function renderExportPreview(data) {
     } else {
         agentsListEl.innerHTML = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
     }
+
+    // External Agents
+    const externalAgents = sections.external_agents || { count: 0, items: [] };
+    document.getElementById('export-external-agents-count').textContent = externalAgents.count || 0;
+    const externalAgentsListEl = document.getElementById('export-external-agents-list');
+    if (externalAgents.items && externalAgents.items.length > 0) {
+        externalAgentsListEl.innerHTML = externalAgents.items.map(a => {
+            const tagText = a.tag ? ` [${escapeHtml(a.tag)}]` : '';
+            const globalText = a.global_name ? ` <span class="text-gray-400">(${escapeHtml(a.global_name)})</span>` : '';
+            return `<div class="py-0.5">• ${escapeHtml(a.name)}${tagText}${globalText}</div>`;
+        }).join('');
+    } else {
+        externalAgentsListEl.innerHTML = '<div class="text-gray-400 italic">' + t('export_preview_empty') + '</div>';
+    }
     
     // Personas
     const personas = sections.personas || { count: 0, items: [] };
@@ -6669,11 +6685,17 @@ async function confirmExportTeam() {
     // Get selected sections
     const include = {
         agents: document.getElementById('export-agents').checked,
+        external_agents: document.getElementById('export-external-agents').checked,
         personas: document.getElementById('export-personas').checked,
         skills: document.getElementById('export-skills-all').checked,
         cron: document.getElementById('export-cron').checked,
         workflows: document.getElementById('export-workflows').checked
     };
+
+    // Skills / cron depend on external_agents.json metadata for restoration.
+    if (include.skills || include.cron) {
+        include.external_agents = true;
+    }
     
     // Handle granular skills selection - only if some skills are selected but not all
     const skills = _exportPreviewData.sections?.skills || { details: [], managed: [] };

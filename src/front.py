@@ -2834,8 +2834,9 @@ def preview_team_snapshot():
             pass
     result["sections"]["personas"] = {"count": len(personas_info), "items": personas_info}
 
-    # --- 3. external agents (external_agents.json — openclaw agents) ---
+    # --- 3. external agents (external_agents.json) ---
     ext_path = os.path.join(team_dir, "external_agents.json")
+    external_agents_info = []
     openclaw_info = []
     ext_data = []
     if os.path.exists(ext_path):
@@ -2844,6 +2845,11 @@ def preview_team_snapshot():
                 ext_data = json.load(f)
             if isinstance(ext_data, list):
                 for entry in ext_data:
+                    external_agents_info.append({
+                        "name": entry.get("name", "?"),
+                        "tag": entry.get("tag", ""),
+                        "global_name": entry.get("global_name", ""),
+                    })
                     if entry.get("tag") == "openclaw":
                         openclaw_info.append({
                             "name": entry.get("name", "?"),
@@ -2851,6 +2857,7 @@ def preview_team_snapshot():
                         })
         except Exception:
             pass
+    result["sections"]["external_agents"] = {"count": len(external_agents_info), "items": external_agents_info}
 
     # --- 4. skills (workspace + managed) for openclaw agents ---
     skills_info = []
@@ -3010,8 +3017,8 @@ def download_team_snapshot():
             # Map file → section name for selective export
             json_file_section = {
                 "internal_agents.json": "agents",
+                "external_agents.json": "external_agents",
                 "oasis_experts.json": "personas",
-                "external_agents.json": "skills",  # external_agents always included when skills or cron are selected
             }
             json_files = list(json_file_section.keys())
             
@@ -3019,7 +3026,7 @@ def download_team_snapshot():
                 section = json_file_section[json_file]
                 # external_agents.json is needed when skills OR cron are exported
                 if json_file == "external_agents.json":
-                    if not (_inc("skills") or _inc("cron")):
+                    if not (_inc("external_agents") or _inc("skills") or _inc("cron")):
                         continue
                 elif not _inc(section):
                     continue
