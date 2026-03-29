@@ -7,8 +7,8 @@
 
   var MS_PER_OPENCLAW = 5000;
   var BASE_MS = 2500;
-  /** Above .orch-modal-overlay (2000) and common modals; avoid transform on this node (fixed + transform breaks under transformed ancestors). */
-  var PANEL_Z = 999999;
+  /** Above LLM banner (~99999) and mobile overlays (~10k); avoid huge values (some engines clamp oddly). */
+  var PANEL_Z = 500000;
 
   function _langZh() {
     try {
@@ -58,12 +58,19 @@
 
   function _ensurePanel() {
     var el = document.getElementById('team-snapshot-progress-panel');
-    if (el) return el;
+    if (el) {
+      /* Last child of block body avoids iOS “fixed inside flex” bugs; migrate off html if needed. */
+      if (el.parentNode !== document.body) {
+        document.body.appendChild(el);
+      }
+      return el;
+    }
     el = document.createElement('div');
     el.id = 'team-snapshot-progress-panel';
     el.setAttribute('role', 'status');
     el.style.cssText =
-      'display:none;box-sizing:border-box;position:fixed;left:16px;right:16px;bottom:24px;' +
+      'display:none;box-sizing:border-box;position:fixed;left:16px;right:16px;' +
+      'bottom:calc(24px + env(safe-area-inset-bottom,0px));' +
       'max-width:360px;width:auto;margin:0 auto;z-index:' +
       PANEL_Z +
       ';' +
@@ -81,7 +88,15 @@
   }
 
   function _setPanelVisible(panel, visible) {
-    panel.style.display = visible ? 'block' : 'none';
+    if (visible) {
+      panel.style.display = 'block';
+      panel.style.visibility = 'visible';
+      panel.style.opacity = '1';
+    } else {
+      panel.style.display = 'none';
+      panel.style.visibility = 'hidden';
+      panel.style.opacity = '0';
+    }
   }
 
   /**
@@ -166,11 +181,20 @@
     _setPanelVisible(panel, true);
     bar.style.width = '5%';
     pctEl.textContent = '…';
-    return teamSnapshotCountOpenclawInZip(file).then(function (counts) {
-      return teamSnapshotUploadWithProgress(counts, function () {
-        return fetch('/teams/snapshot/upload', {
-          method: 'POST',
-          body: formData,
+    /* Let the browser paint the panel before sync/heavy zip work (mobile main thread). */
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          resolve();
+        });
+      });
+    }).then(function () {
+      return teamSnapshotCountOpenclawInZip(file).then(function (counts) {
+        return teamSnapshotUploadWithProgress(counts, function () {
+          return fetch('/teams/snapshot/upload', {
+            method: 'POST',
+            body: formData,
+          });
         });
       });
     });

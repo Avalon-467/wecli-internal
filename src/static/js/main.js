@@ -6942,11 +6942,11 @@ async function importFromHub() {
     }
 
     let finalTeam = teamName;
-    if (!finalTeam) {
-        finalTeam = prompt('无法从命令中推断团队名，请输入团队名称：');
-        if (!finalTeam || !finalTeam.trim()) return;
-        finalTeam = finalTeam.trim();
-    }
+    // Always prompt user to confirm/edit the team name
+    const defaultName = finalTeam || '';
+    finalTeam = prompt('请输入团队名称：', defaultName);
+    if (!finalTeam || !finalTeam.trim()) return;
+    finalTeam = finalTeam.trim();
 
     if (!confirm(`将从 Hub 下载并导入团队 "${finalTeam}"，确定继续吗？`)) return;
 

@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
-<script src="/static/js/snapshot_zip_progress.js?v=20260329-snapshot2"></script>
+<script src="{{ url_for('static', filename='js/snapshot_zip_progress.js') }}?v=20260331-progress"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -50,10 +50,18 @@
     overflow: hidden;
   }
   /* ── Layout: mobile full-width, PC centered 480px ── */
+  /* body must not be display:flex: fixed UI appended as last body child must not be a flex item (iOS / WebKit). */
   body {
+    display: block;
+    margin: 0;
+  }
+  .body-layout {
     display: flex;
     flex-direction: column;
     align-items: center;
+    min-height: 100%;
+    width: 100%;
+    box-sizing: border-box;
   }
   .app-container {
     width: 100%;
@@ -1515,6 +1523,21 @@
   }
   .toast.show { opacity: 1; }
 
+  /* Snapshot zip progress (backup if inline styles are stripped; must beat modals ~10k and LLM banner ~99k) */
+  #team-snapshot-progress-panel {
+    position: fixed !important;
+    left: 16px !important;
+    right: 16px !important;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: 360px !important;
+    width: auto !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    z-index: 500000 !important;
+    box-sizing: border-box !important;
+    -webkit-font-smoothing: antialiased;
+  }
+
   /* ── Loading spinner ── */
   .spinner {
     display: inline-block;
@@ -1869,6 +1892,7 @@
 </style>
 </head>
 <body>
+<div class="body-layout">
 
 <!-- LLM 未配置警告横幅（放在 app-container 外面，避免被绝对定位 tab-page 遮挡） -->
 <div id="llm-warning-banner" style="display:none;width:100%;max-width:480px;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings('llm')">
@@ -3841,7 +3865,10 @@ async function importTeamFromZip(input) {
   formData.append('team', guessedTeam);
 
   try {
-    const resp = await teamSnapshotUploadZipWithProgress(file, formData);
+    const resp =
+      typeof teamSnapshotUploadZipWithProgress === 'function'
+        ? await teamSnapshotUploadZipWithProgress(file, formData)
+        : await fetch('/teams/snapshot/upload', { method: 'POST', body: formData });
     if (!resp.ok) {
       const err = await resp.json();
       toast(t('import_failed') + ': ' + (err.error || t('unknown_error')));
@@ -8356,6 +8383,8 @@ window.location.href = '/studio?redirect=group_chat';
 <div class="lightbox-overlay" id="lightbox-overlay" onclick="closeLightbox()">
   <img id="lightbox-img" src="" alt="preview">
 </div>
+
+</div><!-- end body-layout -->
 
 </body>
 </html>
