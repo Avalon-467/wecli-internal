@@ -5,15 +5,20 @@ import requests
 import os
 import json
 from dotenv import load_dotenv
+from env_settings import read_env_all, write_env_settings
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 from cron_utils import get_agent_cron_jobs, restore_cron_jobs
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
 from front_session_routes import register_session_routes
 from tinyfish_monitor_service import (
+    DEFAULT_BASE_URL as TINYFISH_DEFAULT_BASE_URL,
+    DEFAULT_DB_PATH as TINYFISH_DEFAULT_DB_PATH,
+    DEFAULT_TARGETS_PATH as TINYFISH_DEFAULT_TARGETS_PATH,
     get_latest_site_snapshots,
     get_monitor_overview,
     poll_pending_runs_once,
+    probe_api_access,
     stream_live_run,
     submit_monitor_run,
 )
@@ -380,6 +385,34 @@ def import_openclaw_config():
     })
 
 
+def _read_saved_teamclaw_llm_config():
+    settings = read_env_all(os.path.join(root_dir, "config", ".env"))
+    return {
+        "api_key": (settings.get("LLM_API_KEY") or "").strip(),
+        "base_url": (settings.get("LLM_BASE_URL") or "").strip(),
+        "model": (settings.get("LLM_MODEL") or "").strip(),
+        "provider": (settings.get("LLM_PROVIDER") or "").strip(),
+    }
+
+
+def _resolve_teamclaw_llm_config(data: dict | None):
+    payload = data or {}
+    saved = _read_saved_teamclaw_llm_config()
+
+    def pick(field: str):
+        value = str(payload.get(field) or "").strip()
+        if value and "****" not in value:
+            return value
+        return saved.get(field, "")
+
+    return {
+        "api_key": pick("api_key"),
+        "base_url": pick("base_url"),
+        "model": pick("model"),
+        "provider": pick("provider"),
+    }
+
+
 @app.route("/api/export_openclaw_config", methods=["POST"])
 def export_openclaw_config():
     """将当前 TeamClaw LLM 设置写回 OpenClaw 默认 provider/model。"""
@@ -390,11 +423,11 @@ def export_openclaw_config():
     if not oc_bin:
         return jsonify({"ok": False, "error": "OpenClaw 未安装"}), 404
 
-    data = request.get_json(force=True) or {}
-    api_key = (data.get("api_key") or "").strip()
-    base_url = (data.get("base_url") or "").strip()
-    model = (data.get("model") or "").strip()
-    provider = (data.get("provider") or "").strip()
+    resolved = _resolve_teamclaw_llm_config(request.get_json(force=True) or {})
+    api_key = resolved["api_key"]
+    base_url = resolved["base_url"]
+    model = resolved["model"]
+    provider = resolved["provider"]
 
     if not api_key or not base_url or not model:
         return jsonify({
@@ -429,9 +462,9 @@ def discover_models():
     """代理调用 /v1/models 端点，返回可用模型列表。
     前端 setup wizard 用此端点检测模型。
     """
-    data = request.get_json(force=True)
-    api_key = data.get("api_key", "").strip()
-    base_url = data.get("base_url", "").strip()
+    resolved = _resolve_teamclaw_llm_config(request.get_json(force=True) or {})
+    api_key = resolved["api_key"]
+    base_url = resolved["base_url"]
 
     if not api_key or not base_url:
         return jsonify({"error": "api_key and base_url required"}), 400
@@ -477,6 +510,91 @@ def discover_models():
         return jsonify({"error": f"Cannot connect: {e.reason}"}), 502
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+def _read_saved_tinyfish_settings() -> dict[str, str]:
+    settings = read_env_all(os.path.join(root_dir, "config", ".env"))
+    return {
+        "TINYFISH_API_KEY": (settings.get("TINYFISH_API_KEY") or "").strip(),
+        "TINYFISH_BASE_URL": (settings.get("TINYFISH_BASE_URL") or "").strip(),
+        "TINYFISH_MONITOR_DB_PATH": (settings.get("TINYFISH_MONITOR_DB_PATH") or "").strip(),
+        "TINYFISH_MONITOR_TARGETS_PATH": (settings.get("TINYFISH_MONITOR_TARGETS_PATH") or "").strip(),
+        "TINYFISH_MONITOR_ENABLED": (settings.get("TINYFISH_MONITOR_ENABLED") or "").strip(),
+        "TINYFISH_MONITOR_CRON": (settings.get("TINYFISH_MONITOR_CRON") or "").strip(),
+    }
+
+
+def _mask_secret_value(value: str) -> str:
+    normalized = (value or "").strip()
+    if len(normalized) > 8:
+        return normalized[:4] + "****" + normalized[-4:]
+    return normalized
+
+
+def _resolve_tinyfish_settings(payload: dict | None) -> dict[str, str]:
+    incoming = payload or {}
+    saved = _read_saved_tinyfish_settings()
+
+    def pick(key: str, default: str = "") -> str:
+        value = str(incoming.get(key) or "").strip()
+        if value and "****" not in value:
+            return value
+        saved_value = saved.get(key, "")
+        if saved_value:
+            return saved_value
+        return default
+
+    enabled_value = str(incoming.get("TINYFISH_MONITOR_ENABLED") or "").strip()
+    if not enabled_value:
+        enabled_value = saved.get("TINYFISH_MONITOR_ENABLED") or "false"
+
+    cron_value = str(incoming.get("TINYFISH_MONITOR_CRON") or "").strip()
+    if not cron_value:
+        cron_value = saved.get("TINYFISH_MONITOR_CRON") or ""
+
+    return {
+        "TINYFISH_API_KEY": pick("TINYFISH_API_KEY"),
+        "TINYFISH_BASE_URL": pick("TINYFISH_BASE_URL", str(TINYFISH_DEFAULT_BASE_URL)),
+        "TINYFISH_MONITOR_DB_PATH": pick("TINYFISH_MONITOR_DB_PATH", str(TINYFISH_DEFAULT_DB_PATH)),
+        "TINYFISH_MONITOR_TARGETS_PATH": pick("TINYFISH_MONITOR_TARGETS_PATH", str(TINYFISH_DEFAULT_TARGETS_PATH)),
+        "TINYFISH_MONITOR_ENABLED": enabled_value,
+        "TINYFISH_MONITOR_CRON": cron_value,
+    }
+
+
+@app.route("/api/tinyfish/configure", methods=["POST"])
+def tinyfish_configure():
+    """Validate TinyFish API access, apply defaults, and persist settings."""
+    body = request.get_json(silent=True) or {}
+    resolved = _resolve_tinyfish_settings(body.get("settings") or body)
+    api_key = resolved["TINYFISH_API_KEY"]
+    if not api_key:
+        return jsonify({"ok": False, "error": "TINYFISH_API_KEY is required"}), 400
+
+    try:
+        probe_api_access(
+            api_key=api_key,
+            base_url=resolved["TINYFISH_BASE_URL"],
+            request_timeout=15,
+        )
+    except Exception as e:
+        message = str(e)
+        status = 502 if "Failed to reach TinyFish" in message else 400
+        return jsonify({"ok": False, "error": message}), status
+
+    write_env_settings(os.path.join(root_dir, "config", ".env"), resolved)
+    load_dotenv(dotenv_path=os.path.join(root_dir, "config", ".env"), override=True)
+    for key, value in resolved.items():
+        os.environ[key] = value
+
+    return jsonify({
+        "ok": True,
+        "config": {
+            **resolved,
+            "TINYFISH_API_KEY_MASKED": _mask_secret_value(api_key),
+        },
+        "targets_path_exists": os.path.exists(resolved["TINYFISH_MONITOR_TARGETS_PATH"]),
+    })
 
 
 @app.route("/api/tinyfish/status")

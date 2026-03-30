@@ -116,6 +116,6 @@ Use layered boundaries per service:
   - Request ID propagation: `RequestIdMiddleware` in `mainagent.py` extracts/generates `X-Request-Id`, propagated via `contextvars` to all service-layer loggers.
   - Log format updated to include `[req:%(request_id)s]` in every log line via `logging_utils.py` filter.
   - Structured logging added to `openai_service`, `session_service`, `ops_service` (key operations: chat, login, cancel, session list/delete).
-  - Unit tests: `test/test_agent_runtime_state.py` (12 tests), `test/test_openai_protocol.py` (19 tests).
-  - Integration tests: `test/test_integration.py` (20 tests) covering Agent (sessions, settings, models, chat, request ID), OASIS (topics, experts, openclaw), Frontend (page access), and cross-service lifecycle.
+  - Unit tests restored under `test/test_agent_runtime_state.py` and `test/test_openai_protocol.py`, and run through `pytest`.
+  - Repeatable integration coverage restored under `test/test_integration.py`, with browser smoke added under `test/browser/` for `/studio` tab switching and settings actions.
   - Migration/rollback playbook: `docs/migration-playbook.md` with pre-checks, step-by-step migration, quick rollback, data recovery, and verification checklist.

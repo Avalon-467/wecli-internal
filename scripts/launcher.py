@@ -35,6 +35,7 @@ import atexit
 import time
 import stat
 import platform
+import shutil
 import urllib.request
 import webbrowser
 from dotenv import load_dotenv
@@ -166,6 +167,76 @@ def cleanup():
     print("✅ 所有服务已关闭")
 
 
+def resolve_openclaw_cli():
+    """Return the preferred OpenClaw CLI binary path when available."""
+    candidates = ["openclaw.cmd", "openclaw"] if sys.platform == "win32" else ["openclaw"]
+    for candidate in candidates:
+        path = shutil.which(candidate)
+        if path:
+            return path
+    return None
+
+
+def _extract_openclaw_runtime_line(text: str) -> str:
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if line.startswith("Runtime:"):
+            return line
+    return ""
+
+
+def ensure_openclaw_gateway_running():
+    """Best-effort startup for OpenClaw Gateway when the CLI is installed."""
+    openclaw_cli = resolve_openclaw_cli()
+    if not openclaw_cli:
+        return
+
+    print("🦞 检测 OpenClaw Gateway...")
+
+    def run_openclaw(*args, timeout=20):
+        return subprocess.run(
+            [openclaw_cli, *args],
+            cwd=PROJECT_ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+        )
+
+    try:
+        status = run_openclaw("gateway", "status")
+        status_text = "\n".join(part for part in (status.stdout, status.stderr) if part)
+        runtime_line = _extract_openclaw_runtime_line(status_text)
+        if "Runtime: running" in status_text:
+            print(f"   ✅ OpenClaw 已在运行 ({runtime_line or 'gateway running'})")
+            return
+    except Exception as exc:
+        status_text = str(exc)
+
+    try:
+        start = run_openclaw("gateway", "start", timeout=30)
+        start_text = "\n".join(part for part in (start.stdout, start.stderr) if part)
+        time.sleep(2)
+        recheck = run_openclaw("gateway", "status")
+        recheck_text = "\n".join(part for part in (recheck.stdout, recheck.stderr) if part)
+        runtime_line = _extract_openclaw_runtime_line(recheck_text)
+        if "Runtime: running" in recheck_text:
+            print(f"   ✅ OpenClaw 已启动 ({runtime_line or 'gateway running'})")
+            return
+
+        detail = _extract_openclaw_runtime_line(recheck_text) or _extract_openclaw_runtime_line(start_text)
+        if not detail and recheck_text.strip():
+            detail = recheck_text.strip().splitlines()[0]
+        if not detail and start_text.strip():
+            detail = start_text.strip().splitlines()[0]
+        if not detail and status_text.strip():
+            detail = status_text.strip().splitlines()[0]
+        print(f"   ⚠️ OpenClaw 已安装，但自动启动失败{': ' + detail if detail else ''}")
+    except Exception as exc:
+        print(f"   ⚠️ OpenClaw 已安装，但启动命令失败: {exc}")
+
+
 # 注册退出清理函数
 atexit.register(cleanup)
 
@@ -208,6 +279,8 @@ if not os.getenv("INTERNAL_TOKEN"):
         f.write(content)
     os.environ["INTERNAL_TOKEN"] = _token
     print(f"🔑 已自动生成 INTERNAL_TOKEN 并写入 .env")
+
+ensure_openclaw_gateway_running()
 
 # 服务配置列表：(显示信息, 脚本路径, 启动后等待秒数)
 services = [

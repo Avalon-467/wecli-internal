@@ -93,6 +93,33 @@ On Windows, ports may be auto-remapped; trust `config/.env` or `run.ps1 status`.
 
 </details>
 
+## Testing and CI
+
+TeamClaw now treats `pytest` plus GitHub Actions as the default repeatable validation path.
+
+```bash
+# Python tests
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r config/requirements-dev.txt
+.venv/bin/python -m pytest
+
+# Frontend logic test
+npm ci
+npm run test:node
+
+# Browser smoke for /studio
+npx playwright install --with-deps chromium
+npm run test:browser-smoke
+```
+
+GitHub Actions are split into:
+
+- `ci-fast`: Python unit / contract tests plus Node pure logic tests on every `push` and `pull_request`
+- `ci-smoke`: repeatable Flask integration tests plus a Playwright `/studio` smoke on every `push` and `pull_request`
+- `ci-live`: opt-in or nightly live checks for TinyFish, OpenClaw, Cloudflare Tunnel, and real LLM providers
+
+See [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/ci-live.yml`](.github/workflows/ci-live.yml).
+
 ### Optional: Public Access
 
 Use Cloudflare Tunnel when you explicitly want remote access:

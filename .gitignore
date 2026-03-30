@@ -45,6 +45,11 @@ data/bark/
 build/
 dist/
 node_modules/
+.npm-cache/
+.playwright-browsers/
+.uv-cache/
+playwright-report/
+test-results/
 *.spec
 MiniTimeBot.exe
 *.dmg

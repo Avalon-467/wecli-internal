@@ -72,6 +72,7 @@ const i18n = {
         login_error_network: '网络错误',
         login_error_timeout: '连接超时，请确认后端服务已启动后重试',
         login_footer: '身份验证后方可使用，对话和文件按用户隔离',
+        llm_not_configured: 'LLM API 未配置，请先前往设置填写 API Key',
 
         // 头部
         encrypted: '● 已加密',
@@ -611,17 +612,23 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_help_tts_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 gpt-4o-mini-tts，Gemini 默认是 gemini-2.5-flash-preview-tts。',
         settings_help_tts_voice: '留空时自动跟随当前 LLM provider。OpenAI 默认声音是 alloy，Gemini 默认声音是 charon。',
         settings_help_stt_model: '留空时自动跟随当前 LLM provider。OpenAI 默认是 whisper-1；Gemini 目前没有内置 STT 默认值，可按需手动填写。',
-        settings_help_tinyfish_group: '配置 TinyFish Web Agent API、监控目标文件与每日价格巡检计划。保存后重启服务，scheduler 会按 cron 自动执行。',
+        settings_help_tinyfish_group: '只填 TinyFish API Key 也能完成接入。保存时会自动补齐默认 Base URL/DB/Targets 配置并验证 API；若修改 cron，仍需重启服务让 scheduler 生效。',
         settings_help_tinyfish_api_key: 'TinyFish Web Agent API Key。用于提交网站自动化采集任务。',
         settings_help_tinyfish_base_url: 'TinyFish API 基础地址，默认 https://agent.tinyfish.ai。',
         settings_help_tinyfish_db_path: '存储竞品采集结果与价格变化的 SQLite 路径。',
         settings_help_tinyfish_targets_path: '竞品目标 JSON 配置文件路径。默认是 config/tinyfish_targets.json。',
         settings_help_tinyfish_enabled: '设为 true 启用内建每日监控任务；设为 false 关闭。',
         settings_help_tinyfish_cron: '5 段 cron 表达式，例如 0 9 * * * 代表每天早上 9 点。',
+        settings_tinyfish_quick_setup: '填入 API Key 后点击保存，系统会自动验证并补齐其余默认配置。',
         settings_tinyfish_run_now: '立即运行',
         settings_tinyfish_refresh: '刷新结果',
         settings_tinyfish_loading: '正在加载 TinyFish 监控状态...',
         settings_tinyfish_not_configured: 'TinyFish 尚未配置完整。',
+        settings_tinyfish_api_ready: 'TinyFish API 已就绪',
+        settings_tinyfish_targets_optional: '未配置目标文件；补充目标后才能运行监控。',
+        settings_tinyfish_auto_testing: '正在验证 TinyFish API 并补齐默认配置...',
+        settings_tinyfish_auto_configured: '✅ TinyFish API 已验证，默认配置已补齐',
+        settings_tinyfish_auto_config_failed: '❌ TinyFish API 验证失败',
         settings_tinyfish_run_submitted: '✅ TinyFish 监控任务已提交',
         settings_tinyfish_run_failed: '❌ TinyFish 运行失败',
         settings_tinyfish_sites: '最新站点快照',
@@ -695,6 +702,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         login_error_network: 'Network error',
         login_error_timeout: 'Connection timed out. Confirm the backend service is running and try again',
         login_footer: 'Authentication required. Conversations and files are isolated by user',
+        llm_not_configured: 'LLM API not configured. Click here to set up API Key.',
 
         // Header
         encrypted: '● Encrypted',
@@ -1242,17 +1250,23 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_help_tts_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to gpt-4o-mini-tts, Gemini defaults to gemini-2.5-flash-preview-tts.',
         settings_help_tts_voice: 'Leave blank to follow the current LLM provider automatically. OpenAI uses alloy by default, Gemini uses charon.',
         settings_help_stt_model: 'Leave blank to follow the current LLM provider automatically. OpenAI defaults to whisper-1; Gemini does not currently have a built-in STT default.',
-        settings_help_tinyfish_group: 'Configure TinyFish Web Agent API access, the competitor target file, and the daily pricing-monitor schedule. Save and restart to let the scheduler pick up cron changes.',
+        settings_help_tinyfish_group: 'Only the TinyFish API key is required for the initial setup. Saving auto-fills the default base URL, DB path, and target path, then validates the API. Restart is still required if you change the cron schedule.',
         settings_help_tinyfish_api_key: 'TinyFish Web Agent API key used to submit competitor-site automation runs.',
         settings_help_tinyfish_base_url: 'TinyFish API base URL. Defaults to https://agent.tinyfish.ai.',
         settings_help_tinyfish_db_path: 'SQLite path used to store competitor snapshots and price changes.',
         settings_help_tinyfish_targets_path: 'JSON file listing competitor targets. Defaults to config/tinyfish_targets.json.',
         settings_help_tinyfish_enabled: 'Set true to enable the built-in daily monitor job; set false to disable it.',
         settings_help_tinyfish_cron: 'Five-field cron expression, for example 0 9 * * * for every day at 9:00.',
+        settings_tinyfish_quick_setup: 'Enter the API key and save. TeamClaw will validate TinyFish and fill the remaining default settings automatically.',
         settings_tinyfish_run_now: 'Run Now',
         settings_tinyfish_refresh: 'Refresh',
         settings_tinyfish_loading: 'Loading TinyFish monitor status...',
         settings_tinyfish_not_configured: 'TinyFish is not fully configured yet.',
+        settings_tinyfish_api_ready: 'TinyFish API is ready',
+        settings_tinyfish_targets_optional: 'No target file yet. Add targets before running the monitor.',
+        settings_tinyfish_auto_testing: 'Validating TinyFish API and filling default settings...',
+        settings_tinyfish_auto_configured: '✅ TinyFish API validated and defaults applied',
+        settings_tinyfish_auto_config_failed: '❌ TinyFish API validation failed',
         settings_tinyfish_run_submitted: '✅ TinyFish monitor run submitted',
         settings_tinyfish_run_failed: '❌ TinyFish run failed',
         settings_tinyfish_sites: 'Latest Site Snapshots',
@@ -2727,7 +2741,7 @@ function _renderLlmGroup(settings) {
     html += `<div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${t('settings_group_llm')} <span class="settings-chevron">▼</span></div>`;
     html += `<div class="settings-group-body">`;
 
-    html += `<div style="margin-bottom:12px;padding:12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;">`;
+    html += `<div style="margin-bottom:12px;padding:10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;">`;
     html += `<div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:8px;">${t('settings_llm_sync_title')}</div>`;
     html += `<div style="display:flex;flex-direction:column;gap:8px;">`;
     html += renderActionButton('settings-import-openclaw-btn', 'settings_openclaw_import', 'settings-openclaw-import-subtitle', 'settingsImportOpenClaw()');
@@ -2803,16 +2817,16 @@ function _renderTinyfishGroup(settings) {
     let html = `<div class="settings-group" id="settings-tinyfish-group">`;
     html += `<div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${t('settings_group_tinyfish')} <span class="settings-chevron">▼</span></div>`;
     html += `<div class="settings-group-body">`;
-    html += `<div style="margin-bottom:12px;padding:12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;">`;
+    html += `<div style="margin-bottom:12px;padding:10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;">`;
     html += `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">`;
     html += `<button id="tinyfish-run-btn" onclick="tinyfishRunNow()" style="padding:7px 14px;border-radius:7px;border:none;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">${t('settings_tinyfish_run_now')}</button>`;
     html += `<button id="tinyfish-refresh-btn" onclick="refreshTinyfishMonitorPanel(true)" style="padding:7px 14px;border-radius:7px;border:1px solid #d1d5db;background:#fff;color:#374151;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">${t('settings_tinyfish_refresh')}</button>`;
     html += `</div>`;
     html += `<div id="tinyfish-monitor-status" style="margin-top:8px;font-size:12px;color:#6b7280;">${t('settings_tinyfish_loading')}</div>`;
-    html += `<div id="tinyfish-monitor-summary" style="margin-top:10px;font-size:12px;line-height:1.6;color:#374151;"></div>`;
-    html += `<div id="tinyfish-monitor-runs" style="margin-top:10px;"></div>`;
-    html += `<div id="tinyfish-monitor-sites" style="margin-top:10px;"></div>`;
-    html += `<div id="tinyfish-monitor-changes" style="margin-top:10px;"></div>`;
+    html += `<div id="tinyfish-monitor-summary" style="margin-top:8px;font-size:11px;line-height:1.5;color:#374151;"></div>`;
+    html += `<div id="tinyfish-monitor-runs"></div>`;
+    html += `<div id="tinyfish-monitor-sites"></div>`;
+    html += `<div id="tinyfish-monitor-changes"></div>`;
     html += `</div>`;
     for (const key of keys) {
         const val = settings[key] || '';
@@ -2841,6 +2855,25 @@ function _renderTinyfishList(title, itemsHtml) {
     `;
 }
 
+function _tinyfishCompactPath(pathValue) {
+    const raw = String(pathValue || '').trim();
+    if (!raw) return '-';
+    const normalized = raw.replace(/\\/g, '/');
+    const segments = normalized.split('/');
+    return segments[segments.length - 1] || raw;
+}
+
+function _tinyfishMetaChip(label, displayValue, titleValue = '') {
+    const display = displayValue || '-';
+    const title = titleValue || display;
+    return `
+        <span title="${escapeHtml(title)}" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#fff;border:1px solid #e5e7eb;color:#4b5563;max-width:100%;">
+            <strong style="font-size:10px;letter-spacing:0.02em;text-transform:uppercase;color:#6b7280;">${escapeHtml(label)}</strong>
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(display)}</span>
+        </span>
+    `;
+}
+
 async function refreshTinyfishMonitorPanel(sync = true) {
     const statusEl = document.getElementById('tinyfish-monitor-status');
     const summaryEl = document.getElementById('tinyfish-monitor-summary');
@@ -2857,17 +2890,25 @@ async function refreshTinyfishMonitorPanel(sync = true) {
 
         const cfg = data.config || {};
         const configured = cfg.api_key_configured && cfg.targets_path_exists;
-        const enabledText = cfg.enabled ? 'enabled' : 'disabled';
         statusEl.textContent = configured
-            ? `✅ TinyFish ready · ${enabledText} · pending ${data.pending_runs || 0}`
+            ? `✅ TinyFish ready · pending ${data.pending_runs || 0}`
             : `⚠️ ${t('settings_tinyfish_not_configured')}`;
 
+        const summaryChips = [
+            _tinyfishMetaChip('Base URL', cfg.base_url || '-', cfg.base_url || ''),
+            _tinyfishMetaChip(
+                'Targets',
+                `${_tinyfishCompactPath(cfg.targets_path || '-')} ${cfg.targets_path_exists ? '✅' : '⚠️'}`.trim(),
+                cfg.targets_path || ''
+            ),
+            _tinyfishMetaChip('DB', _tinyfishCompactPath(cfg.db_path || '-'), cfg.db_path || ''),
+        ];
+        if (cfg.cron && cfg.cron !== '-') {
+            summaryChips.push(_tinyfishMetaChip('Cron', cfg.cron, cfg.cron));
+        }
         summaryEl.innerHTML = `
-            <div><strong>Base URL:</strong> ${escapeHtml(cfg.base_url || '-')}</div>
-            <div><strong>Targets:</strong> ${escapeHtml(cfg.targets_path || '-')} ${cfg.targets_path_exists ? '✅' : '⚠️'}</div>
-            <div><strong>DB:</strong> ${escapeHtml(cfg.db_path || '-')}</div>
-            <div><strong>Cron:</strong> ${escapeHtml(cfg.cron || '-')}</div>
-            ${data.targets_error ? `<div><strong>Targets Error:</strong> ${escapeHtml(data.targets_error)}</div>` : ''}
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">${summaryChips.join('')}</div>
+            ${data.targets_error ? `<div style="margin-top:8px;color:#b45309;">Targets Error: ${escapeHtml(data.targets_error)}</div>` : ''}
         `;
 
         const recentRuns = (data.recent_runs || []).slice(0, 5);
@@ -2881,7 +2922,7 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                     </div>
                 `).join('')
             )
-            : _renderTinyfishList(t('settings_tinyfish_recent_runs'), `<div style="font-size:12px;color:#9ca3af;">${escapeHtml(t('settings_tinyfish_no_runs'))}</div>`);
+            : '';
 
         const siteCards = (data.sites || []).slice(0, 5);
         sitesEl.innerHTML = siteCards.length
@@ -2897,12 +2938,12 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                                     <strong>${escapeHtml(snap.item_name || snap.plan_name || snap.item_key)}</strong>
                                     <span style="color:#6b7280;"> · ${escapeHtml(snap.amount_text || '-')} ${snap.billing_period ? `(${escapeHtml(snap.billing_period)})` : ''}</span>
                                 </div>
-                            `).join('') || `<div style="font-size:12px;color:#9ca3af;">${escapeHtml(t('settings_tinyfish_no_sites'))}</div>`}
+                            `).join('')}
                         </div>
                     </div>
                 `).join('')
             )
-            : _renderTinyfishList(t('settings_tinyfish_sites'), `<div style="font-size:12px;color:#9ca3af;">${escapeHtml(t('settings_tinyfish_no_sites'))}</div>`);
+            : '';
 
         const recentChanges = (data.recent_changes || []).slice(0, 8);
         changesEl.innerHTML = recentChanges.length
@@ -2915,7 +2956,7 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                     </div>
                 `).join('')
             )
-            : _renderTinyfishList(t('settings_tinyfish_changes'), `<div style="font-size:12px;color:#9ca3af;">${escapeHtml(t('settings_tinyfish_no_changes'))}</div>`);
+            : '';
     } catch (e) {
         statusEl.textContent = `❌ ${e.message}`;
         summaryEl.innerHTML = '';
@@ -3011,6 +3052,19 @@ function _collectSettingsLlmConfig() {
     };
 }
 
+function _collectSettingsLlmConfigForActions() {
+    const payload = _collectSettingsLlmConfig();
+    const cached = _settingsCache || {};
+    const readCached = (key) => (typeof cached[key] === 'string' ? cached[key].trim() : '');
+    return {
+        provider: payload.provider || readCached('LLM_PROVIDER'),
+        api_key: payload.api_key,
+        base_url: payload.base_url || readCached('LLM_BASE_URL'),
+        model: payload.model || readCached('LLM_MODEL'),
+        has_saved_api_key: Boolean(readCached('LLM_API_KEY')),
+    };
+}
+
 async function settingsImportOpenClaw() {
     const btn = document.getElementById('settings-import-openclaw-btn');
     const statusEl = document.getElementById('settings-llm-sync-status');
@@ -3044,8 +3098,8 @@ async function settingsExportOpenClaw() {
     const statusEl = document.getElementById('settings-llm-sync-status');
     if (!btn || !statusEl) return;
 
-    const payload = _collectSettingsLlmConfig();
-    if (!payload.api_key || !payload.base_url || !payload.model) {
+    const payload = _collectSettingsLlmConfigForActions();
+    if ((!payload.api_key && !payload.has_saved_api_key) || !payload.base_url || !payload.model) {
         statusEl.textContent = t('settings_openclaw_export_missing');
         return;
     }
@@ -3058,7 +3112,12 @@ async function settingsExportOpenClaw() {
         const resp = await fetch('/api/export_openclaw_config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({
+                provider: payload.provider,
+                api_key: payload.api_key,
+                base_url: payload.base_url,
+                model: payload.model,
+            }),
         });
         const data = await resp.json();
         if (!resp.ok || data.ok === false || data.error) {
@@ -3150,14 +3209,15 @@ function settingsLlmProviderChanged() {
 
 /** 检测模型按钮（复用 wizard 的 discover_models API） */
 async function settingsDetectModels() {
-    const apiKey = document.getElementById('settings-llm-key').value.trim();
-    const baseUrl = document.getElementById('settings-llm-url').value.trim();
+    const llmConfig = _collectSettingsLlmConfigForActions();
+    const apiKey = llmConfig.api_key;
+    const baseUrl = llmConfig.base_url;
     const statusEl = document.getElementById('settings-detect-status');
     const modelSel = document.getElementById('settings-llm-model');
     const detectBtn = document.getElementById('settings-detect-models-btn');
-    const provider = document.getElementById('settings-llm-provider').value;
+    const provider = llmConfig.provider;
 
-    if (!apiKey) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
+    if (!apiKey && !llmConfig.has_saved_api_key) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
     if (!baseUrl) { statusEl.textContent = '⚠️ 请先输入 Base URL'; return; }
 
     const curModel = modelSel.value;

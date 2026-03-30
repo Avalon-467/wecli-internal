@@ -1,10 +1,9 @@
 """
 TeamBot Agent Python 测试客户端
-用法：python test/chat.py
+用法：python tools/manual/chat.py
 与运行中的 Agent 进行交互式对话测试。
 """
 import requests
-import json
 
 
 def send_message(user_id: str, text: str):
@@ -12,17 +11,15 @@ def send_message(user_id: str, text: str):
     api_url = "http://127.0.0.1:51200/ask"
     payload = {
         "user_id": user_id,
-        "text": text
+        "text": text,
     }
     headers = {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
 
     try:
-        # requests 会自动处理编码，不需要担心 ascii 报错
         response = requests.post(api_url, json=payload, headers=headers)
-        response.raise_for_status()  # 如果状态码不是 200，会抛出异常
-
+        response.raise_for_status()
         result = response.json()
         print(f"\n[Agent 响应]: {result}")
     except Exception as e:
@@ -37,7 +34,7 @@ if __name__ == "__main__":
 
     while True:
         user_input = input("\n[你]: ")
-        if user_input.lower() == 'exit':
+        if user_input.lower() == "exit":
             break
         if not user_input.strip():
             continue

@@ -7937,16 +7937,16 @@ function _renderTinyfishGroup(settings) {
     let html = '<div class="settings-group" id="settings-tinyfish-group">';
     html += '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('sg_tinyfish')) + ' <span class="settings-chevron">▼</span></div>';
     html += '<div class="settings-group-body">';
-    html += '<div style="margin-bottom:12px;padding:12px;background:var(--bg);border-radius:8px;border:0.5px solid var(--border);">';
+    html += '<div style="margin-bottom:12px;padding:10px;background:var(--bg);border-radius:8px;border:0.5px solid var(--border);">';
     html += '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">';
     html += '<button id="tinyfish-run-btn" onclick="tinyfishRunNow()" style="padding:10px 14px;border-radius:8px;border:none;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">' + escapeHtml(t('tinyfish_run_now')) + '</button>';
     html += '<button id="tinyfish-refresh-btn" onclick="refreshTinyfishMonitorPanel(true)" style="padding:10px 14px;border-radius:8px;border:0.5px solid var(--border);background:var(--bg-card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">' + escapeHtml(t('tinyfish_refresh')) + '</button>';
     html += '</div>';
     html += '<div id="tinyfish-monitor-status" style="margin-top:8px;font-size:12px;color:var(--text-secondary);">' + escapeHtml(t('tinyfish_loading')) + '</div>';
-    html += '<div id="tinyfish-monitor-summary" style="margin-top:10px;font-size:12px;line-height:1.6;color:var(--text);"></div>';
-    html += '<div id="tinyfish-monitor-runs" style="margin-top:10px;"></div>';
-    html += '<div id="tinyfish-monitor-sites" style="margin-top:10px;"></div>';
-    html += '<div id="tinyfish-monitor-changes" style="margin-top:10px;"></div>';
+    html += '<div id="tinyfish-monitor-summary" style="margin-top:8px;font-size:11px;line-height:1.5;color:var(--text);"></div>';
+    html += '<div id="tinyfish-monitor-runs"></div>';
+    html += '<div id="tinyfish-monitor-sites"></div>';
+    html += '<div id="tinyfish-monitor-changes"></div>';
     html += '</div>';
     for (const key of keys) {
         const val = settings[key] || '';
@@ -7974,6 +7974,25 @@ function _renderTinyfishList(title, itemsHtml) {
     );
 }
 
+function _tinyfishCompactPath(pathValue) {
+    const raw = String(pathValue || '').trim();
+    if (!raw) return '-';
+    const normalized = raw.replace(/\\/g, '/');
+    const segments = normalized.split('/');
+    return segments[segments.length - 1] || raw;
+}
+
+function _tinyfishMetaChip(label, displayValue, titleValue) {
+    const display = displayValue || '-';
+    const title = titleValue || display;
+    return (
+        '<span title="' + escapeHtml(title) + '" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:var(--bg-card);border:0.5px solid var(--border);color:var(--text-secondary);max-width:100%;">' +
+            '<strong style="font-size:10px;letter-spacing:0.02em;text-transform:uppercase;color:var(--text-secondary);">' + escapeHtml(label) + '</strong>' +
+            '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(display) + '</span>' +
+        '</span>'
+    );
+}
+
 async function refreshTinyfishMonitorPanel(sync = true) {
     const statusEl = document.getElementById('tinyfish-monitor-status');
     const summaryEl = document.getElementById('tinyfish-monitor-summary');
@@ -7994,11 +8013,17 @@ async function refreshTinyfishMonitorPanel(sync = true) {
             ? `✅ TinyFish ready · pending ${data.pending_runs || 0}`
             : `⚠️ ${t('tinyfish_not_configured')}`;
 
+        const summaryChips = [
+            _tinyfishMetaChip('Base URL', cfg.base_url || '-', cfg.base_url || ''),
+            _tinyfishMetaChip('Targets', (_tinyfishCompactPath(cfg.targets_path || '-') + ' ' + (cfg.targets_path_exists ? '✅' : '⚠️')).trim(), cfg.targets_path || ''),
+            _tinyfishMetaChip('DB', _tinyfishCompactPath(cfg.db_path || '-'), cfg.db_path || ''),
+        ];
+        if (cfg.cron && cfg.cron !== '-') {
+            summaryChips.push(_tinyfishMetaChip('Cron', cfg.cron, cfg.cron));
+        }
         summaryEl.innerHTML =
-            '<div><strong>Base URL:</strong> ' + escapeHtml(cfg.base_url || '-') + '</div>' +
-            '<div><strong>Targets:</strong> ' + escapeHtml(cfg.targets_path || '-') + ' ' + (cfg.targets_path_exists ? '✅' : '⚠️') + '</div>' +
-            '<div><strong>DB:</strong> ' + escapeHtml(cfg.db_path || '-') + '</div>' +
-            '<div><strong>Cron:</strong> ' + escapeHtml(cfg.cron || '-') + '</div>';
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + summaryChips.join('') + '</div>' +
+            (data.targets_error ? '<div style="margin-top:8px;color:#b45309;">Targets Error: ' + escapeHtml(data.targets_error) + '</div>' : '');
 
         const recentRuns = (data.recent_runs || []).slice(0, 5);
         runsEl.innerHTML = recentRuns.length
@@ -8011,7 +8036,7 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                     '</div>'
                 ).join('')
             )
-            : _renderTinyfishList(t('tinyfish_recent_runs'), '<div style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(t('tinyfish_no_runs')) + '</div>');
+            : '';
 
         const siteCards = (data.sites || []).slice(0, 5);
         sitesEl.innerHTML = siteCards.length
@@ -8027,12 +8052,12 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                                     '<strong>' + escapeHtml(snap.item_name || snap.plan_name || snap.item_key) + '</strong>' +
                                     '<span style="color:var(--text-secondary);"> · ' + escapeHtml(snap.amount_text || '-') + (snap.billing_period ? ' (' + escapeHtml(snap.billing_period) + ')' : '') + '</span>' +
                                 '</div>'
-                            ).join('') || '<div style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(t('tinyfish_no_sites')) + '</div>') +
+                            ).join('')) +
                         '</div>' +
                     '</div>'
                 ).join('')
             )
-            : _renderTinyfishList(t('tinyfish_sites'), '<div style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(t('tinyfish_no_sites')) + '</div>');
+            : '';
 
         const recentChanges = (data.recent_changes || []).slice(0, 8);
         changesEl.innerHTML = recentChanges.length
@@ -8045,7 +8070,7 @@ async function refreshTinyfishMonitorPanel(sync = true) {
                     '</div>'
                 ).join('')
             )
-            : _renderTinyfishList(t('tinyfish_changes'), '<div style="font-size:12px;color:var(--text-secondary);">' + escapeHtml(t('tinyfish_no_changes')) + '</div>');
+            : '';
     } catch (e) {
         statusEl.textContent = '❌ ' + e.message;
         summaryEl.innerHTML = '';
@@ -8142,6 +8167,21 @@ function _collectSettingsLlmConfig() {
     };
 }
 
+function _collectSettingsLlmConfigForActions() {
+    const payload = _collectSettingsLlmConfig();
+    const cached = _settingsCache || {};
+    const readCached = function(key) {
+        return typeof cached[key] === 'string' ? cached[key].trim() : '';
+    };
+    return {
+        provider: payload.provider || readCached('LLM_PROVIDER'),
+        api_key: payload.api_key,
+        base_url: payload.base_url || readCached('LLM_BASE_URL'),
+        model: payload.model || readCached('LLM_MODEL'),
+        has_saved_api_key: Boolean(readCached('LLM_API_KEY')),
+    };
+}
+
 /** Settings LLM 组初始化：检测导入按钮可用性，设定 key 输入类型 */
 function _initSettingsLlmGroup(settings) {
     const provider = (settings || {})['LLM_PROVIDER'] || '';
@@ -8209,14 +8249,15 @@ function settingsLlmProviderChanged() {
 
 /** 检测模型 */
 async function settingsDetectModels() {
-    const apiKey = document.getElementById('settings-llm-key').value.trim();
-    const baseUrl = document.getElementById('settings-llm-url').value.trim();
+    const llmConfig = _collectSettingsLlmConfigForActions();
+    const apiKey = llmConfig.api_key;
+    const baseUrl = llmConfig.base_url;
     const statusEl = document.getElementById('settings-detect-status');
     const modelSel = document.getElementById('settings-llm-model');
     const detectBtn = document.getElementById('settings-detect-models-btn');
-    const provider = document.getElementById('settings-llm-provider').value;
+    const provider = llmConfig.provider;
 
-    if (!apiKey) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
+    if (!apiKey && !llmConfig.has_saved_api_key) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
     if (!baseUrl) { statusEl.textContent = '⚠️ 请先输入 Base URL'; return; }
 
     const curModel = modelSel.value;
@@ -8315,8 +8356,8 @@ async function settingsExportOpenClaw() {
     const statusEl = document.getElementById('settings-llm-sync-status');
     if (!btn || !statusEl) return;
 
-    const payload = _collectSettingsLlmConfig();
-    if (!payload.api_key || !payload.base_url || !payload.model) {
+    const payload = _collectSettingsLlmConfigForActions();
+    if ((!payload.api_key && !payload.has_saved_api_key) || !payload.base_url || !payload.model) {
         statusEl.textContent = t('settings_openclaw_export_missing');
         return;
     }
@@ -8329,7 +8370,12 @@ async function settingsExportOpenClaw() {
         const resp = await fetch('/api/export_openclaw_config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
+            body: JSON.stringify({
+                provider: payload.provider,
+                api_key: payload.api_key,
+                base_url: payload.base_url,
+                model: payload.model,
+            }),
         });
         const data = await resp.json();
 

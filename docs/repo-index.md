@@ -18,12 +18,13 @@ Use this file when an agent needs to **index the repo before reading code**. It 
 | `docs/` | Task docs, maintainer docs, repo index |
 | `selfskill/scripts/` | Preferred install / configure / run entrypoints |
 | `scripts/` | Legacy setup/start helpers and launcher pieces |
+| `tools/` | build helpers and manual utilities |
 | `src/` | Main backend, frontend proxy, MCP tools, frontend assets |
 | `oasis/` | OASIS engine and OpenClaw routes |
 | `chatbot/` | Telegram / QQ bot integrations |
 | `config/` | `.env`, TinyFish target files, requirements, users |
 | `data/` | runtime DBs, prompts, user files, workflow files |
-| `test/` | automated tests |
+| `test/` | automated Python, Node, and browser smoke tests |
 | `visual/` | standalone visual orchestrator app |
 
 ## Install and Configuration
@@ -213,6 +214,12 @@ When changing code, check the nearest validation surface:
 | `test/test_proxy_login_i18n.py` | frontend i18n and login proxy coverage |
 | `test/test_tinyfish_monitor.py` | TinyFish target loading, persistence, and polling tests |
 | `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
+| `test/browser/studio-smoke.spec.js` | Playwright smoke for `/studio` tabs and settings actions |
+| `test/llm_live_smoke.py` | opt-in real provider LLM smoke test |
+| `test/openclaw_live_smoke.py` | opt-in isolated OpenClaw gateway smoke test |
+| `test/cloudflare_live_smoke.py` | opt-in Cloudflare quick tunnel smoke test |
+| `npm run test:node` | frontend pure logic tests |
+| `npm run test:browser-smoke` | browser smoke with the Flask test shell |
 | `python test/tinyfish_live_smoke.py --site <site_key>` | opt-in real TinyFish smoke test |
 | `uv run scripts/cli.py status` | smoke test services |
 | `python -m py_compile <file>` | quick syntax check for touched Python files |

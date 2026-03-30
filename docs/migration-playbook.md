@@ -50,7 +50,9 @@ cp config/users.json config/users.json.bak
 find src/ oasis/ -name "*.py" -exec python3 -m py_compile {} \;
 
 # 5. 运行单元测试
-uv run python -m pytest test/test_agent_runtime_state.py test/test_openai_protocol.py -v
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r config/requirements-dev.txt
+.venv/bin/python -m pytest test/test_agent_runtime_state.py test/test_openai_protocol.py -v
 ```
 
 ---
@@ -66,7 +68,9 @@ git pull origin main
 ### Step 2: 安装依赖
 
 ```bash
-uv sync
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r config/requirements-dev.txt
+npm ci
 ```
 
 ### Step 3: 停止服务
@@ -102,7 +106,11 @@ sleep 5
 uv run scripts/cli.py status
 
 # 端到端测试
-uv run python -m pytest test/test_integration.py -v
+.venv/bin/python -m pytest test/test_integration.py -v
+
+# 浏览器 smoke
+npx playwright install --with-deps chromium
+npm run test:browser-smoke
 ```
 
 ### Step 7: 验证日志

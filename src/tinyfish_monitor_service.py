@@ -280,6 +280,10 @@ class TinyFishClient:
         body = self._post("/v1/runs/batch", {"run_ids": run_ids})
         return list(body.get("data") or [])
 
+    def probe(self) -> dict[str, Any]:
+        probe_id = f"teamclaw-probe-{int(time.time())}"
+        return self._post("/v1/runs/batch", {"run_ids": [probe_id]})
+
     def run_sse(self, target: Target) -> Iterator[dict[str, Any]]:
         request = urllib.request.Request(
             f"{self.base_url}/v1/automation/run-sse",
@@ -1033,6 +1037,22 @@ def create_client(request_timeout: int = DEFAULT_REQUEST_TIMEOUT) -> TinyFishCli
         base_url=get_base_url(),
         timeout_seconds=request_timeout,
     )
+
+
+def probe_api_access(
+    api_key: str,
+    base_url: str | None = None,
+    request_timeout: int = DEFAULT_REQUEST_TIMEOUT,
+) -> dict[str, Any]:
+    normalized_key = (api_key or "").strip()
+    if not normalized_key:
+        raise RuntimeError("TINYFISH_API_KEY is not configured.")
+    client = TinyFishClient(
+        api_key=normalized_key,
+        base_url=(base_url or DEFAULT_BASE_URL).strip() or DEFAULT_BASE_URL,
+        timeout_seconds=request_timeout,
+    )
+    return client.probe()
 
 
 def get_monitor_config() -> dict[str, Any]:

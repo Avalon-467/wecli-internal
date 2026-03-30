@@ -289,10 +289,9 @@ case "${1:-help}" in
             python selfskill/scripts/configure.py --init
         fi
 
-        # NOTE: OpenClaw / Antigravity detection is now handled by the
-        # frontend first-login Setup Wizard, not silently at start time.
-        # Users can click "从 OpenClaw 导入" or "使用 Antigravity" buttons
-        # in the wizard to import configuration interactively.
+        # NOTE: 启动时会尽量拉起已安装的 OpenClaw gateway，但不会静默改写
+        # TeamClaw 的 LLM 配置。导入 OpenClaw / 切换 Antigravity 仍然由
+        # 首次登录向导和设置页按钮负责，避免把半成品配置写回 .env。
 
         stop_teamclaw_service_processes || true
         rm -f "$PIDFILE"
@@ -428,6 +427,17 @@ case "${1:-help}" in
                 echo "  ⚠️  端口 $port 未监听"
             fi
         done
+        OPENCLAW_CLI=$(resolve_openclaw_cli || true)
+        if [ -n "$OPENCLAW_CLI" ]; then
+            OPENCLAW_RUNTIME=$("$OPENCLAW_CLI" gateway status 2>&1 | sed -n 's/^Runtime: //p' | head -n 1)
+            if [ -n "$OPENCLAW_RUNTIME" ]; then
+                echo "  🦞 OpenClaw Runtime: $OPENCLAW_RUNTIME"
+            else
+                echo "  🦞 OpenClaw 已安装（运行状态未探测到）"
+            fi
+        else
+            echo "  🦞 OpenClaw 未安装"
+        fi
         print_wsl_access_hint
         echo ""
         print_teamclaw_docs_hint

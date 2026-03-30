@@ -1,18 +1,18 @@
 """
 查看 agent_memory.db 中的历史聊天记录
-用法: python test/view_history.py [--user USER_ID] [--limit N]
+用法: python tools/manual/view_history.py [--user USER_ID] [--limit N]
 """
 
-import os
-import sys
-import asyncio
 import argparse
+import asyncio
+import os
 import sqlite3
+import sys
 
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-# 数据库文件路径
-DATABASE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "agent_memory.db")
+
+DATABASE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "data", "agent_memory.db")
 
 
 def get_all_thread_ids() -> list[str]:
@@ -42,7 +42,6 @@ async def get_chat_history(thread_id: str, message_limit: int = 50) -> list[dict
             content = getattr(msg, "content", "")
             name = getattr(msg, "name", "")
 
-            # content 可能是 list（如 ToolMessage）
             if isinstance(content, list):
                 content_parts = []
                 for item in content:
@@ -55,11 +54,13 @@ async def get_chat_history(thread_id: str, message_limit: int = 50) -> list[dict
             if not content:
                 continue
 
-            chat_messages.append({
-                "role": role,
-                "content": content,
-                "name": name,
-            })
+            chat_messages.append(
+                {
+                    "role": role,
+                    "content": content,
+                    "name": name,
+                }
+            )
 
         return chat_messages[-message_limit:]
 
@@ -95,9 +96,9 @@ async def async_main(args):
         target_thread_ids = thread_ids
 
     for current_thread_id in target_thread_ids:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"  用户: {current_thread_id}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         messages = await get_chat_history(current_thread_id, args.limit)
         if messages:
