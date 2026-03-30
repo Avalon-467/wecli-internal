@@ -111,7 +111,13 @@ def _wait_for_port(port: int, timeout: int) -> bool:
     return False
 
 
-def _wait_for_http_endpoint(port: int, token: str, timeout: int) -> tuple[int, str]:
+def _build_auth_headers(token: str | None) -> dict[str, str]:
+    if not token:
+        return {}
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _wait_for_http_endpoint(port: int, token: str | None, timeout: int) -> tuple[int, str]:
     deadline = time.time() + timeout
     last_status = 0
     last_body = ""
@@ -119,7 +125,7 @@ def _wait_for_http_endpoint(port: int, token: str, timeout: int) -> tuple[int, s
         try:
             response = requests.get(
                 f"http://127.0.0.1:{port}/v1/models",
-                headers={"Authorization": f"Bearer {token}"},
+                headers=_build_auth_headers(token),
                 timeout=5,
             )
             last_status = response.status_code
@@ -158,6 +164,15 @@ def _enable_chat_completions_in_config(config_path: Path) -> None:
     endpoints = http_cfg.setdefault("endpoints", {})
     chat_completions = endpoints.setdefault("chatCompletions", {})
     chat_completions["enabled"] = True
+    config_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _disable_gateway_auth_in_config(config_path: Path) -> None:
+    data = json.loads(config_path.read_text(encoding="utf-8"))
+    gateway = data.setdefault("gateway", {})
+    auth_cfg = gateway.setdefault("auth", {})
+    auth_cfg["mode"] = "none"
+    auth_cfg.pop("token", None)
     config_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -245,7 +260,9 @@ def main() -> int:
         model=model,
         provider=provider,
     )
-    _enable_chat_completions_in_config(openclaw_home / "openclaw.json")
+    config_path = openclaw_home / "openclaw.json"
+    _enable_chat_completions_in_config(config_path)
+    _disable_gateway_auth_in_config(config_path)
     enabled_result = _run_checked(
         [
             openclaw_bin,
@@ -272,9 +289,7 @@ def main() -> int:
         "--bind",
         "loopback",
         "--auth",
-        "token",
-        "--token",
-        token,
+        "none",
     ]
 
     proc = subprocess.Popen(
@@ -300,7 +315,7 @@ def main() -> int:
         if not _wait_for_port(args.gateway_port, args.timeout):
             raise RuntimeError("Gateway did not start in time.\n" + "\n".join(logs))
 
-        models_status, models_body = _wait_for_http_endpoint(args.gateway_port, token, args.timeout)
+        models_status, models_body = _wait_for_http_endpoint(args.gateway_port, None, args.timeout)
         print(f"models_status={models_status}")
         if models_status == 404:
             raise RuntimeError("OpenClaw HTTP endpoint stayed at 404.\n" + models_body + "\n" + "\n".join(logs))
@@ -314,14 +329,16 @@ def main() -> int:
         for candidate in candidates:
             if not candidate:
                 continue
+            headers = {
+                "Content-Type": "application/json",
+                "x-openclaw-agent-id": "main",
+                "x-openclaw-model": export_result.get("model_ref") or model,
+            }
+            headers.update(_build_auth_headers(None))
+
             response = requests.post(
                 endpoint,
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json",
-                    "x-openclaw-agent-id": "main",
-                    "x-openclaw-model": export_result.get("model_ref") or model,
-                },
+                headers=headers,
                 json={
                     "model": candidate,
                     "messages": [{"role": "user", "content": args.prompt}],
