@@ -22,10 +22,10 @@ jobs:
       LLM_LIVE_TIMEOUT: ${{ vars.LLM_LIVE_TIMEOUT || '60' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v8
       - name: Detect LLM live configuration
         id: gate
         run: |
@@ -64,10 +64,10 @@ jobs:
       OPENCLAW_LIVE_CLI_VERSION: ${{ vars.OPENCLAW_LIVE_CLI_VERSION || '2026.3.23-2' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v8
       - name: Detect OpenClaw live configuration
         id: gate
         run: |
@@ -83,7 +83,7 @@ jobs:
       - name: Install Python test deps
         if: ${{ steps.gate.outputs.ready == 'true' }}
         run: uv pip install --python .venv/bin/python -r config/requirements-dev.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         if: ${{ steps.gate.outputs.ready == 'true' }}
         with:
           node-version: "22"
@@ -114,10 +114,10 @@ jobs:
       TINYFISH_LIVE_MAX_WAIT: ${{ vars.TINYFISH_LIVE_MAX_WAIT || '240' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v8
       - name: Detect TinyFish live configuration
         id: gate
         run: |
@@ -173,10 +173,10 @@ jobs:
       CLOUDFLARE_LIVE_SENTINEL: ${{ vars.CLOUDFLARE_LIVE_SENTINEL || 'TEAMCLAW_CLOUDFLARE_SMOKE_OK' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v8
       - name: Create virtualenv
         run: uv venv .venv --python 3.11
       - name: Install Python test deps
