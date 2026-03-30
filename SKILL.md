@@ -1,6 +1,6 @@
 ---
 name: "TeamClaw"
-description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, build new Teams with Team Creator, and design workflows via visual canvas. Supports Team conversations, scheduled tasks, Telegram/QQ bots, TinyFish competitor monitoring, and Cloudflare Tunnel for remote access."
+description: "A multi-agent orchestration platform with visual workflow (OASIS). Create and configure agents (OpenClaw/external API), orchestrate them into Teams, build new Teams with Team Creator, and design workflows via visual canvas. Supports Team conversations, OASIS Town with living GraphRAG memory, scheduled tasks, Telegram/QQ bots, TinyFish competitor monitoring, and Cloudflare Tunnel for remote access."
 user-invokable: true
 compatibility:
   - "deepseek"
@@ -54,7 +54,7 @@ Read only the relevant docs:
 | Install / configure / start TeamClaw | This file | [docs/ports.md](./docs/ports.md) only if ports or routing matter |
 | Understand what TeamClaw is | [docs/overview.md](./docs/overview.md) | [README.md](./README.md) |
 | Use Team Creator or build a Team from a task description | [docs/team-creator.md](./docs/team-creator.md) | [docs/build_team.md](./docs/build_team.md), [docs/example_team.md](./docs/example_team.md) |
-| Understand OASIS runtime semantics | [docs/oasis-reference.md](./docs/oasis-reference.md) | [docs/create_workflow.md](./docs/create_workflow.md) |
+| Understand OASIS runtime semantics, Town Mode, GraphRAG memory, or ReportAgent | [docs/oasis-reference.md](./docs/oasis-reference.md) | [docs/runtime-reference.md](./docs/runtime-reference.md), [docs/create_workflow.md](./docs/create_workflow.md) |
 | Understand runtime architecture / auth / services | [docs/runtime-reference.md](./docs/runtime-reference.md) | [docs/ports.md](./docs/ports.md), [docs/repo-index.md](./docs/repo-index.md) |
 | Find CLI commands | [docs/cli.md](./docs/cli.md) | `uv run scripts/cli.py <command> --help` |
 | Build or edit a Team | [docs/build_team.md](./docs/build_team.md) | [docs/example_team.md](./docs/example_team.md) |
@@ -70,7 +70,8 @@ Before touching code, read [docs/repo-index.md](./docs/repo-index.md). It maps:
 
 - runtime entrypoints (`src/mainagent.py`, `src/front.py`, `src/time.py`, `oasis/server.py`)
 - install and configuration scripts (`selfskill/scripts/run.*`, `configure.py`, `scripts/setup_apikey.*`)
-- frontend files (`src/static/js/main.js`, `src/templates/*.html`)
+- frontend files (`src/static/js/main.js`, `src/static/css/style.css`, `src/templates/*.html`)
+- OASIS Town / GraphRAG files (`oasis/swarm_engine.py`, `oasis/graph_memory.py`, `oasis/forum.py`)
 - Team / workflow data paths under `data/user_files/...`
 - OpenClaw, bots, tests, and verification commands
 

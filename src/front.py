@@ -179,16 +179,27 @@ register_session_routes(
 # --- users.json 检查（密码登录时验证用户是否存在）---
 USERS_PATH = os.path.join(root_dir, "config", "users.json")
 
-def _user_exists_in_users_json(username: str) -> bool:
-    """检查用户名是否在 users.json 中（有密码记录）"""
+def _load_users_json() -> dict[str, str]:
     if not os.path.exists(USERS_PATH):
-        return False
+        return {}
     try:
         with open(USERS_PATH, "r", encoding="utf-8") as f:
-            users = json.load(f)
-        return username in users
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
     except Exception:
-        return False
+        return {}
+
+def _write_users_json(users: dict[str, str]) -> None:
+    os.makedirs(os.path.dirname(USERS_PATH), exist_ok=True)
+    with open(USERS_PATH, "w", encoding="utf-8") as f:
+        json.dump(users, f, ensure_ascii=False, indent=4)
+
+def _hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+def _user_exists_in_users_json(username: str) -> bool:
+    """检查用户名是否在 users.json 中（有密码记录）"""
+    return username in _load_users_json()
 
 
 # --- Unified auth: before_request hook ---
@@ -1125,7 +1136,12 @@ def proxy_check_session():
     """轻量 session 校验：前端页面加载时调用，确认后端 session 仍然有效"""
     user_id = session.get("user_id")
     if user_id:
-        return jsonify({"valid": True, "user_id": user_id})
+        return jsonify({
+            "valid": True,
+            "user_id": user_id,
+            "has_password": _user_exists_in_users_json(user_id),
+            "mode": session.get("login_mode", ""),
+        })
     return jsonify({"valid": False}), 401
 
 
@@ -1152,8 +1168,14 @@ def proxy_login():
     if is_local and not password:
         # 直接创建 session，不需要验证密码
         session["user_id"] = user_id
+        session["login_mode"] = "local_no_password"
         session.permanent = True
-        return jsonify({"ok": True, "user_id": user_id, "mode": "local_no_password"})
+        return jsonify({
+            "ok": True,
+            "user_id": user_id,
+            "mode": "local_no_password",
+            "has_password": _user_exists_in_users_json(user_id),
+        })
 
     # 密码登录
     if not password:
@@ -1168,9 +1190,9 @@ def proxy_login():
         return jsonify({
             "error": (
                 f"用户 '{user_id}' 未设置密码，无法使用密码登录。"
-                f"请使用「本机免密登录」，或通过 add-user 命令创建密码。"
+                f"请先使用「本机免密登录」，再到设置页为这个用户名创建密码。"
                 f" / User '{user_id}' does not have a password configured, so password login is unavailable. "
-                f"Use Local No-Password Login or create a password with the add-user command."
+                f"Use Local No-Password Login first, then create a password for this username in Settings."
             ),
             "error_code": "password_login_not_available",
             "user_id": user_id,
@@ -1182,10 +1204,45 @@ def proxy_login():
             # Login succeeded — only store user_id, NOT password.
             # Subsequent requests use INTERNAL_TOKEN for backend auth.
             session["user_id"] = user_id
+            session["login_mode"] = "password"
             session.permanent = True
-            return jsonify(r.json())
+            payload = r.json()
+            if isinstance(payload, dict):
+                payload.setdefault("has_password", True)
+                payload.setdefault("mode", "password")
+            return jsonify(payload)
         else:
             return jsonify(r.json()), r.status_code
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/current_user/password", methods=["POST"])
+def save_current_user_password():
+    """为当前登录用户创建或更新密码登录凭据。"""
+    user_id = str(session.get("user_id") or "").strip()
+    if not user_id:
+        return jsonify({"error": "未登录"}), 401
+
+    body = request.get_json(silent=True) or {}
+    password = str(body.get("password") or "")
+    if not password:
+        return jsonify({
+            "error": "请输入密码 / Password required",
+            "error_code": "password_required",
+        }), 400
+
+    try:
+        users = _load_users_json()
+        operation = "updated" if user_id in users else "created"
+        users[user_id] = _hash_password(password)
+        _write_users_json(users)
+        return jsonify({
+            "ok": True,
+            "user_id": user_id,
+            "status": operation,
+            "has_password": True,
+        })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1338,12 +1395,14 @@ def proxy_login_with_token():
     
     # Create session
     session['user_id'] = user_id
+    session["login_mode"] = "token_login"
     session.permanent = True
     
     return jsonify({
         "ok": True,
         "user_id": user_id,
-        "mode": "token_login"
+        "mode": "token_login",
+        "has_password": _user_exists_in_users_json(user_id),
     })
 
 

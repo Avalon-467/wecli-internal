@@ -5,10 +5,12 @@ OASIS Forum - 线程安全的讨论论坛（带持久化）
 """
 
 import asyncio
+import inspect
 import json
 import os
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 # 持久化存储目录（相对于项目根目录）
 _this_dir = os.path.dirname(os.path.abspath(__file__))
@@ -23,9 +25,10 @@ class TimelineEvent:
     event: str       # 事件类型，如 "start", "agent_call", "agent_done", "round", "conclude"
     agent: str = ""  # 关联的专家名称（如适用）
     detail: str = "" # 附加信息
+    seq: int = 0     # topic 内事件序号，便于增量 GraphRAG 同步
 
     def to_dict(self) -> dict:
-        return {"elapsed": round(self.elapsed, 2), "event": self.event,
+        return {"seq": self.seq, "elapsed": round(self.elapsed, 2), "event": self.event,
                 "agent": self.agent, "detail": self.detail}
 
     @classmethod
@@ -82,11 +85,18 @@ class DiscussionForum:
         self.conclusion: str | None = None  # 最终结论
         self.status = "pending"            # 状态
         self.discussion: bool = True       # True=讨论模式, False=执行模式
+        self.schedule_yaml: str | None = None  # 原始 workflow/schedule，供 world refresh 使用
+        self.team: str = ""                # 关联 Team
+        self.swarm_mode: str = ""          # swarm blueprint mode，例如 prediction
+        self.swarm: dict[str, Any] | None = None  # 自动生成的 swarm / GraphRAG 蓝图
         self.created_at = time.time()      # 创建时间
         self._start_time: float = 0.0      # 讨论实际开始时间（T=0）
         self._lock = asyncio.Lock()       # 异步锁
         self._changed = asyncio.Condition(self._lock)  # 条件变量
         self._counter = 0                 # 帖子ID计数器
+        self._event_counter = 0           # timeline 事件计数器
+        self._post_hooks: list = []       # 运行时 hooks，不持久化
+        self._event_hooks: list = []
 
     def start_clock(self):
         """标记讨论开始时间（T=0，用于所有 elapsed 计算）"""
@@ -101,11 +111,54 @@ class DiscussionForum:
 
     def log_event(self, event: str, agent: str = "", detail: str = ""):
         """向时间线追加带时间戳的事件"""
-        ev = TimelineEvent(elapsed=self.elapsed(), event=event, agent=agent, detail=detail)
+        self._event_counter += 1
+        ev = TimelineEvent(
+            seq=self._event_counter,
+            elapsed=self.elapsed(),
+            event=event,
+            agent=agent,
+            detail=detail,
+        )
         self.timeline.append(ev)
         print(f"  [OASIS] ⏱ T+{ev.elapsed:.1f}s  {event}"
               + (f"  [{agent}]" if agent else "")
               + (f"  {detail}" if detail else ""))
+        self._dispatch_event_hooks(ev)
+
+    def register_post_hook(self, callback):
+        if callback not in self._post_hooks:
+            self._post_hooks.append(callback)
+
+    def register_event_hook(self, callback):
+        if callback not in self._event_hooks:
+            self._event_hooks.append(callback)
+
+    async def _run_post_hooks(self, post: "Post"):
+        for callback in list(self._post_hooks):
+            try:
+                result = callback(self, post)
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:
+                print(f"[OASIS] ⚠️ post hook failed: {exc}")
+
+    def _dispatch_event_hooks(self, event: TimelineEvent):
+        if not self._event_hooks:
+            return
+
+        async def _runner():
+            for callback in list(self._event_hooks):
+                try:
+                    result = callback(self, event)
+                    if inspect.isawaitable(result):
+                        await result
+                except Exception as exc:
+                    print(f"[OASIS] ⚠️ event hook failed: {exc}")
+
+        try:
+            asyncio.get_running_loop().create_task(_runner())
+        except RuntimeError:
+            return
 
     # ── 序列化 ──
 
@@ -121,6 +174,10 @@ class DiscussionForum:
             "conclusion": self.conclusion,
             "status": self.status,
             "discussion": self.discussion,
+            "schedule_yaml": self.schedule_yaml,
+            "team": self.team,
+            "swarm_mode": self.swarm_mode,
+            "swarm": self.swarm,
             "created_at": self.created_at,
         }
 
@@ -136,10 +193,15 @@ class DiscussionForum:
         forum.conclusion = d.get("conclusion")
         forum.status = d.get("status", "concluded")
         forum.discussion = d.get("discussion", True)
+        forum.schedule_yaml = d.get("schedule_yaml")
+        forum.team = d.get("team", "")
+        forum.swarm_mode = d.get("swarm_mode", "")
+        forum.swarm = d.get("swarm")
         forum.created_at = d.get("created_at", 0)
         forum.posts = [Post.from_dict(p) for p in d.get("posts", [])]
         forum.timeline = [TimelineEvent.from_dict(e) for e in d.get("timeline", [])]
         forum._counter = max((p.id for p in forum.posts), default=0)
+        forum._event_counter = max((e.seq for e in forum.timeline), default=0)
         return forum
 
     # ── 持久化 ──
@@ -191,6 +253,7 @@ class DiscussionForum:
             )
             self.posts.append(post)
             self._changed.notify_all()
+            await self._run_post_hooks(post)
             return post
 
     async def vote(self, voter: str, post_id: int, direction: str):

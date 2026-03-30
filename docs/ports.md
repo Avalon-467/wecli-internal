@@ -1,6 +1,6 @@
 # TeamClaw 端口大全
 
-> 最后更新：2026-03-28
+> 最后更新：2026-03-30
 
 ## 端口总览
 
@@ -42,6 +42,8 @@
 - **文件**：`oasis/server.py`
 - **职责**：
   - 多人设讨论引擎（Topics / Experts / Sessions）
+  - Town Genesis / swarm blueprint 生成
+  - GraphRAG 长期记忆与 ReportAgent
   - OpenClaw 快照管理
   - `/publicnet/info` 公网信息查询
   - Agent 管理与编排中心（迁移中）
@@ -55,6 +57,7 @@
   - 用户交互界面（聊天、登录、设置、OASIS 面板）
   - 反向代理：将浏览器请求转发到 Agent / OASIS 等内部服务
   - Team Creator 页面、构建记录与 Team Studio 相关入口
+  - Team Studio 右侧 OASIS Town 侧栏、swarm graph、ReportAgent
   - TinyFish 监控状态、手动运行、实时爬取和站点快照查询
   - Session 管理、PWA 支持
 - **安全策略**：
@@ -179,12 +182,21 @@ PORT_FRONTEND=51209
 ### OASIS 代理（→ :51202）
 
 - `GET /proxy_oasis/topics` — 话题列表
+- `POST /proxy_oasis/topics` — 创建话题；支持 `autogen_swarm`、`swarm_mode`
 - `GET /proxy_oasis/topics/<id>` — 话题详情
 - `GET /proxy_oasis/topics/<id>/stream` — 话题讨论 SSE 流
+- `POST /proxy_oasis/topics/<id>/posts` — 向运行中的 topic 注入人工 nudge
+- `POST /proxy_oasis/topics/<id>/swarm/refresh` — 重新生成 swarm / GraphRAG 蓝图
+- `POST /proxy_oasis/topics/<id>/report/ask` — 向 ReportAgent 追问当前预测原因
 - `POST /proxy_oasis/topics/<id>/cancel` — 取消讨论
 - `POST /proxy_oasis/topics/<id>/purge` — 清除话题
 - `DELETE /proxy_oasis/topics` — 删除话题
 - `GET /proxy_oasis/experts` — 人设列表
+
+补充说明：
+
+- `GET /studio` 页面内包含 Team Studio 主画布和右侧 `🏘️ OASIS Town` 侧栏
+- Town Mode、`REFORGE`、`EXPLAIN` 都在这条侧栏里，不在消息中心侧栏
 
 ### OpenClaw 代理（→ :51202）
 

@@ -24,7 +24,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 | Install / configure / start TeamClaw | [`../SKILL.md`](../SKILL.md) | [`ports.md`](./ports.md) if ports or routing matter |
 | Understand the platform | [`overview.md`](./overview.md) | [`../README.md`](../README.md) |
 | Build a Team from a task description or discovered SOP pages | [`team-creator.md`](./team-creator.md) | [`build_team.md`](./build_team.md), [`example_team.md`](./example_team.md) |
-| Understand OASIS runtime behavior | [`oasis-reference.md`](./oasis-reference.md) | [`create_workflow.md`](./create_workflow.md), [`build_team.md`](./build_team.md) |
+| Understand OASIS runtime behavior, Town Mode, GraphRAG memory, or ReportAgent | [`oasis-reference.md`](./oasis-reference.md) | [`runtime-reference.md`](./runtime-reference.md), [`create_workflow.md`](./create_workflow.md), [`build_team.md`](./build_team.md) |
 | Understand runtime architecture / auth / services | [`runtime-reference.md`](./runtime-reference.md) | [`ports.md`](./ports.md), [`repo-index.md`](./repo-index.md) |
 | Find CLI syntax or examples | [`cli.md`](./cli.md) | `uv run scripts/cli.py <command> --help` |
 | Build a Team | [`build_team.md`](./build_team.md) | [`example_team.md`](./example_team.md) |
@@ -48,7 +48,7 @@ If you are an agent, do **not** load everything by default. Start here and read 
 - [`team-creator.md`](./team-creator.md): Team Creator flow, jobs, bilingual UI, workflow-to-team bridge
 - [`build_team.md`](./build_team.md): Team creation, internal agents, OpenClaw members, personas
 - [`create_workflow.md`](./create_workflow.md): workflow YAML grammar and examples
-- [`oasis-reference.md`](./oasis-reference.md): OASIS runtime model, expert types, execution semantics
+- [`oasis-reference.md`](./oasis-reference.md): OASIS runtime model, Town Mode, swarm / GraphRAG behavior, ReportAgent
 - [`example_team.md`](./example_team.md): concrete file layout for a Team
 - [`openclaw-commands.md`](./openclaw-commands.md): OpenClaw command and config reference
 - [`tinyfish-monitor.md`](./tinyfish-monitor.md): TinyFish competitor monitoring, live crawl, and price-change persistence

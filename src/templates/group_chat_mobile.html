@@ -1842,17 +1842,133 @@
   }
   .settings-btn-restart:active { opacity: .85; }
   .settings-btn-restart:disabled { opacity: 0.5; cursor: not-allowed; }
+  .top-inline-banner {
+    width: 100%;
+    max-width: 480px;
+    flex-shrink: 0;
+  }
+  .local-password-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: linear-gradient(90deg, #f59e0b, #d97706);
+    color: #fff7ed;
+    font-size: 13px;
+    line-height: 1.45;
+    box-shadow: 0 4px 18px rgba(146, 64, 14, 0.18);
+  }
+  .local-password-banner-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .local-password-banner-title {
+    font-weight: 700;
+  }
+  .local-password-banner-text {
+    font-size: 12px;
+    opacity: 0.96;
+  }
+  .local-password-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .local-password-banner-btn,
+  .local-password-banner-close {
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .local-password-banner-btn {
+    padding: 7px 12px;
+    background: rgba(255,255,255,0.18);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .local-password-banner-close {
+    width: 30px;
+    height: 30px;
+    background: rgba(255,255,255,0.16);
+    color: #fff;
+    font-size: 14px;
+  }
+  .settings-user-password-card {
+    padding: 6px 0 2px;
+  }
+  .settings-user-password-topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .settings-user-password-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #fff7ed;
+    color: #b45309;
+    border: 1px solid #fed7aa;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .settings-user-password-help {
+    margin-bottom: 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .settings-user-password-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .settings-inline-status {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .settings-inline-status.is-error {
+    color: #dc2626;
+  }
+  .settings-inline-status.is-success {
+    color: #16a34a;
+  }
   @media (max-width: 768px) {
     .settings-modal { width: 100%; max-width: 100%; max-height: 100vh; border-radius: 0; }
+    .local-password-banner {
+      padding: 10px 12px;
+    }
+    .local-password-banner-actions {
+      align-self: flex-start;
+    }
   }
 </style>
 </head>
 <body>
 
 <!-- LLM 未配置警告横幅（放在 app-container 外面，避免被绝对定位 tab-page 遮挡） -->
-<div id="llm-warning-banner" style="display:none;width:100%;max-width:480px;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings('llm')">
+<div id="llm-warning-banner" class="top-inline-banner" style="display:none;padding:10px 16px;background:linear-gradient(90deg,#dc2626,#b91c1c);color:#fff;font-size:14px;text-align:center;cursor:pointer;z-index:99999;" onclick="openSettings('llm')">
   ⚠️ <span data-i18n="llm_not_configured">LLM API 未配置，请先前往设置填写 API Key</span>
   <span style="font-size:12px;opacity:0.85;margin-left:4px;">→</span>
+</div>
+<div id="local-password-banner" class="top-inline-banner local-password-banner">
+  <div class="local-password-banner-copy">
+    <div id="local-password-banner-title" class="local-password-banner-title">已使用本机免密登录</div>
+    <div id="local-password-banner-text" class="local-password-banner-text"></div>
+  </div>
+  <div class="local-password-banner-actions">
+    <button id="local-password-banner-action" class="local-password-banner-btn" type="button" onclick="openSettingsToPassword()">去设置</button>
+    <button class="local-password-banner-close" type="button" onclick="dismissLocalPasswordBanner(); event.stopPropagation();" aria-label="Close">✕</button>
+  </div>
 </div>
 
 <div class="app-container">
@@ -2632,6 +2748,9 @@ const I18N = {
     settings_save_failed: '❌ 保存设置失败',
     settings_load_failed: '加载设置失败',
     llm_not_configured: 'LLM API 未配置，请先前往设置填写 API Key',
+    local_login_banner_title: '已使用本机免密登录',
+    local_login_banner_body: '当前用户名「{user_id}」还没有密码。如需后续密码登录或远程访问，可在 Settings 里设置密码并保存为用户。',
+    local_login_banner_action: '去设置',
     confirm_restart: '确定要重启所有服务吗？这将中断当前所有连接。',
     restart_success: '✅ 服务正在重启，页面将在 15 秒后刷新',
     restart_failed: '❌ 重启失败',
@@ -2639,6 +2758,22 @@ const I18N = {
     confirm_restart_teamclaw: '确定要重启 Teamclaw 吗？这将中断当前所有连接，服务将在约 15 秒后恢复。',
     restart_signal_sent: '✅ 重启信号已发送，页面将在 15 秒后刷新',
     about_text: 'Agent 消息中心 v1.0',
+    settings_user_password_title: '当前用户密码',
+    settings_user_password_hint_local: '你现在以本机免密方式登录。为「{user_id}」设置密码后，这个用户名就可以用于密码登录。',
+    settings_user_password_hint_general: '为当前登录用户「{user_id}」设置或更新密码。保存后会写入 config/users.json。',
+    settings_user_password_status_missing: '未设置密码',
+    settings_user_password_status_set: '已设置密码，可更新',
+    settings_user_password_field: '新密码',
+    settings_user_password_confirm_field: '确认密码',
+    settings_user_password_placeholder: '输入要保存给当前用户名的密码',
+    settings_user_password_confirm_placeholder: '再次输入同一密码',
+    settings_user_password_save: '保存为用户',
+    settings_user_password_empty: '请输入密码',
+    settings_user_password_mismatch: '两次输入的密码不一致',
+    settings_user_password_saving: '保存中...',
+    settings_user_password_saved: '✅ 已为当前用户名保存密码',
+    settings_user_password_save_fail: '保存密码失败',
+    settings_user_password_opened: '已打开 Settings，可在“当前用户密码”里保存这个用户名的密码。',
 
     // ── Tunnel ──
     tunnel_control: '🌐 隧道控制',
@@ -3084,6 +3219,9 @@ const I18N = {
     settings_save_failed: '❌ Failed to save settings',
     settings_load_failed: 'Failed to load settings',
     llm_not_configured: 'LLM API not configured. Tap here to set up API Key.',
+    local_login_banner_title: 'Local no-password login active',
+    local_login_banner_body: 'The current username "{user_id}" does not have a password yet. Open Settings to save one for future password or remote login.',
+    local_login_banner_action: 'Open Settings',
     confirm_restart: 'Restart all services? This will interrupt all active connections.',
     restart_success: '✅ Services restarting. Page will refresh in 15 seconds.',
     restart_failed: '❌ Restart failed',
@@ -3091,6 +3229,22 @@ const I18N = {
     confirm_restart_teamclaw: 'Restart Teamclaw? All connections will be interrupted. Service will recover in ~15 seconds.',
     restart_signal_sent: '✅ Restart signal sent. Page will refresh in 15 seconds.',
     about_text: 'Agent Message Center v1.0',
+    settings_user_password_title: 'Current User Password',
+    settings_user_password_hint_local: 'You are currently using local no-password login. Set a password for "{user_id}" to enable password login for this username.',
+    settings_user_password_hint_general: 'Set or update the password for the currently logged-in user "{user_id}". It will be written to config/users.json.',
+    settings_user_password_status_missing: 'No password saved yet',
+    settings_user_password_status_set: 'Password saved, you can update it',
+    settings_user_password_field: 'New Password',
+    settings_user_password_confirm_field: 'Confirm Password',
+    settings_user_password_placeholder: 'Enter the password to save for this username',
+    settings_user_password_confirm_placeholder: 'Enter the same password again',
+    settings_user_password_save: 'Save as User',
+    settings_user_password_empty: 'Please enter a password',
+    settings_user_password_mismatch: 'The two passwords do not match',
+    settings_user_password_saving: 'Saving...',
+    settings_user_password_saved: '✅ Password saved for the current username',
+    settings_user_password_save_fail: 'Failed to save password',
+    settings_user_password_opened: 'Settings is open. Use "Current User Password" to save a password for this username.',
 
     tunnel_control: '🌐 Tunnel Control',
     tunnel_loading: '⏳ Loading...',
@@ -3309,6 +3463,9 @@ const I18N = {
 };
 
 let _currentLang = localStorage.getItem('teamclaw_lang') || 'zh';
+window.__currentUserHasPassword = false;
+window.__currentLoginMode = '';
+let _localPasswordBannerDismissed = false;
 
 /** Translate a key, optionally interpolating {placeholders}. */
 function t(key, vars) {
@@ -3333,6 +3490,7 @@ function setLang(lang) {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   document.title = t('page_title');
   applyLangToDOM();
+  updateLocalPasswordBanner();
   // Re-render dynamic areas that are currently visible
   if (groups && groups.length) renderGroupList(groups);
   if (document.getElementById('tab-profile').classList.contains('active')) loadProfile();
@@ -3359,6 +3517,55 @@ function applyLangToDOM() {
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     el.title = t(el.dataset.i18nTitle);
   });
+}
+
+function _localPasswordBannerDismissKey(userId = window.__currentUser || '') {
+  return userId ? `teamclaw-mobile-local-password-banner-dismissed:${userId}` : '';
+}
+
+function _syncLocalPasswordBannerDismissedState() {
+  const key = _localPasswordBannerDismissKey();
+  _localPasswordBannerDismissed = key ? sessionStorage.getItem(key) === '1' : false;
+}
+
+function updateLocalPasswordBanner() {
+  const banner = document.getElementById('local-password-banner');
+  const titleEl = document.getElementById('local-password-banner-title');
+  const textEl = document.getElementById('local-password-banner-text');
+  const actionEl = document.getElementById('local-password-banner-action');
+  if (!banner || !titleEl || !textEl || !actionEl) return;
+
+  const shouldShow = Boolean(
+    window.__currentUser &&
+    window.__currentLoginMode === 'local_no_password' &&
+    !window.__currentUserHasPassword &&
+    !_localPasswordBannerDismissed
+  );
+
+  banner.style.display = shouldShow ? 'flex' : 'none';
+  if (!shouldShow) return;
+
+  titleEl.textContent = t('local_login_banner_title');
+  textEl.textContent = t('local_login_banner_body', { user_id: window.__currentUser || '' });
+  actionEl.textContent = t('local_login_banner_action');
+}
+
+function dismissLocalPasswordBanner(remember = true) {
+  _localPasswordBannerDismissed = true;
+  if (remember) {
+    const key = _localPasswordBannerDismissKey();
+    if (key) sessionStorage.setItem(key, '1');
+  }
+  updateLocalPasswordBanner();
+}
+
+async function openSettingsToPassword() {
+  await openSettings('user-password');
+  const statusEl = document.getElementById('settings-user-password-inline-status');
+  if (statusEl) {
+    statusEl.textContent = t('settings_user_password_opened');
+    statusEl.className = 'settings-inline-status';
+  }
 }
 
 // ── State ──
@@ -7738,7 +7945,9 @@ async function openSettings(scrollToGroup) {
         renderSettings(data.settings);
         // Scroll to specific group if requested
         if (scrollToGroup) {
-            const targetGroup = document.getElementById('settings-' + scrollToGroup + '-group');
+            const targetGroup = scrollToGroup === 'user-password'
+                ? document.getElementById('settings-user-password-section')
+                : document.getElementById('settings-' + scrollToGroup + '-group');
             if (targetGroup) {
                 setTimeout(() => targetGroup.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
             }
@@ -7751,6 +7960,7 @@ async function openSettings(scrollToGroup) {
 function renderSettings(settings) {
     const body = document.getElementById('settings-body');
     let html = `<div class="settings-hint">${t('settings_hint')}</div>`;
+    html += _renderCurrentUserPasswordCard();
 
     // Tunnel control section
     html += '<div class="settings-group">';
@@ -7797,6 +8007,45 @@ function renderSettings(settings) {
     _refreshTunnelStatus();
     _initSettingsLlmGroup(settings);
     refreshTinyfishMonitorPanel(true);
+}
+
+function _renderCurrentUserPasswordCard() {
+    if (!window.__currentUser) return '';
+    const statusText = window.__currentUserHasPassword
+        ? t('settings_user_password_status_set')
+        : t('settings_user_password_status_missing');
+    const hintText = t(
+        window.__currentLoginMode === 'local_no_password'
+            ? 'settings_user_password_hint_local'
+            : 'settings_user_password_hint_general',
+        { user_id: window.__currentUser }
+    );
+    return (
+        '<div class="settings-group" id="settings-user-password-section">' +
+            '<div class="settings-group-title" onclick="this.parentElement.classList.toggle(\'collapsed\')">' + escapeHtml(t('settings_user_password_title')) + ' <span class="settings-chevron">▼</span></div>' +
+            '<div class="settings-group-body">' +
+                '<div class="settings-user-password-card">' +
+                    '<div class="settings-user-password-topline">' +
+                        '<div class="settings-label">' + escapeHtml(window.__currentUser) + '</div>' +
+                        '<span id="settings-user-password-badge" class="settings-user-password-badge">' + escapeHtml(statusText) + '</span>' +
+                    '</div>' +
+                    '<div class="settings-user-password-help">' + escapeHtml(hintText) + '</div>' +
+                    '<div class="settings-field">' +
+                        '<label class="settings-label">' + escapeHtml(t('settings_user_password_field')) + '</label>' +
+                        '<input id="settings-user-password" class="settings-input" type="password" placeholder="' + escapeHtml(t('settings_user_password_placeholder')) + '" autocomplete="new-password" />' +
+                    '</div>' +
+                    '<div class="settings-field">' +
+                        '<label class="settings-label">' + escapeHtml(t('settings_user_password_confirm_field')) + '</label>' +
+                        '<input id="settings-user-password-confirm" class="settings-input" type="password" placeholder="' + escapeHtml(t('settings_user_password_confirm_placeholder')) + '" autocomplete="new-password" />' +
+                    '</div>' +
+                    '<div class="settings-user-password-actions">' +
+                        '<button id="settings-user-password-save-btn" class="settings-btn settings-btn-save" type="button" onclick="saveCurrentUserPassword()">' + escapeHtml(t('settings_user_password_save')) + '</button>' +
+                        '<div id="settings-user-password-inline-status" class="settings-inline-status"></div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>' +
+        '</div>'
+    );
 }
 
 function _renderGroup(groupMeta, keys, settings) {
@@ -8430,6 +8679,62 @@ async function settingsUseAntigravity() {
     }, 300);
 }
 
+async function saveCurrentUserPassword() {
+    const passwordEl = document.getElementById('settings-user-password');
+    const confirmEl = document.getElementById('settings-user-password-confirm');
+    const statusEl = document.getElementById('settings-user-password-inline-status');
+    const saveBtn = document.getElementById('settings-user-password-save-btn');
+    const badgeEl = document.getElementById('settings-user-password-badge');
+    if (!passwordEl || !confirmEl || !statusEl || !saveBtn) return;
+
+    const password = passwordEl.value;
+    const confirmPassword = confirmEl.value;
+    if (!password) {
+        statusEl.textContent = t('settings_user_password_empty');
+        statusEl.className = 'settings-inline-status is-error';
+        passwordEl.focus();
+        return;
+    }
+    if (password !== confirmPassword) {
+        statusEl.textContent = t('settings_user_password_mismatch');
+        statusEl.className = 'settings-inline-status is-error';
+        confirmEl.focus();
+        return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = t('settings_user_password_saving');
+    statusEl.textContent = '';
+    statusEl.className = 'settings-inline-status';
+
+    try {
+        const resp = await fetch('/api/current_user/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+
+        window.__currentUserHasPassword = true;
+        if (badgeEl) badgeEl.textContent = t('settings_user_password_status_set');
+        passwordEl.value = '';
+        confirmEl.value = '';
+        statusEl.textContent = t('settings_user_password_saved');
+        statusEl.className = 'settings-inline-status is-success';
+        dismissLocalPasswordBanner(false);
+        updateLocalPasswordBanner();
+    } catch (e) {
+        statusEl.textContent = `${t('settings_user_password_save_fail')}: ${e.message}`;
+        statusEl.className = 'settings-inline-status is-error';
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = t('settings_user_password_save');
+    }
+}
+
 async function saveSettings() {
     const inputs = document.querySelectorAll('#settings-body .settings-input');
     const updates = {};
@@ -8786,6 +9091,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       const data = await resp.json();
       if (data.valid && data.user_id) {
         window.__currentUser = data.user_id;
+        window.__currentUserHasPassword = Boolean(data.has_password);
+        window.__currentLoginMode = data.mode || '';
+        _syncLocalPasswordBannerDismissedState();
       } else {
         // Not logged in — redirect to main page for login, with redirect back
 window.location.href = '/studio?redirect=group_chat';
@@ -8814,6 +9122,8 @@ window.location.href = '/studio?redirect=group_chat';
       }
     }
   } catch(e) {}
+
+  updateLocalPasswordBanner();
 
   // Click outside to close popups
   document.addEventListener('click', (e) => {

@@ -68,10 +68,13 @@ const i18n = {
         login_error_invalid: '用户名只能包含字母、数字、下划线、短横线或中文',
         login_error_failed: '登录失败',
         login_error_invalid_response: '服务器返回了无效响应',
-        login_error_password_login_unavailable: '用户「{user_id}」未设置密码，无法使用密码登录。请使用「本机免密登录」，或通过 add-user 命令创建密码。',
+        login_error_password_login_unavailable: '用户「{user_id}」未设置密码，无法使用密码登录。请先使用「本机免密登录」，再到设置页里为这个用户名创建密码。',
         login_error_network: '网络错误',
         login_error_timeout: '连接超时，请确认后端服务已启动后重试',
         login_footer: '身份验证后方可使用，对话和文件按用户隔离',
+        local_login_banner_title: '已使用本机免密登录',
+        local_login_banner_body: '当前用户名「{user_id}」还没有密码。如需后续密码登录或远程访问，可在 Settings 里设置密码并保存为用户。',
+        local_login_banner_action: '去设置',
         llm_not_configured: 'LLM API 未配置，请先前往设置填写 API Key',
 
         // 头部
@@ -590,6 +593,22 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_tinyfish: 'TinyFish 竞品监控',
         settings_group_security: '安全密钥',
         settings_group_other: '其他',
+        settings_user_password_title: '当前用户密码',
+        settings_user_password_hint_local: '你现在以本机免密方式登录。为「{user_id}」设置密码后，这个用户名就可以用于密码登录。',
+        settings_user_password_hint_general: '为当前登录用户「{user_id}」设置或更新密码。保存后会写入 config/users.json。',
+        settings_user_password_status_missing: '未设置密码',
+        settings_user_password_status_set: '已设置密码，可更新',
+        settings_user_password_field: '新密码',
+        settings_user_password_confirm_field: '确认密码',
+        settings_user_password_placeholder: '输入要保存给当前用户名的密码',
+        settings_user_password_confirm_placeholder: '再次输入同一密码',
+        settings_user_password_save: '保存为用户',
+        settings_user_password_empty: '请输入密码',
+        settings_user_password_mismatch: '两次输入的密码不一致',
+        settings_user_password_saving: '保存中...',
+        settings_user_password_saved: '✅ 已为当前用户名保存密码',
+        settings_user_password_save_fail: '保存密码失败',
+        settings_user_password_opened: '已打开 Settings，可在“当前用户密码”里保存这个用户名的密码。',
         settings_secret_saved_placeholder: '已保存（{mask}），留空不修改',
         settings_llm_sync_title: '🔄 同步本地配置',
         settings_openclaw_import: '🦞 从 OpenClaw 导入',
@@ -698,10 +717,13 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         login_error_invalid: 'Username can only contain letters, numbers, underscore, hyphen or Chinese',
         login_error_failed: 'Login failed',
         login_error_invalid_response: 'Invalid server response',
-        login_error_password_login_unavailable: 'User "{user_id}" does not have a password configured. Use Local No-Password Login or create one with the add-user command.',
+        login_error_password_login_unavailable: 'User "{user_id}" does not have a password configured. Use Local No-Password Login first, then create a password for this username in Settings.',
         login_error_network: 'Network error',
         login_error_timeout: 'Connection timed out. Confirm the backend service is running and try again',
         login_footer: 'Authentication required. Conversations and files are isolated by user',
+        local_login_banner_title: 'Local no-password login active',
+        local_login_banner_body: 'The current username "{user_id}" does not have a password yet. Open Settings to save one for future password or remote login.',
+        local_login_banner_action: 'Open Settings',
         llm_not_configured: 'LLM API not configured. Click here to set up API Key.',
 
         // Header
@@ -1228,6 +1250,22 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_group_tinyfish: 'TinyFish Monitor',
         settings_group_security: 'Security',
         settings_group_other: 'Other',
+        settings_user_password_title: 'Current User Password',
+        settings_user_password_hint_local: 'You are currently using local no-password login. Set a password for "{user_id}" to enable password login for this username.',
+        settings_user_password_hint_general: 'Set or update the password for the currently logged-in user "{user_id}". It will be written to config/users.json.',
+        settings_user_password_status_missing: 'No password saved yet',
+        settings_user_password_status_set: 'Password saved, you can update it',
+        settings_user_password_field: 'New Password',
+        settings_user_password_confirm_field: 'Confirm Password',
+        settings_user_password_placeholder: 'Enter the password to save for this username',
+        settings_user_password_confirm_placeholder: 'Enter the same password again',
+        settings_user_password_save: 'Save as User',
+        settings_user_password_empty: 'Please enter a password',
+        settings_user_password_mismatch: 'The two passwords do not match',
+        settings_user_password_saving: 'Saving...',
+        settings_user_password_saved: '✅ Password saved for the current username',
+        settings_user_password_save_fail: 'Failed to save password',
+        settings_user_password_opened: 'Settings is open. Use "Current User Password" to save a password for this username.',
         settings_secret_saved_placeholder: 'Saved ({mask}). Leave blank to keep it unchanged',
         settings_llm_sync_title: '🔄 Sync Local Config',
         settings_openclaw_import: '🦞 Import from OpenClaw',
@@ -1416,6 +1454,9 @@ function renderMarkdownInto(element, content) {
 }
 
 let currentUserId = null;
+let currentUserHasPassword = false;
+let currentLoginMode = '';
+let localLoginBannerDismissed = false;
 let currentSessionId = null;
 let currentAbortController = null;
 let cancelTargetSessionId = null;  // 终止按钮绑定的会话ID
@@ -2457,6 +2498,59 @@ function showLoginError(errorDiv, message) {
     errorDiv.classList.remove('hidden');
 }
 
+function _localLoginBannerDismissKey(userId = currentUserId) {
+    return userId ? `teamclaw-local-login-banner-dismissed:${userId}` : '';
+}
+
+function _syncLocalLoginBannerDismissedState() {
+    const key = _localLoginBannerDismissKey();
+    localLoginBannerDismissed = key ? sessionStorage.getItem(key) === '1' : false;
+}
+
+function updateLocalLoginBanner() {
+    const banner = document.getElementById('local-login-banner');
+    const titleEl = document.getElementById('local-login-banner-title');
+    const textEl = document.getElementById('local-login-banner-text');
+    const actionEl = document.getElementById('local-login-banner-action');
+    if (!banner || !titleEl || !textEl || !actionEl) return;
+
+    const shouldShow = Boolean(
+        currentUserId &&
+        currentLoginMode === 'local_no_password' &&
+        !currentUserHasPassword &&
+        !localLoginBannerDismissed
+    );
+    banner.style.display = shouldShow ? 'flex' : 'none';
+    if (!shouldShow) return;
+
+    titleEl.textContent = t('local_login_banner_title');
+    textEl.textContent = t('local_login_banner_body', { user_id: currentUserId });
+    actionEl.textContent = t('local_login_banner_action');
+
+    const llmBanner = document.getElementById('llm-warning-banner');
+    const llmVisible = llmBanner && llmBanner.style.display !== 'none';
+    const topOffset = llmVisible ? ((llmBanner.offsetHeight || 42) + 12) : 12;
+    banner.style.top = `${topOffset}px`;
+}
+
+function dismissLocalLoginBanner(remember = true) {
+    localLoginBannerDismissed = true;
+    if (remember) {
+        const key = _localLoginBannerDismissKey();
+        if (key) sessionStorage.setItem(key, '1');
+    }
+    updateLocalLoginBanner();
+}
+
+async function openSettingsToPassword() {
+    await openSettings({ focus: 'user-password' });
+    const statusEl = document.getElementById('settings-user-password-inline-status');
+    if (statusEl) {
+        statusEl.textContent = t('settings_user_password_opened');
+        statusEl.className = 'settings-inline-status';
+    }
+}
+
 async function handleLocalLogin() {
     const nameInput = document.getElementById('username-input');
     const errorDiv = document.getElementById('login-error');
@@ -2498,6 +2592,9 @@ async function handleLocalLogin() {
         }
 
         currentUserId = name;
+        currentUserHasPassword = Boolean(data && data.has_password);
+        currentLoginMode = data && data.mode ? data.mode : 'local_no_password';
+        _syncLocalLoginBannerDismissedState();
         initSession();
 
         // Check if we should redirect to another page (e.g. group_chat)
@@ -2510,7 +2607,8 @@ async function handleLocalLogin() {
         loadTools();
         refreshOasisTopics();
         startHistoryPolling();
-        switchPage('group');
+        switchPage('chat');
+        updateLocalLoginBanner();
         // Show setup wizard if LLM not configured
         _checkAndShowSetupWizard();
     } catch (e) {
@@ -2575,6 +2673,9 @@ async function handleLogin() {
         }
 
         currentUserId = name;
+        currentUserHasPassword = Boolean(data && data.has_password);
+        currentLoginMode = data && data.mode ? data.mode : 'password';
+        _syncLocalLoginBannerDismissedState();
         // Auth is managed by server-side session + cookie, no sessionStorage needed
         initSession();
 
@@ -2588,8 +2689,9 @@ async function handleLogin() {
         loadTools();
         refreshOasisTopics(); // Load OASIS topics after login
         startHistoryPolling();
-        // Default to team page after login
-        switchPage('group');
+        // Default to chat page after login
+        switchPage('chat');
+        updateLocalLoginBanner();
         // Show setup wizard if LLM not configured
         _checkAndShowSetupWizard();
     } catch (e) {
@@ -2638,6 +2740,7 @@ const SETTINGS_FIELD_HELP_KEYS = {
 };
 
 let _settingsCache = {};
+let _settingsFocusTarget = '';
 
 function _isMaskedSettingsSecretValue(value) {
     return typeof value === 'string' && value.includes('****');
@@ -2656,9 +2759,10 @@ function _getSettingsInputValueAndPlaceholder(value, fallbackPlaceholder, isPass
     };
 }
 
-async function openSettings() {
+async function openSettings(options = {}) {
     const modal = document.getElementById('settings-modal');
     const body = document.getElementById('settings-body');
+    _settingsFocusTarget = options && options.focus ? String(options.focus) : '';
     modal.style.display = 'flex';
     body.innerHTML = `<div class="settings-loading">${t('loading')}</div>`;
     try {
@@ -2675,6 +2779,7 @@ async function openSettings() {
 function renderSettings(settings) {
     const body = document.getElementById('settings-body');
     let html = `<div class="settings-hint">${t('settings_restart_hint')}</div>`;
+    html += _renderCurrentUserPasswordCard();
 
     // Tunnel control section
     html += `<div class="settings-group">`;
@@ -2720,6 +2825,59 @@ function renderSettings(settings) {
     _refreshTunnelStatus();
     _initSettingsLlmGroup(settings);
     refreshTinyfishMonitorPanel(true);
+    _applySettingsFocusTarget();
+}
+
+function _renderCurrentUserPasswordCard() {
+    if (!currentUserId) return '';
+    const statusText = currentUserHasPassword
+        ? t('settings_user_password_status_set')
+        : t('settings_user_password_status_missing');
+    const hintText = t(
+        currentLoginMode === 'local_no_password'
+            ? 'settings_user_password_hint_local'
+            : 'settings_user_password_hint_general',
+        { user_id: currentUserId }
+    );
+    return `
+        <div class="settings-group" id="settings-user-password-section" data-settings-focus="user-password">
+            <div class="settings-group-title" onclick="this.parentElement.classList.toggle('collapsed')">${t('settings_user_password_title')} <span class="settings-chevron">▼</span></div>
+            <div class="settings-group-body">
+                <div class="settings-user-password-card">
+                    <div class="settings-user-password-topline">
+                        <div class="settings-label">${escapeHtml(currentUserId)}</div>
+                        <span id="settings-user-password-badge" class="settings-user-password-badge">${escapeHtml(statusText)}</span>
+                    </div>
+                    <div class="settings-user-password-help">${escapeHtml(hintText)}</div>
+                    <div class="settings-field">
+                        <label class="settings-label">${t('settings_user_password_field')}</label>
+                        <input id="settings-user-password" class="settings-input" type="password" placeholder="${escapeHtml(t('settings_user_password_placeholder'))}" autocomplete="new-password" />
+                    </div>
+                    <div class="settings-field">
+                        <label class="settings-label">${t('settings_user_password_confirm_field')}</label>
+                        <input id="settings-user-password-confirm" class="settings-input" type="password" placeholder="${escapeHtml(t('settings_user_password_confirm_placeholder'))}" autocomplete="new-password" />
+                    </div>
+                    <div class="settings-user-password-actions">
+                        <button id="settings-user-password-save-btn" class="settings-btn settings-btn-save" type="button" onclick="saveCurrentUserPassword()">${t('settings_user_password_save')}</button>
+                        <div id="settings-user-password-inline-status" class="settings-inline-status"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function _applySettingsFocusTarget() {
+    if (!_settingsFocusTarget) return;
+    const target = document.querySelector(`[data-settings-focus="${_settingsFocusTarget}"]`);
+    _settingsFocusTarget = '';
+    if (!target) return;
+    requestAnimationFrame(() => {
+        target.classList.remove('collapsed');
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const input = target.querySelector('input, textarea, select, button');
+        if (input) input.focus();
+    });
 }
 
 /** 渲染 LLM 配置组（Provider 下拉 + API Key + Base URL + Model 检测下拉） */
@@ -3347,6 +3505,64 @@ function closeSettings() {
     document.getElementById('settings-modal').style.display = 'none';
 }
 
+async function saveCurrentUserPassword() {
+    const passwordEl = document.getElementById('settings-user-password');
+    const confirmEl = document.getElementById('settings-user-password-confirm');
+    const statusEl = document.getElementById('settings-user-password-inline-status');
+    const saveBtn = document.getElementById('settings-user-password-save-btn');
+    const badgeEl = document.getElementById('settings-user-password-badge');
+    if (!passwordEl || !confirmEl || !statusEl || !saveBtn) return;
+
+    const password = passwordEl.value;
+    const confirmPassword = confirmEl.value;
+    if (!password) {
+        statusEl.textContent = t('settings_user_password_empty');
+        statusEl.className = 'settings-inline-status is-error';
+        passwordEl.focus();
+        return;
+    }
+    if (password !== confirmPassword) {
+        statusEl.textContent = t('settings_user_password_mismatch');
+        statusEl.className = 'settings-inline-status is-error';
+        confirmEl.focus();
+        return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = t('settings_user_password_saving');
+    statusEl.textContent = '';
+    statusEl.className = 'settings-inline-status';
+
+    try {
+        const resp = await fetch('/api/current_user/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+
+        currentUserHasPassword = true;
+        if (badgeEl) {
+            badgeEl.textContent = t('settings_user_password_status_set');
+        }
+        passwordEl.value = '';
+        confirmEl.value = '';
+        statusEl.textContent = t('settings_user_password_saved');
+        statusEl.className = 'settings-inline-status is-success';
+        dismissLocalLoginBanner(false);
+        updateLocalLoginBanner();
+    } catch (e) {
+        statusEl.textContent = `${t('settings_user_password_save_fail')}: ${e.message}`;
+        statusEl.className = 'settings-inline-status is-error';
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = t('settings_user_password_save');
+    }
+}
+
 async function saveSettings() {
     const inputs = document.querySelectorAll('#settings-body .settings-input[data-key]');
     const updates = {};
@@ -3622,6 +3838,9 @@ async function toggleTunnel() {
 // Reset UI to login screen without clearing backend session
 function showLoginScreen() {
     currentUserId = null;
+    currentUserHasPassword = false;
+    currentLoginMode = '';
+    localLoginBannerDismissed = false;
     currentSessionId = null;
     stopHistoryPolling();
     sessionStorage.removeItem('sessionId');
@@ -3637,9 +3856,10 @@ function showLoginScreen() {
             <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700">
                 ${t('welcome_message')}
             </div>
-        </div>`;
+    </div>`;
     // Stop OASIS polling
     stopOasisPolling();
+    updateLocalLoginBanner();
 }
 
 // User-initiated logout: clear backend session + reset UI
@@ -3769,18 +3989,22 @@ async function _applyTabParam() {
             const data = await resp.json();
             if (resp.ok && data.ok) {
                 // Token 登录成功
-                currentUserId = userFromUrl;
+                currentUserId = data.user_id || userFromUrl;
+                currentUserHasPassword = Boolean(data && data.has_password);
+                currentLoginMode = data && data.mode ? data.mode : 'token_login';
+                _syncLocalLoginBannerDismissedState();
                 initSession();
-                document.getElementById('uid-display').textContent = 'UID: ' + userFromUrl;
+                document.getElementById('uid-display').textContent = 'UID: ' + currentUserId;
                 document.getElementById('login-screen').style.display = 'none';
                 document.getElementById('chat-screen').style.display = 'flex';
                 // Check if we should redirect to another page after login
+                updateLocalLoginBanner();
                 if (checkRedirectAfterLogin()) return;
                 loadTools();
                 refreshOasisTopics();
                 startHistoryPolling();
                 _syncPublicToggle();
-                switchPage('group');
+                switchPage('chat');
                 _checkAndShowSetupWizard();
                 // 移除 URL 中的 token 参数（安全原因）
                 if (window.history.replaceState) {
@@ -3806,8 +4030,12 @@ async function _applyTabParam() {
             const data = await resp.json();
             if (data.valid && data.user_id) {
                 currentUserId = data.user_id;
+                currentUserHasPassword = Boolean(data.has_password);
+                currentLoginMode = data.mode || '';
+                _syncLocalLoginBannerDismissedState();
                 initSession();
                 // Check if we should redirect to another page after login
+                updateLocalLoginBanner();
                 if (checkRedirectAfterLogin()) return;
                 document.getElementById('uid-display').textContent = 'UID: ' + data.user_id;
                 document.getElementById('login-screen').style.display = 'none';
@@ -3816,10 +4044,10 @@ async function _applyTabParam() {
                 refreshOasisTopics();
                 startHistoryPolling();
                 _syncPublicToggle();
-                // Apply ?tab= param if present, otherwise default to team page
+                // Apply ?tab= param if present, otherwise default to chat page
                 const _tabParam = new URLSearchParams(window.location.search).get('tab');
                 await _applyTabParam();
-                if (!_tabParam) switchPage('group');
+                if (!_tabParam) switchPage('chat');
                 _checkAndShowSetupWizard();
                 return;
             }
@@ -5037,7 +5265,7 @@ async function showPersonaPopup() {
 // ===== OASIS 讨论面板逻辑 =====
 // ================================================================
 
-let currentPage = 'group'; // 'chat' or 'group' or 'orchestrate'
+let currentPage = 'chat'; // 'chat' or 'group' or 'orchestrate'
 let oasisPanelOpen = false;
 let oasisCurrentTopicId = null;
 let oasisPollingTimer = null;
@@ -5048,6 +5276,16 @@ let oasisTownMountedTopicId = null;
 let oasisManualPostSubmitting = false;
 let _oasisExpertsCache = null;
 let _overviewDetailCache = null;
+let oasisTownWorkspaceView = localStorage.getItem('oasisTownWorkspaceView') === 'graph' ? 'graph' : 'town';
+let oasisSwarmFilter = 'all';
+let oasisSwarmSelectedId = null;
+let oasisSwarmSelectedEdgeId = null;
+let oasisSwarmRefreshing = false;
+let oasisSwarmGraphCache = null;
+let oasisSwarmEdgeLabelsVisible = localStorage.getItem('oasisSwarmEdgeLabelsVisible') !== '0';
+let oasisSwarmViewport = { scale: 1, x: 0, y: 0 };
+let oasisReportLoading = false;
+const oasisReportCache = new Map();
 
 // BroadcastChannel for cross-tab OASIS data sharing
 const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
@@ -5149,19 +5387,59 @@ function ensureOasisPanelOpen() {
     }
 }
 
+function setOasisTownWorkspaceView(view) {
+    const nextView = view === 'graph' ? 'graph' : 'town';
+    oasisTownWorkspaceView = nextView;
+    localStorage.setItem('oasisTownWorkspaceView', nextView);
+    applyOasisTownWorkspaceView();
+    if (nextView === 'graph') {
+        renderOasisSwarmPanel(getCurrentOasisDetail());
+    }
+}
+
+function applyOasisTownWorkspaceView() {
+    const hostInChat = isOasisTownHostedInChat();
+    const switcher = document.getElementById('oasis-chat-workspace-switcher');
+    const townBtn = document.getElementById('oasis-chat-view-town-btn');
+    const graphBtn = document.getElementById('oasis-chat-view-graph-btn');
+    const townHost = document.getElementById('oasis-chat-town-host');
+    const graphHost = document.getElementById('oasis-chat-graph-host');
+    const shell = document.getElementById('oasis-chat-town-shell');
+    const showWorkspace = hostInChat;
+    const showGraph = showWorkspace && oasisTownWorkspaceView === 'graph';
+    const showTown = showWorkspace && !showGraph;
+
+    if (switcher) switcher.style.display = showWorkspace ? 'inline-flex' : 'none';
+    if (townBtn) townBtn.classList.toggle('is-active', showTown);
+    if (graphBtn) graphBtn.classList.toggle('is-active', showGraph);
+    if (townHost) townHost.style.display = showTown ? 'flex' : 'none';
+    if (graphHost) graphHost.style.display = showGraph ? 'flex' : 'none';
+    if (shell) shell.classList.toggle('graph-view', showGraph);
+
+    if (showGraph) {
+        renderOasisSwarmPanel(getCurrentOasisDetail());
+    }
+}
+
 function ensureOasisTownPlacement() {
     const stage = document.getElementById('oasis-town-stage');
     const composer = document.getElementById('oasis-town-composer');
     const chatHost = document.getElementById('oasis-chat-town-host');
+    const graphHost = document.getElementById('oasis-chat-graph-host');
     const detailHost = document.getElementById('oasis-detail-town-host');
+    const graphDock = document.getElementById('oasis-detail-graph-dock');
+    const swarmPanel = document.getElementById('oasis-swarm-panel');
     const panel = document.getElementById('oasis-panel');
     const chatPage = document.getElementById('page-chat');
     const hostInChat = isOasisTownHostedInChat();
     const target = hostInChat ? chatHost : detailHost;
+    const graphTarget = hostInChat && oasisTownModeEnabled ? graphHost : graphDock;
     if (panel) panel.classList.toggle('oasis-town-chat-mode', hostInChat);
     if (chatPage) chatPage.classList.toggle('oasis-town-active', hostInChat);
     if (target && stage && stage.parentElement !== target) target.appendChild(stage);
     if (target && composer && composer.parentElement !== target) target.appendChild(composer);
+    if (graphTarget && swarmPanel && swarmPanel.parentElement !== graphTarget) graphTarget.appendChild(swarmPanel);
+    applyOasisTownWorkspaceView();
 }
 
 function renderOasisTownIdleState() {
@@ -5239,6 +5517,7 @@ function applyOasisTownMode() {
         ensureOasisPanelOpen();
     }
     ensureOasisTownPlacement();
+    applyOasisTownWorkspaceView();
     if (oasisTownModeEnabled && _overviewDetailCache && oasisCurrentTopicId) {
         syncOasisTownRuntime(_overviewDetailCache);
         updateOasisTownComposer(_overviewDetailCache);
@@ -5455,6 +5734,9 @@ function escapeHtml(text) {
 
 async function openOasisTopic(topicId) {
     oasisCurrentTopicId = topicId;
+    oasisSwarmSelectedId = null;
+    oasisSwarmSelectedEdgeId = null;
+    oasisSwarmViewport = { scale: 1, x: 0, y: 0 };
     stopOasisPolling();
     showPageLoading();
 
@@ -5473,12 +5755,17 @@ async function openOasisTopic(topicId) {
 function showOasisTopicList() {
     stopOasisPolling();
     oasisCurrentTopicId = null;
+    oasisSwarmSelectedId = null;
+    oasisSwarmSelectedEdgeId = null;
+    oasisSwarmViewport = { scale: 1, x: 0, y: 0 };
     destroyOasisTownRuntime();
     document.getElementById('oasis-detail-view').style.display = 'none';
     document.getElementById('oasis-topic-list-view').style.display = 'flex';
+    renderOasisSwarmPanel(null);
     if (oasisTownModeEnabled) {
         renderOasisTownIdleState();
         updateOasisTownComposer(null);
+        updateOasisChatTownHud(null);
     }
     refreshOasisTopics();
 }
@@ -5638,8 +5925,8 @@ function updateOasisTownComposer(detail) {
             : 'Example: keep debating from cost, risk, and user experience.';
     } else {
         note.textContent = currentLang === 'zh-CN'
-            ? '当前没有选中运行中的 topic。直接发送会新开一个 OASIS 讨论，并在右侧打开详细发言流。'
-            : 'No live topic is selected. Submit here to start a fresh OASIS discussion on the right.';
+            ? '当前没有选中运行中的 topic。直接发送会新开一个 OASIS 讨论，并自动生成第一版 swarm graph。'
+            : 'No live topic is selected. Submit here to start a fresh OASIS discussion and auto-build a first swarm graph.';
         note.className = 'oasis-town-composer-note is-live';
         input.placeholder = currentLang === 'zh-CN'
             ? '例如：围绕这个想法拉起一场新的专家讨论'
@@ -5653,6 +5940,890 @@ function updateOasisTownComposer(detail) {
         : (isLive
             ? (currentLang === 'zh-CN' ? '推动发帖' : 'NUDGE')
             : (currentLang === 'zh-CN' ? '开启讨论' : 'START TOPIC'));
+}
+
+const OASIS_SWARM_COLORS = {
+    objective: { fill: '#f9c74f', stroke: '#f4a261', text: '#3a2300', icon: '🎯' },
+    agent: { fill: '#7dc8e3', stroke: '#4d7ea8', text: '#10213d', icon: '🧠' },
+    entity: { fill: '#8bd3a1', stroke: '#3d7a57', text: '#0e2a1b', icon: '◈' },
+    memory: { fill: '#cdb4db', stroke: '#7b5ea7', text: '#29143b', icon: '🗂' },
+    signal: { fill: '#f28482', stroke: '#b95f5f', text: '#3d1111', icon: '✦' },
+    scenario: { fill: '#f7d794', stroke: '#c78c3c', text: '#3f2700', icon: '⇢' },
+};
+
+function getCurrentOasisDetail() {
+    return _overviewDetailCache && _overviewDetailCache.topic_id === oasisCurrentTopicId
+        ? _overviewDetailCache
+        : null;
+}
+
+function setOasisSwarmFilter(filter) {
+    oasisSwarmFilter = filter || 'all';
+    renderOasisSwarmPanel(getCurrentOasisDetail());
+}
+
+function selectOasisSwarmNode(nodeId) {
+    oasisSwarmSelectedId = nodeId || null;
+    oasisSwarmSelectedEdgeId = null;
+    renderOasisSwarmPanel(getCurrentOasisDetail());
+}
+
+function selectOasisSwarmEdge(edgeId) {
+    oasisSwarmSelectedEdgeId = edgeId || null;
+    oasisSwarmSelectedId = null;
+    renderOasisSwarmPanel(getCurrentOasisDetail());
+}
+
+function clearOasisSwarmSelection() {
+    oasisSwarmSelectedId = null;
+    oasisSwarmSelectedEdgeId = null;
+    renderOasisSwarmPanel(getCurrentOasisDetail());
+}
+
+function toggleOasisSwarmEdgeLabels() {
+    oasisSwarmEdgeLabelsVisible = !oasisSwarmEdgeLabelsVisible;
+    localStorage.setItem('oasisSwarmEdgeLabelsVisible', oasisSwarmEdgeLabelsVisible ? '1' : '0');
+    renderOasisSwarmPanel(getCurrentOasisDetail());
+}
+
+function clampOasisSwarmScale(scale) {
+    return Math.max(0.72, Math.min(2.4, Number(scale || 1)));
+}
+
+function applyOasisSwarmViewportTransform() {
+    const viewport = document.querySelector('#oasis-swarm-canvas [data-oasis-swarm-viewport]');
+    if (!viewport) return;
+    viewport.setAttribute(
+        'transform',
+        `translate(${oasisSwarmViewport.x} ${oasisSwarmViewport.y}) scale(${oasisSwarmViewport.scale})`
+    );
+}
+
+function zoomOasisSwarm(delta) {
+    const nextScale = clampOasisSwarmScale(oasisSwarmViewport.scale + delta);
+    if (nextScale === oasisSwarmViewport.scale) return;
+    oasisSwarmViewport.scale = nextScale;
+    applyOasisSwarmViewportTransform();
+}
+
+function fitOasisSwarmViewport(graphState) {
+    if (!graphState?.nodes?.length) {
+        oasisSwarmViewport = { scale: 1, x: 0, y: 0 };
+        return oasisSwarmViewport;
+    }
+    const bounds = graphState.nodes.reduce((acc, node) => {
+        const halfW = (node.boxWidth || 96) / 2;
+        const halfH = (node.boxHeight || 44) / 2;
+        return {
+            minX: Math.min(acc.minX, node.x - halfW),
+            maxX: Math.max(acc.maxX, node.x + halfW),
+            minY: Math.min(acc.minY, node.y - halfH),
+            maxY: Math.max(acc.maxY, node.y + halfH),
+        };
+    }, { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
+    const padding = 36;
+    const boundsWidth = Math.max(240, bounds.maxX - bounds.minX);
+    const boundsHeight = Math.max(180, bounds.maxY - bounds.minY);
+    const scale = clampOasisSwarmScale(Math.min(
+        graphState.width / (boundsWidth + (padding * 2)),
+        graphState.height / (boundsHeight + (padding * 2)),
+        2.2
+    ));
+    const centerX = (bounds.minX + bounds.maxX) / 2;
+    const centerY = (bounds.minY + bounds.maxY) / 2;
+    oasisSwarmViewport = {
+        scale,
+        x: Math.round(((graphState.width / (2 * scale)) - centerX) * 10) / 10,
+        y: Math.round(((graphState.height / (2 * scale)) - centerY) * 10) / 10,
+    };
+    return oasisSwarmViewport;
+}
+
+function resetOasisSwarmViewport() {
+    fitOasisSwarmViewport(oasisSwarmGraphCache);
+    applyOasisSwarmViewportTransform();
+}
+
+function bindOasisSwarmCanvasInteractions(canvas) {
+    if (!canvas || canvas.dataset.boundSwarmCanvas === '1') return;
+    canvas.dataset.boundSwarmCanvas = '1';
+
+    let dragState = null;
+    const finishDrag = () => {
+        dragState = null;
+        canvas.classList.remove('is-panning');
+    };
+
+    canvas.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        if (event.target.closest('[data-swarm-node],[data-swarm-edge]')) return;
+        dragState = {
+            startX: event.clientX,
+            startY: event.clientY,
+            baseX: oasisSwarmViewport.x,
+            baseY: oasisSwarmViewport.y,
+        };
+        canvas.classList.add('is-panning');
+        if (typeof canvas.setPointerCapture === 'function') {
+            try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
+        }
+    });
+
+    canvas.addEventListener('pointermove', (event) => {
+        if (!dragState) return;
+        const scale = Math.max(oasisSwarmViewport.scale, 0.1);
+        oasisSwarmViewport.x = dragState.baseX + ((event.clientX - dragState.startX) / scale);
+        oasisSwarmViewport.y = dragState.baseY + ((event.clientY - dragState.startY) / scale);
+        applyOasisSwarmViewportTransform();
+    });
+
+    canvas.addEventListener('pointerup', finishDrag);
+    canvas.addEventListener('pointercancel', finishDrag);
+    canvas.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        zoomOasisSwarm(event.deltaY < 0 ? 0.12 : -0.12);
+    }, { passive: false });
+}
+
+function buildOasisSwarmActivityLookup(detail) {
+    const byKey = new Map();
+    const participants = collectOasisParticipants(detail);
+    participants.forEach((person) => {
+        const key = (person.name || '').trim().toLowerCase();
+        if (!key) return;
+        byKey.set(key, {
+            posts: Number(person.posts || 0),
+            events: Number(person.events || 0),
+            name: person.name || '',
+        });
+    });
+    return byKey;
+}
+
+function pickOasisSwarmActivity(node, detail, activityMap) {
+    if (!node || node.type !== 'agent') return { posts: 0, events: 0 };
+    const aliases = [node.label].concat(node.aliases || [], node.meta?.tag ? [node.meta.tag] : []);
+    for (const alias of aliases) {
+        const key = String(alias || '').trim().toLowerCase();
+        if (!key) continue;
+        const activity = activityMap.get(key);
+        if (activity) return activity;
+    }
+    return { posts: 0, events: 0 };
+}
+
+function clampOasisSwarmNumber(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+
+function oasisSwarmStableHash(value) {
+    return Array.from(String(value || '')).reduce((acc, ch) => ((acc * 33) + ch.charCodeAt(0)) >>> 0, 5381);
+}
+
+function oasisSwarmCharUnits(ch) {
+    if (!ch) return 0;
+    if (/\s/.test(ch)) return 0.36;
+    if (/[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]/.test(ch)) return 1.72;
+    if (/[A-Z]/.test(ch)) return 0.96;
+    if (/[a-z0-9]/.test(ch)) return 0.78;
+    return 1.04;
+}
+
+function measureOasisSwarmTextUnits(text) {
+    return Array.from(String(text || '')).reduce((sum, ch) => sum + oasisSwarmCharUnits(ch), 0);
+}
+
+function fitOasisSwarmLabelSegment(text, maxUnits) {
+    const chars = Array.from(String(text || ''));
+    let out = '';
+    let units = 0;
+    for (const ch of chars) {
+        const nextUnits = oasisSwarmCharUnits(ch);
+        if (out && units + nextUnits > maxUnits) break;
+        out += ch;
+        units += nextUnits;
+    }
+    return out || (chars[0] || '');
+}
+
+function truncateOasisSwarmLabelText(label, maxUnits) {
+    const value = String(label || '').trim() || 'Untitled';
+    const chars = Array.from(value);
+    const segment = fitOasisSwarmLabelSegment(value, Math.max(4.6, maxUnits - 1.2));
+    return segment.length < chars.length ? `${segment}…` : value;
+}
+
+function buildOasisSwarmNodeMetrics(node) {
+    const typeConfig = node.type === 'objective'
+        ? { radius: 17.5, maxUnits: 14.2, labelFontSize: 11.5, minLabelWidth: 68, maxLabelWidth: 150, labelGap: 16 }
+        : node.type === 'scenario'
+            ? { radius: 15.5, maxUnits: 12.4, labelFontSize: 10.8, minLabelWidth: 58, maxLabelWidth: 132, labelGap: 14 }
+            : node.type === 'agent'
+                ? { radius: 13.4, maxUnits: 11.3, labelFontSize: 10.2, minLabelWidth: 50, maxLabelWidth: 120, labelGap: 13 }
+                : { radius: 12.4, maxUnits: 10.4, labelFontSize: 9.8, minLabelWidth: 46, maxLabelWidth: 112, labelGap: 12 };
+    const labelText = truncateOasisSwarmLabelText(node.label, typeConfig.maxUnits);
+    const labelUnits = measureOasisSwarmTextUnits(labelText);
+    const labelWidth = Math.round(clampOasisSwarmNumber(18 + (labelUnits * 7.1), typeConfig.minLabelWidth, typeConfig.maxLabelWidth));
+    const labelHeight = Math.round(typeConfig.labelFontSize + 10);
+    const boxWidth = Math.round((typeConfig.radius * 2) + typeConfig.labelGap + labelWidth + 28);
+    const boxHeight = Math.round(Math.max((typeConfig.radius * 2) + 18, labelHeight + 14));
+    const collisionRadius = Math.sqrt(((boxWidth / 2) ** 2) + ((boxHeight / 2) ** 2)) + 14;
+    return {
+        ...node,
+        labelText,
+        labelUnits,
+        labelWidth,
+        labelHeight,
+        labelFontSize: typeConfig.labelFontSize,
+        baseRadius: typeConfig.radius,
+        labelGap: typeConfig.labelGap,
+        boxWidth,
+        boxHeight,
+        collisionRadius,
+    };
+}
+
+function applyOasisSwarmNodeGeometry(node) {
+    const degreeBoost = clampOasisSwarmNumber(Number(node.degree || 0), 0, 9) * 0.72;
+    const activityBoost = node.type === 'agent'
+        ? clampOasisSwarmNumber(((Number(node.activity?.posts || 0) + Number(node.activity?.events || 0)) / 9), 0, 2.8)
+        : 0;
+    const nodeRadius = Math.round((Number(node.baseRadius || 12.4) + degreeBoost + activityBoost) * 10) / 10;
+    const labelOffsetX = Math.round((nodeRadius + Number(node.labelGap || 12)) * 10) / 10;
+    const badgeValue = node.type === 'agent'
+        ? Math.min(99, Number(node.activity?.posts || 0) || Number(node.activity?.events || 0) || 0)
+        : 0;
+    const badgeRadius = badgeValue ? 8.5 : 0;
+    const boxWidth = Math.round((nodeRadius * 2) + labelOffsetX + Number(node.labelWidth || 72) + 18);
+    const boxHeight = Math.round(Math.max((nodeRadius * 2) + 18, Number(node.labelHeight || 20) + 12, badgeValue ? (nodeRadius * 2) + 24 : 0));
+    return {
+        ...node,
+        nodeRadius,
+        ringRadius: Math.round((nodeRadius + 5.5) * 10) / 10,
+        labelOffsetX,
+        badgeValue,
+        badgeRadius,
+        boxWidth,
+        boxHeight,
+        collisionRadius: Math.sqrt(((boxWidth / 2) ** 2) + ((boxHeight / 2) ** 2)) + 10,
+    };
+}
+
+function buildOasisSwarmClusterConfig(layout) {
+    return {
+        objective: { x: layout.width * 0.5, y: layout.height * 0.12, cols: 2, anchorStrength: 0.052 },
+        signal: { x: layout.width * 0.18, y: layout.height * 0.22, cols: 2, anchorStrength: 0.035 },
+        agent: { x: layout.width * 0.18, y: layout.height * 0.58, cols: 3, anchorStrength: 0.033 },
+        entity: { x: layout.width * 0.52, y: layout.height * 0.46, cols: 5, anchorStrength: 0.028 },
+        memory: { x: layout.width * 0.82, y: layout.height * 0.28, cols: 3, anchorStrength: 0.032 },
+        scenario: { x: layout.width * 0.54, y: layout.height * 0.82, cols: 3, anchorStrength: 0.04 },
+    };
+}
+
+function seedOasisSwarmCluster(items, cluster, layout) {
+    if (!items.length) return [];
+    const sorted = [...items].sort((a, b) =>
+        (Number(b.degree || 0) - Number(a.degree || 0))
+        || (measureOasisSwarmTextUnits(b.label) - measureOasisSwarmTextUnits(a.label))
+        || String(a.label || '').localeCompare(String(b.label || ''))
+    );
+    const cols = clampOasisSwarmNumber(Math.ceil(Math.sqrt(sorted.length)), 1, cluster.cols || 3);
+    const rows = Math.ceil(sorted.length / cols);
+    const widest = Math.max(...sorted.map((item) => item.boxWidth), 140);
+    const tallest = Math.max(...sorted.map((item) => item.boxHeight), 52);
+    const gapX = widest + 44;
+    const gapY = tallest + 34;
+    const boundsPad = 40;
+
+    return sorted.map((item, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const hash = oasisSwarmStableHash(item.id);
+        const jitterX = ((hash % 9) - 4) * 4;
+        const jitterY = (((Math.floor(hash / 9)) % 9) - 4) * 4;
+        const x = cluster.x + ((col - ((cols - 1) / 2)) * gapX) + jitterX;
+        const y = cluster.y + ((row - ((rows - 1) / 2)) * gapY) + jitterY;
+        return {
+            ...item,
+            anchorX: cluster.x,
+            anchorY: cluster.y,
+            anchorStrength: cluster.anchorStrength,
+            vx: 0,
+            vy: 0,
+            x: clampOasisSwarmNumber(x, (item.boxWidth / 2) + boundsPad, layout.width - (item.boxWidth / 2) - boundsPad),
+            y: clampOasisSwarmNumber(y, (item.boxHeight / 2) + boundsPad, layout.height - (item.boxHeight / 2) - boundsPad),
+        };
+    });
+}
+
+function settleOasisSwarmCollisions(nodes, layout) {
+    const boundsPad = 40;
+    for (let pass = 0; pass < 10; pass += 1) {
+        let moved = false;
+        for (let i = 0; i < nodes.length; i += 1) {
+            for (let j = i + 1; j < nodes.length; j += 1) {
+                const a = nodes[i];
+                const b = nodes[j];
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                const overlapX = ((a.boxWidth + b.boxWidth) / 2) + 16 - Math.abs(dx);
+                const overlapY = ((a.boxHeight + b.boxHeight) / 2) + 14 - Math.abs(dy);
+                if (overlapX <= 0 || overlapY <= 0) continue;
+                moved = true;
+                if (!dx && !dy) {
+                    const hash = oasisSwarmStableHash(`${a.id}:${b.id}`);
+                    dx = ((hash % 7) - 3) || 1;
+                    dy = (((Math.floor(hash / 7)) % 7) - 3) || -1;
+                }
+                if (overlapX < overlapY) {
+                    const dir = dx >= 0 ? 1 : -1;
+                    const shift = overlapX / 2;
+                    a.x -= dir * shift;
+                    b.x += dir * shift;
+                } else {
+                    const dir = dy >= 0 ? 1 : -1;
+                    const shift = overlapY / 2;
+                    a.y -= dir * shift;
+                    b.y += dir * shift;
+                }
+            }
+        }
+        nodes.forEach((node) => {
+            node.x = clampOasisSwarmNumber(node.x, (node.boxWidth / 2) + boundsPad, layout.width - (node.boxWidth / 2) - boundsPad);
+            node.y = clampOasisSwarmNumber(node.y, (node.boxHeight / 2) + boundsPad, layout.height - (node.boxHeight / 2) - boundsPad);
+        });
+        if (!moved) break;
+    }
+}
+
+function runOasisSwarmForceLayout(nodes, edges, layout) {
+    const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+    const links = edges
+        .map((edge) => ({ edge, source: nodeMap.get(edge.source), target: nodeMap.get(edge.target) }))
+        .filter((item) => item.source && item.target);
+    const iterations = clampOasisSwarmNumber(120 + (nodes.length * 4), 140, 280);
+    const boundsPad = 40;
+
+    for (let iter = 0; iter < iterations; iter += 1) {
+        const cooling = 1 - (iter / iterations);
+        nodes.forEach((node) => {
+            node.vx = (node.vx || 0) * 0.78;
+            node.vy = (node.vy || 0) * 0.78;
+            const anchorPull = (node.anchorStrength || 0.03) * (0.9 + (cooling * 0.8));
+            node.vx += (node.anchorX - node.x) * anchorPull;
+            node.vy += (node.anchorY - node.y) * anchorPull;
+        });
+
+        links.forEach(({ edge, source, target }) => {
+            let dx = target.x - source.x;
+            let dy = target.y - source.y;
+            let dist = Math.hypot(dx, dy);
+            if (!dist) {
+                dist = 0.001;
+                dx = 0.001;
+                dy = 0;
+            }
+            const desired = Math.max(
+                108,
+                (source.collisionRadius * 0.66)
+                + (target.collisionRadius * 0.66)
+                + (source.type === target.type ? 22 : 42)
+                + ((1 - clampOasisSwarmNumber(edge.weight || 0.55, 0.15, 1)) * 18)
+            );
+            const spring = (dist - desired) * 0.0032;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            source.vx += nx * spring;
+            source.vy += ny * spring;
+            target.vx -= nx * spring;
+            target.vy -= ny * spring;
+        });
+
+        for (let i = 0; i < nodes.length; i += 1) {
+            for (let j = i + 1; j < nodes.length; j += 1) {
+                const a = nodes[i];
+                const b = nodes[j];
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                let dist = Math.hypot(dx, dy);
+                if (!dist) {
+                    const hash = oasisSwarmStableHash(`${a.id}-${b.id}-${iter}`);
+                    dx = ((hash % 7) - 3) || 1;
+                    dy = (((Math.floor(hash / 7)) % 7) - 3) || -1;
+                    dist = Math.hypot(dx, dy);
+                }
+                const minDist = a.collisionRadius + b.collisionRadius + 10;
+                let force = 0;
+                if (dist < minDist) {
+                    force = (minDist - dist) * 0.12;
+                } else {
+                    const repelRange = minDist * 1.78;
+                    if (dist < repelRange) {
+                        force = ((repelRange - dist) / repelRange) * 2.15 * (0.45 + cooling);
+                    }
+                }
+                if (!force) continue;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                a.vx -= nx * force;
+                a.vy -= ny * force;
+                b.vx += nx * force;
+                b.vy += ny * force;
+            }
+        }
+
+        nodes.forEach((node) => {
+            node.vx = clampOasisSwarmNumber(node.vx, -18, 18);
+            node.vy = clampOasisSwarmNumber(node.vy, -18, 18);
+            node.x = clampOasisSwarmNumber(node.x + node.vx, (node.boxWidth / 2) + boundsPad, layout.width - (node.boxWidth / 2) - boundsPad);
+            node.y = clampOasisSwarmNumber(node.y + node.vy, (node.boxHeight / 2) + boundsPad, layout.height - (node.boxHeight / 2) - boundsPad);
+        });
+    }
+
+    settleOasisSwarmCollisions(nodes, layout);
+    return nodes.map((node) => ({
+        ...node,
+        x: Math.round(node.x * 10) / 10,
+        y: Math.round(node.y * 10) / 10,
+    }));
+}
+
+function buildOasisSwarmGraph(detail) {
+    const swarm = detail?.swarm || {};
+    const rawNodes = Array.isArray(swarm?.graph?.nodes) ? swarm.graph.nodes : [];
+    const rawEdges = Array.isArray(swarm?.graph?.edges) ? swarm.graph.edges : [];
+    if (!rawNodes.length) return null;
+
+    const layout = {
+        width: Math.round(clampOasisSwarmNumber(1160 + (rawNodes.length * 18) + (rawEdges.length * 2.8), 1180, 2140)),
+        height: Math.round(clampOasisSwarmNumber(700 + (rawNodes.length * 12) + (rawEdges.length * 1.6), 760, 1420)),
+    };
+
+    const activityMap = buildOasisSwarmActivityLookup(detail);
+    const nodes = rawNodes.map((node) => {
+        const type = node?.type || 'entity';
+        const palette = OASIS_SWARM_COLORS[type] || OASIS_SWARM_COLORS.entity;
+        const activity = pickOasisSwarmActivity(node, detail, activityMap);
+        const meta = node?.meta && typeof node.meta === 'object' ? node.meta : {};
+        return buildOasisSwarmNodeMetrics({
+            id: String(node.id || ''),
+            label: String(node.label || node.id || ''),
+            type,
+            summary: String(node.summary || ''),
+            aliases: Array.isArray(node.aliases) ? node.aliases : [],
+            fullText: String(node.full_text || meta.full_text || ''),
+            meta,
+            fill: palette.fill,
+            stroke: palette.stroke,
+            text: palette.text,
+            icon: palette.icon,
+            activity,
+        });
+    });
+
+    const nodeIdSet = new Set(nodes.map((node) => node.id));
+    const edges = rawEdges
+        .map((edge, idx) => ({
+            id: String(edge?.id || `edge-${idx + 1}`),
+            source: String(edge?.source || ''),
+            target: String(edge?.target || ''),
+            label: String(edge?.label || edge?.kind || 'links'),
+            kind: String(edge?.kind || 'links'),
+            weight: Number(edge?.weight || 0.55),
+            summary: String(edge?.summary || ''),
+        }))
+        .filter((edge) => nodeIdSet.has(edge.source) && nodeIdSet.has(edge.target));
+    const degreeMap = new Map();
+    edges.forEach((edge) => {
+        degreeMap.set(edge.source, (degreeMap.get(edge.source) || 0) + 1);
+        degreeMap.set(edge.target, (degreeMap.get(edge.target) || 0) + 1);
+    });
+
+    const positionedNodes = nodes.map((node) => applyOasisSwarmNodeGeometry({
+        ...node,
+        degree: degreeMap.get(node.id) || 0,
+    }));
+
+    const groups = {
+        objective: positionedNodes.filter((node) => node.type === 'objective'),
+        signal: positionedNodes.filter((node) => node.type === 'signal'),
+        agent: positionedNodes.filter((node) => node.type === 'agent'),
+        entity: positionedNodes.filter((node) => node.type === 'entity'),
+        memory: positionedNodes.filter((node) => node.type === 'memory'),
+        scenario: positionedNodes.filter((node) => node.type === 'scenario'),
+    };
+    const clusters = buildOasisSwarmClusterConfig(layout);
+    const seeded = [
+        ...seedOasisSwarmCluster(groups.objective, clusters.objective, layout),
+        ...seedOasisSwarmCluster(groups.signal, clusters.signal, layout),
+        ...seedOasisSwarmCluster(groups.agent, clusters.agent, layout),
+        ...seedOasisSwarmCluster(groups.entity, clusters.entity, layout),
+        ...seedOasisSwarmCluster(groups.memory, clusters.memory, layout),
+        ...seedOasisSwarmCluster(groups.scenario, clusters.scenario, layout),
+    ];
+    const placed = runOasisSwarmForceLayout(seeded, edges, layout);
+
+    const nodeMap = new Map(placed.map((node) => [node.id, node]));
+
+    return {
+        swarm,
+        width: layout.width,
+        height: layout.height,
+        nodes: placed,
+        edges,
+        nodeMap,
+        edgeMap: new Map(edges.map((edge) => [edge.id, edge])),
+    };
+}
+
+function buildOasisSwarmNodeSvg(node, selected, muted) {
+    const radius = node.nodeRadius || node.baseRadius || 12.4;
+    const ringRadius = node.ringRadius || (radius + 5.5);
+    const opacity = muted ? 0.28 : 1;
+    const shadowId = selected ? 'oasisSwarmGlow' : 'oasisSwarmShadow';
+    const labelX = node.x + (node.labelOffsetX || (radius + 12));
+    const labelY = node.y + ((node.labelFontSize || 10) * 0.34);
+    const labelFill = selected ? '#fff6bf' : '#fff1e8';
+    const labelStroke = selected ? 'rgba(92,68,10,0.92)' : 'rgba(8,12,26,0.9)';
+    const badge = node.badgeValue
+        ? `<g opacity="${opacity}">
+            <circle cx="${node.x + (radius * 0.7)}" cy="${node.y - (radius * 0.74)}" r="${node.badgeRadius || 8.5}" fill="#111827" stroke="#fff1e8" stroke-width="1.4"></circle>
+            <text x="${node.x + (radius * 0.7)}" y="${node.y - (radius * 0.74) + 2.8}" text-anchor="middle" font-size="7.2" font-weight="700" fill="#fff1e8">${node.badgeValue}</text>
+        </g>`
+        : '';
+    const selectedHalo = selected
+        ? `<circle cx="${node.x}" cy="${node.y}" r="${ringRadius}" fill="rgba(249,199,79,0.12)" stroke="rgba(249,199,79,0.88)" stroke-width="2"></circle>`
+        : '';
+    const outlineStroke = selected ? '#f9c74f' : 'rgba(255,241,232,0.3)';
+    return `
+        <g data-swarm-node="${escapeHtml(node.id)}" onclick="selectOasisSwarmNode('${escapeHtml(node.id)}')" style="cursor:pointer;opacity:${opacity};">
+            ${selectedHalo}
+            <circle cx="${node.x}" cy="${node.y}" r="${radius + 1.4}" fill="rgba(255,255,255,0.04)" stroke="${outlineStroke}" stroke-width="${selected ? 2.4 : 1.4}"></circle>
+            <circle cx="${node.x}" cy="${node.y}" r="${radius}" fill="${node.fill}" stroke="${node.stroke}" stroke-width="${selected ? 2.7 : 2.1}" filter="url(#${shadowId})"></circle>
+            <text x="${labelX}" y="${labelY}" text-anchor="start" font-size="${node.labelFontSize || 10}" font-weight="${selected ? 700 : 600}" fill="${labelFill}" stroke="${labelStroke}" stroke-width="2.6" paint-order="stroke fill" stroke-linejoin="round">${escapeHtml(node.labelText || node.label || '')}</text>
+            ${badge}
+        </g>
+    `;
+}
+
+function buildOasisSwarmEdgeSvg(edge, graphState, muted, selected) {
+    const source = graphState.nodeMap.get(edge.source);
+    const target = graphState.nodeMap.get(edge.target);
+    if (!source || !target) return '';
+    const opacity = muted ? 0.12 : Math.max(0.22, Math.min(0.9, edge.weight));
+    const ctrlX = (source.x + target.x) / 2;
+    const ctrlY = (source.y + target.y) / 2 + (source.type === target.type ? -34 : -10);
+    const path = `M ${source.x} ${source.y} Q ${ctrlX} ${ctrlY} ${target.x} ${target.y}`;
+    const labelX = ctrlX;
+    const labelY = ctrlY - 8;
+    const stroke = selected ? '#f9c74f' : '#c2c3c7';
+    const strokeWidth = selected ? (2.6 + (edge.weight || 0.5) * 2.4) : (1.2 + (edge.weight || 0.5) * 1.9);
+    return `
+        <g opacity="${opacity}">
+            <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" marker-end="url(#oasisSwarmArrow)"></path>
+            <path data-swarm-edge="${escapeHtml(edge.id)}" d="${path}" fill="none" stroke="transparent" stroke-width="18" onclick="selectOasisSwarmEdge('${escapeHtml(edge.id)}')"></path>
+            ${oasisSwarmEdgeLabelsVisible
+                ? `<text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="8" fill="#fff1e8">${escapeHtml((edge.label || '').slice(0, 18))}</text>`
+                : ''}
+        </g>
+    `;
+}
+
+function renderOasisSwarmDetail(detail, graphState) {
+    const swarm = graphState?.swarm || {};
+    const detailEl = document.getElementById('oasis-swarm-detail');
+    const summaryEl = document.getElementById('oasis-swarm-summary');
+    const refreshBtn = document.getElementById('oasis-swarm-refresh-btn');
+    const labelsBtn = document.getElementById('oasis-swarm-labels-btn');
+    const titleEl = document.getElementById('oasis-swarm-title');
+    if (!detailEl || !summaryEl || !refreshBtn || !titleEl) return;
+
+    refreshBtn.disabled = !detail?.topic_id || oasisSwarmRefreshing || swarm.status === 'pending';
+    refreshBtn.textContent = oasisSwarmRefreshing || swarm.status === 'pending'
+        ? 'FORGING'
+        : 'REFORGE';
+    if (labelsBtn) {
+        labelsBtn.classList.toggle('is-active', oasisSwarmEdgeLabelsVisible);
+        labelsBtn.textContent = oasisSwarmEdgeLabelsVisible ? 'LABELS ON' : 'LABELS OFF';
+    }
+
+    titleEl.textContent = swarm.status === 'pending'
+        ? (currentLang === 'zh-CN' ? 'Swarm Graph 生成中' : 'Swarm Graph Forging')
+        : (currentLang === 'zh-CN' ? 'Swarm Graph' : 'Swarm Graph');
+
+    const chips = [
+        `${swarm.mode || 'prediction'}`.toUpperCase(),
+        `${(graphState?.nodes || []).length} NODES`,
+        `${(graphState?.edges || []).length} EDGES`,
+        ...(Array.isArray(swarm?.graphrag?.collections) ? swarm.graphrag.collections.slice(0, 2).map((item) => `MEM:${item}`) : []),
+    ];
+    summaryEl.innerHTML = chips
+        .map((chip) => `<span class="oasis-swarm-summary-chip">${escapeHtml(chip)}</span>`)
+        .join('');
+
+    const selectedNode = oasisSwarmSelectedId && graphState?.nodeMap?.has(oasisSwarmSelectedId)
+        ? graphState.nodeMap.get(oasisSwarmSelectedId)
+        : null;
+    const selectedEdge = !selectedNode && oasisSwarmSelectedEdgeId && graphState?.edgeMap?.has(oasisSwarmSelectedEdgeId)
+        ? graphState.edgeMap.get(oasisSwarmSelectedEdgeId)
+        : null;
+    if (!selectedNode && !selectedEdge) {
+        const scenarios = Array.isArray(swarm.scenarios) ? swarm.scenarios.slice(0, 2) : [];
+        const nudges = Array.isArray(swarm.nudges) ? swarm.nudges.slice(0, 2) : [];
+        const signals = Array.isArray(swarm.signals) ? swarm.signals.slice(0, 2) : [];
+        detailEl.innerHTML = `
+            <div class="oasis-swarm-detail-title">${escapeHtml(swarm.summary || '')}</div>
+            <div class="oasis-swarm-detail-copy">${escapeHtml(swarm.prediction || '')}</div>
+            <div class="oasis-swarm-detail-list">
+                <span>${currentLang === 'zh-CN' ? '提示' : 'Hint'}: ${currentLang === 'zh-CN' ? '拖动画布平移，滚轮或按钮缩放，点击节点或连线查看细节。' : 'Drag to pan, use wheel or buttons to zoom, and click a node or link for details.'}</span>
+                ${signals.map((item) => `<span>✦ ${escapeHtml(item)}</span>`).join('')}
+                ${scenarios.map((item) => `<span>⇢ ${escapeHtml(item.label || '')}: ${escapeHtml(item.summary || '')}</span>`).join('')}
+                ${nudges.map((item) => `<span>🧪 ${escapeHtml(item)}</span>`).join('')}
+            </div>
+        `;
+        return;
+    }
+
+    if (selectedEdge) {
+        const source = graphState.nodeMap.get(selectedEdge.source);
+        const target = graphState.nodeMap.get(selectedEdge.target);
+        detailEl.innerHTML = `
+            <div class="oasis-swarm-detail-title">⇢ ${escapeHtml(source?.label || selectedEdge.source)} → ${escapeHtml(target?.label || selectedEdge.target)}</div>
+            <div class="oasis-swarm-detail-copy">${escapeHtml(selectedEdge.summary || selectedEdge.label || '')}</div>
+            <div class="oasis-swarm-detail-list">
+                <span>${currentLang === 'zh-CN' ? '关系' : 'Relation'}: ${escapeHtml(selectedEdge.label || selectedEdge.kind || 'links')}</span>
+                <span>${currentLang === 'zh-CN' ? '类型' : 'Kind'}: ${escapeHtml(selectedEdge.kind || 'links')}</span>
+                <span>${currentLang === 'zh-CN' ? '强度' : 'Weight'}: ${escapeHtml(String(selectedEdge.weight || 0))}</span>
+                ${source ? `<span>${currentLang === 'zh-CN' ? '起点' : 'Source'}: ${escapeHtml(source.label)}</span>` : ''}
+                ${target ? `<span>${currentLang === 'zh-CN' ? '终点' : 'Target'}: ${escapeHtml(target.label)}</span>` : ''}
+            </div>
+        `;
+        return;
+    }
+
+    const connected = graphState.edges
+        .filter((edge) => edge.source === selectedNode.id || edge.target === selectedNode.id)
+        .map((edge) => {
+            const otherId = edge.source === selectedNode.id ? edge.target : edge.source;
+            return graphState.nodeMap.get(otherId)?.label || otherId;
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+    const metaPairs = Object.entries(selectedNode.meta || {})
+        .filter(([key]) => key !== 'full_text')
+        .slice(0, 3);
+    const activityText = selectedNode.type === 'agent'
+        ? `${currentLang === 'zh-CN' ? '发言' : 'posts'} ${selectedNode.activity.posts || 0} · ${currentLang === 'zh-CN' ? '调度' : 'events'} ${selectedNode.activity.events || 0}`
+        : '';
+    const detailCopy = selectedNode.fullText || selectedNode.summary || '';
+    detailEl.innerHTML = `
+        <div class="oasis-swarm-detail-title">${selectedNode.icon} ${escapeHtml(selectedNode.label)}</div>
+        <div class="oasis-swarm-detail-copy">${escapeHtml(detailCopy)}</div>
+        <div class="oasis-swarm-detail-list">
+            <span>${currentLang === 'zh-CN' ? '类型' : 'Type'}: ${escapeHtml(selectedNode.type)}</span>
+            ${activityText ? `<span>${escapeHtml(activityText)}</span>` : ''}
+            ${connected.map((item) => `<span>${currentLang === 'zh-CN' ? '连接' : 'Links'}: ${escapeHtml(item)}</span>`).join('')}
+            ${metaPairs.map(([key, value]) => `<span>${escapeHtml(key)}: ${escapeHtml(String(value))}</span>`).join('')}
+        </div>
+    `;
+}
+
+function renderOasisReport(detail) {
+    const answerEl = document.getElementById('oasis-report-answer');
+    const askBtn = document.getElementById('oasis-report-ask-btn');
+    if (!answerEl || !askBtn) return;
+
+    askBtn.disabled = oasisReportLoading || !detail?.topic_id;
+    askBtn.textContent = oasisReportLoading ? 'THINKING' : 'EXPLAIN';
+
+    if (!detail?.topic_id) {
+        answerEl.innerHTML = `
+            <div class="oasis-report-placeholder">
+                ${currentLang === 'zh-CN'
+                    ? '切到 Town Mode 并打开一个讨论后，这里会显示 ReportAgent 的解释工作台。'
+                    : 'Open a discussion in Town Mode to use the ReportAgent workbench here.'}
+            </div>
+        `;
+        return;
+    }
+
+    const report = detail?.topic_id ? oasisReportCache.get(detail.topic_id) : null;
+    const provider = detail?.swarm?.graphrag?.provider || 'local';
+    const memoryCount = Number(detail?.swarm?.graphrag?.memory_count || 0);
+    if (!report) {
+        answerEl.innerHTML = `
+            <div class="oasis-report-placeholder">
+                ${currentLang === 'zh-CN'
+                    ? `向 ReportAgent 提问“为什么这么预测”，它会只基于图谱记忆回答。当前 provider: ${escapeHtml(provider)}，已累计 ${memoryCount} 条长期记忆。`
+                    : `Ask ReportAgent why the prediction leans this way. It answers from graph memory only. Provider: ${escapeHtml(provider)}, memories: ${memoryCount}.`}
+            </div>
+        `;
+        return;
+    }
+
+    const because = Array.isArray(report.because) ? report.because : [];
+    const watchouts = Array.isArray(report.watchouts) ? report.watchouts : [];
+    const evidence = Array.isArray(report.evidence) ? report.evidence.slice(0, 6) : [];
+    answerEl.innerHTML = `
+        <div class="oasis-report-answer-main">${escapeHtml(report.answer || '')}</div>
+        <div class="oasis-report-answer-label">${currentLang === 'zh-CN' ? '因为' : 'Because'}</div>
+        <div class="oasis-report-answer-list">
+            ${because.map((item) => `<span>• ${escapeHtml(item)}</span>`).join('')}
+        </div>
+        ${watchouts.length ? `
+            <div class="oasis-report-answer-label">${currentLang === 'zh-CN' ? '监测点' : 'Watchouts'}</div>
+            <div class="oasis-report-answer-list">
+                ${watchouts.map((item) => `<span>• ${escapeHtml(item)}</span>`).join('')}
+            </div>
+        ` : ''}
+        ${evidence.length ? `
+            <div class="oasis-report-answer-label">${currentLang === 'zh-CN' ? '证据' : 'Evidence'}</div>
+            <div class="oasis-report-evidence-wrap">
+                ${evidence.map((item) => `
+                    <span class="oasis-report-evidence">
+                        <span class="oasis-report-evidence-kind">${escapeHtml(String(item.kind || '').toUpperCase())}</span>
+                        <span>${escapeHtml(item.title || item.snippet || '')}</span>
+                    </span>
+                `).join('')}
+            </div>
+        ` : ''}
+    `;
+}
+
+function renderOasisSwarmPanel(detail) {
+    const panel = document.getElementById('oasis-swarm-panel');
+    const canvas = document.getElementById('oasis-swarm-canvas');
+    if (!panel || !canvas) return;
+
+    const graphState = buildOasisSwarmGraph(detail);
+    oasisSwarmGraphCache = graphState;
+    panel.style.display = 'block';
+    bindOasisSwarmCanvasInteractions(canvas);
+
+    const filter = oasisSwarmFilter || 'all';
+    ['all', 'agent', 'entity', 'memory', 'scenario'].forEach((name) => {
+        const btn = document.getElementById(`oasis-swarm-filter-${name}`);
+        if (btn) btn.classList.toggle('is-active', filter === name);
+    });
+
+    if (!graphState || !graphState.nodes.length) {
+        canvas.innerHTML = `<div class="oasis-swarm-empty">${currentLang === 'zh-CN' ? 'Town Graph 正在准备中，或当前还没有可视化节点。' : 'Town graph is still preparing, or there are no visual nodes yet.'}</div>`;
+        renderOasisSwarmDetail(detail || {}, {
+            swarm: detail?.swarm || {},
+            nodes: [],
+            edges: [],
+            nodeMap: new Map(),
+            edgeMap: new Map(),
+        });
+        renderOasisReport(detail || null);
+        return;
+    }
+
+    if (oasisSwarmSelectedId && !graphState.nodeMap.has(oasisSwarmSelectedId)) {
+        oasisSwarmSelectedId = null;
+    }
+    if (oasisSwarmSelectedEdgeId && !graphState.edgeMap.has(oasisSwarmSelectedEdgeId)) {
+        oasisSwarmSelectedEdgeId = null;
+    }
+
+    const svg = `
+        <svg viewBox="0 0 ${graphState.width} ${graphState.height}" role="img" aria-label="OASIS swarm graph">
+            <defs>
+                <marker id="oasisSwarmArrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+                    <path d="M0,0 L10,5 L0,10 Z" fill="#c2c3c7"></path>
+                </marker>
+                <filter id="oasisSwarmShadow" x="-50%" y="-50%" width="200%" height="200%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.35)"></feDropShadow>
+                </filter>
+                <filter id="oasisSwarmGlow" x="-80%" y="-80%" width="260%" height="260%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="rgba(249,199,79,0.55)"></feDropShadow>
+                </filter>
+            </defs>
+            <rect x="0" y="0" width="${graphState.width}" height="${graphState.height}" fill="transparent" onclick="clearOasisSwarmSelection()"></rect>
+            <g data-oasis-swarm-viewport>
+                ${graphState.edges.map((edge) => {
+                    const source = graphState.nodeMap.get(edge.source);
+                    const target = graphState.nodeMap.get(edge.target);
+                    const muted = filter !== 'all' && source?.type !== filter && target?.type !== filter;
+                    return buildOasisSwarmEdgeSvg(edge, graphState, muted, oasisSwarmSelectedEdgeId === edge.id);
+                }).join('')}
+                ${graphState.nodes.map((node) => buildOasisSwarmNodeSvg(
+                    node,
+                    oasisSwarmSelectedId === node.id,
+                    filter !== 'all' && node.type !== filter,
+                )).join('')}
+            </g>
+        </svg>
+    `;
+    canvas.innerHTML = svg;
+    if (oasisSwarmViewport.scale === 1 && oasisSwarmViewport.x === 0 && oasisSwarmViewport.y === 0) {
+        fitOasisSwarmViewport(graphState);
+    }
+    applyOasisSwarmViewportTransform();
+    renderOasisSwarmDetail(detail, graphState);
+    renderOasisReport(detail);
+}
+
+async function refreshOasisSwarm(topicId = oasisCurrentTopicId) {
+    if (!topicId) return;
+    oasisSwarmRefreshing = true;
+    const detail = getCurrentOasisDetail();
+    if (detail?.swarm) {
+        detail.swarm.status = 'pending';
+        renderOasisSwarmPanel(detail);
+    }
+    try {
+        const resp = await fetch(`/proxy_oasis/topics/${topicId}/swarm/refresh`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(data.error || data.detail || data.message || `HTTP ${resp.status}`);
+        }
+        await loadTopicDetail(topicId);
+    } catch (e) {
+        alert((currentLang === 'zh-CN' ? 'Swarm Graph 刷新失败' : 'Swarm graph refresh failed') + ': ' + e.message);
+    } finally {
+        oasisSwarmRefreshing = false;
+        const latest = getCurrentOasisDetail();
+        if (latest) renderOasisSwarmPanel(latest);
+    }
+}
+
+async function askOasisReport(topicId = oasisCurrentTopicId) {
+    if (!topicId) return;
+    const inputEl = document.getElementById('oasis-report-input');
+    const question = String(inputEl?.value || '').trim();
+    if (!question) {
+        alert(currentLang === 'zh-CN' ? '先输入你想追问的解释问题' : 'Enter a report question first');
+        return;
+    }
+    const detail = getCurrentOasisDetail();
+    oasisReportLoading = true;
+    if (detail) renderOasisReport(detail);
+    try {
+        const resp = await fetch(`/proxy_oasis/topics/${topicId}/report/ask`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question, limit: 8 }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            throw new Error(data.error || data.detail || data.message || `HTTP ${resp.status}`);
+        }
+        oasisReportCache.set(topicId, data);
+    } catch (e) {
+        alert((currentLang === 'zh-CN' ? 'ReportAgent 提问失败' : 'ReportAgent failed') + ': ' + e.message);
+    } finally {
+        oasisReportLoading = false;
+        const latest = getCurrentOasisDetail();
+        if (latest) renderOasisReport(latest);
+    }
+}
+
+function handleOasisReportComposerKeydown(event) {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        askOasisReport();
+    }
 }
 
 function renderTopicDetail(detail) {
@@ -5669,6 +6840,8 @@ function renderTopicDetail(detail) {
     updateOasisTownComposer(detail);
     updateOasisChatTownHud(detail);
     syncOasisTownRuntime(detail);
+    renderOasisSwarmPanel(detail);
+    applyOasisTownWorkspaceView();
 
     // Render action buttons in detail header
     const actionsEl = document.getElementById('oasis-detail-actions');
@@ -5982,6 +7155,8 @@ async function createOasisTopicFromTownPrompt(question) {
             max_rounds: 5,
             discussion: true,
             schedule_yaml: buildTownQuickStartYaml(tags),
+            autogen_swarm: true,
+            swarm_mode: 'prediction',
         }),
     });
     const data = await resp.json().catch(() => ({}));

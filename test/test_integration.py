@@ -37,8 +37,12 @@ class FrontendIntegrationTests(unittest.TestCase):
         html = response.get_data(as_text=True)
 
         self.assertEqual(response.status_code, 200)
+        self.assertIn('class="page-tab active" id="tab-chat"', html)
+        self.assertIn('id="page-chat" class="chat-page" style="display:flex;"', html)
         self.assertIn('id="tab-orchestrate"', html)
         self.assertIn('id="settings-modal"', html)
+        self.assertIn('id="oasis-chat-workspace-switcher"', html)
+        self.assertIn('id="oasis-chat-graph-host"', html)
         self.assertIn("/static/js/orchestration.js", html)
         self.assertIn("/static/js/tinyfish-live-shared.js", html)
 
@@ -151,6 +155,36 @@ class FrontendIntegrationTests(unittest.TestCase):
             model="gpt-5.4",
             provider="openai",
         )
+
+    def test_save_current_user_password_persists_hashed_credential(self):
+        captured = {}
+
+        def _capture_write(users):
+            captured["users"] = dict(users)
+
+        with mock.patch.object(front, "_load_users_json", return_value={}), mock.patch.object(
+            front, "_write_users_json", side_effect=_capture_write
+        ) as mock_write:
+            response = self.client.post(
+                "/api/current_user/password",
+                json={"password": "temporary-secret"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {
+                "ok": True,
+                "user_id": "integration-user",
+                "status": "created",
+                "has_password": True,
+            },
+        )
+        self.assertEqual(
+            captured["users"],
+            {"integration-user": front._hash_password("temporary-secret")},
+        )
+        mock_write.assert_called_once()
 
 
 if __name__ == "__main__":

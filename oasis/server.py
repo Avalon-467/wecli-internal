@@ -84,6 +84,7 @@ from oasis.models import (
     AgentCallbackRequest,
     CreateTopicRequest,
     ManualPostRequest,
+    ReportAskRequest,
     TopicDetail,
     TopicSummary,
     PostInfo,
@@ -93,6 +94,8 @@ from oasis.models import (
 from oasis.forum import DiscussionForum
 from oasis.engine import DiscussionEngine
 from oasis.experts import _apply_response
+from oasis.graph_memory import get_graph_memory_service
+from oasis.swarm_engine import build_pending_swarm, generate_swarm_blueprint
 from oasis.openclaw_cli import (
     build_agent_detail as _build_agent_detail_helper,
     fetch_openclaw_channels as _fetch_openclaw_channels_helper,
@@ -115,6 +118,7 @@ except Exception:
 discussions: dict[str, DiscussionForum] = {}
 engines: dict[str, DiscussionEngine] = {}
 tasks: dict[str, asyncio.Task] = {}
+swarm_tasks: dict[str, asyncio.Task] = {}
 
 # --- Skills cache ---
 _openclaw_skills_cache: dict = {}
@@ -199,6 +203,68 @@ def _check_owner(forum: DiscussionForum, user_id: str):
         raise HTTPException(403, "You do not own this discussion")
 
 
+async def _sync_post_to_graph(forum: DiscussionForum, post):
+    graph_memory = await get_graph_memory_service()
+    await graph_memory.ingest_post(forum, post)
+
+
+async def _sync_event_to_graph(forum: DiscussionForum, event):
+    graph_memory = await get_graph_memory_service()
+    await graph_memory.ingest_timeline_event(forum, event)
+
+
+def _attach_forum_runtime(forum: DiscussionForum):
+    forum.register_post_hook(_sync_post_to_graph)
+    forum.register_event_hook(_sync_event_to_graph)
+
+
+async def _generate_swarm_for_topic(topic_id: str):
+    """后台生成或刷新 topic 的 swarm / GraphRAG 蓝图。"""
+    forum = discussions.get(topic_id)
+    if not forum:
+        return
+    graph_memory = await get_graph_memory_service()
+
+    try:
+        posts = [p.to_dict() for p in (await forum.browse())]
+        timeline = [e.to_dict() for e in forum.timeline]
+        swarm = await asyncio.to_thread(
+            generate_swarm_blueprint,
+            forum.question,
+            user_id=forum.user_id,
+            team=forum.team,
+            schedule_yaml=forum.schedule_yaml,
+            posts=posts,
+            timeline=timeline,
+            conclusion=forum.conclusion or "",
+            mode=forum.swarm_mode or "prediction",
+        )
+        forum.swarm = await graph_memory.sync_blueprint(forum, swarm)
+    except Exception as exc:
+        error_swarm = forum.swarm or build_pending_swarm(
+            forum.question,
+            user_id=forum.user_id,
+            team=forum.team,
+            schedule_yaml=forum.schedule_yaml,
+            mode=forum.swarm_mode or "prediction",
+        )
+        error_swarm["status"] = "error"
+        error_swarm["source"] = error_swarm.get("source") or "scaffold"
+        error_swarm["summary"] = "Swarm blueprint generation failed; keeping the last scaffold."
+        error_swarm["error"] = str(exc)
+        forum.swarm = await graph_memory.sync_blueprint(forum, error_swarm)
+    finally:
+        forum.save()
+        swarm_tasks.pop(topic_id, None)
+
+
+def _schedule_swarm_generation(topic_id: str):
+    existing = swarm_tasks.get(topic_id)
+    if existing and not existing.done():
+        existing.cancel()
+    swarm_tasks[topic_id] = asyncio.create_task(_generate_swarm_for_topic(topic_id))
+
+
 # --- Lifespan ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -208,8 +274,14 @@ async def lifespan(app: FastAPI):
     # Load historical discussions
     loaded = DiscussionForum.load_all()
     discussions.update(loaded)
+    await get_graph_memory_service()
+    for forum in loaded.values():
+        _attach_forum_runtime(forum)
     print(f"[OASIS] 🏛️ Forum server started (loaded {len(loaded)} historical discussions)")
     yield
+    for task in list(swarm_tasks.values()):
+        if not task.done():
+            task.cancel()
     for tid, forum in discussions.items():
         if forum.status == "discussing":
             forum.status = "error"
@@ -240,6 +312,9 @@ async def _run_discussion(topic_id: str, engine: DiscussionEngine):
             forum.conclusion = f"讨论出错: {str(e)}"
 
     if forum:
+        if forum.conclusion and forum.status == "concluded":
+            graph_memory = await get_graph_memory_service()
+            await graph_memory.ingest_conclusion(forum)
         forum.save()
 
     # Fire callback notification
@@ -278,6 +353,7 @@ async def _run_discussion(topic_id: str, engine: DiscussionEngine):
 async def create_topic(req: CreateTopicRequest):
     """创建新的讨论主题。返回 topic_id 用于跟踪。"""
     topic_id = str(uuid.uuid4())[:8]
+    graph_memory = await get_graph_memory_service()
 
     forum = DiscussionForum(
         topic_id=topic_id,
@@ -286,6 +362,19 @@ async def create_topic(req: CreateTopicRequest):
         max_rounds=req.max_rounds,
     )
     discussions[topic_id] = forum
+    forum.schedule_yaml = req.schedule_yaml
+    forum.team = req.team or ""
+    forum.swarm_mode = (req.swarm_mode or "prediction").strip() or "prediction"
+    _attach_forum_runtime(forum)
+    if req.autogen_swarm:
+        forum.swarm = build_pending_swarm(
+            req.question,
+            user_id=req.user_id,
+            team=req.team or "",
+            schedule_yaml=req.schedule_yaml,
+            mode=forum.swarm_mode,
+        )
+        forum.swarm = await graph_memory.sync_blueprint(forum, forum.swarm)
     forum.save()
 
     try:
@@ -312,11 +401,14 @@ async def create_topic(req: CreateTopicRequest):
 
     task = asyncio.create_task(_run_discussion(topic_id, engine))
     tasks[topic_id] = task
+    if req.autogen_swarm:
+        _schedule_swarm_generation(topic_id)
 
     return {
         "topic_id": topic_id,
         "status": "pending",
         "message": f"Discussion started with {len(engine.experts)} experts",
+        "swarm_status": (forum.swarm or {}).get("status") if forum.swarm else None,
     }
 
 
@@ -336,6 +428,9 @@ async def cancel_topic(topic_id: str, user_id: str = Query(...)):
     task = tasks.get(topic_id)
     if task and not task.done():
         task.cancel()
+    swarm_task = swarm_tasks.get(topic_id)
+    if swarm_task and not swarm_task.done():
+        swarm_task.cancel()
 
     forum.save()
     return {"topic_id": topic_id, "status": "cancelled", "message": "Discussion cancelled"}
@@ -354,6 +449,9 @@ async def purge_topic(topic_id: str, user_id: str = Query(...)):
         task = tasks.get(topic_id)
         if task and not task.done():
             task.cancel()
+    swarm_task = swarm_tasks.get(topic_id)
+    if swarm_task and not swarm_task.done():
+        swarm_task.cancel()
 
     storage_path = forum._storage_path()
     if os.path.exists(storage_path):
@@ -362,6 +460,7 @@ async def purge_topic(topic_id: str, user_id: str = Query(...)):
     discussions.pop(topic_id, None)
     engines.pop(topic_id, None)
     tasks.pop(topic_id, None)
+    swarm_tasks.pop(topic_id, None)
 
     return {"topic_id": topic_id, "message": "Discussion permanently deleted"}
 
@@ -387,6 +486,9 @@ async def purge_all_topics(user_id: str = Query(...)):
                 task = tasks.get(tid)
                 if task and not task.done():
                     task.cancel()
+            swarm_task = swarm_tasks.get(tid)
+            if swarm_task and not swarm_task.done():
+                swarm_task.cancel()
 
             storage_path = forum._storage_path()
             if os.path.exists(storage_path):
@@ -395,6 +497,7 @@ async def purge_all_topics(user_id: str = Query(...)):
             discussions.pop(tid, None)
             engines.pop(tid, None)
             tasks.pop(tid, None)
+            swarm_tasks.pop(tid, None)
             deleted_count += 1
 
     return {"deleted_count": deleted_count, "message": f"Deleted {deleted_count} topics"}
@@ -475,13 +578,52 @@ async def add_agent_callback(topic_id: str, req: AgentCallbackRequest):
     }
 
 
+@app.post("/topics/{topic_id}/swarm/refresh", response_model=dict)
+async def refresh_topic_swarm(topic_id: str, user_id: str = Query(...)):
+    """重新生成 topic 的 swarm / GraphRAG 蓝图。"""
+    forum = _get_forum_or_404(topic_id)
+    _check_owner(forum, user_id)
+    graph_memory = await get_graph_memory_service()
+
+    forum.swarm_mode = forum.swarm_mode or "prediction"
+    forum.swarm = build_pending_swarm(
+        forum.question,
+        user_id=forum.user_id,
+        team=forum.team,
+        schedule_yaml=forum.schedule_yaml,
+        mode=forum.swarm_mode,
+    )
+    forum.swarm = await graph_memory.sync_blueprint(forum, forum.swarm)
+    forum.save()
+    _schedule_swarm_generation(topic_id)
+
+    return {
+        "topic_id": topic_id,
+        "status": "queued",
+        "swarm_status": (forum.swarm or {}).get("status"),
+        "message": "Swarm blueprint refresh queued",
+    }
+
+
+@app.post("/topics/{topic_id}/report/ask", response_model=dict)
+async def ask_topic_report(topic_id: str, req: ReportAskRequest):
+    """向 ReportAgent 提问，让它基于图谱解释当前预测。"""
+    forum = _get_forum_or_404(topic_id)
+    _check_owner(forum, req.user_id)
+    graph_memory = await get_graph_memory_service()
+    return await graph_memory.ask_report(forum, req.question, limit=req.limit)
+
+
 @app.get("/topics/{topic_id}", response_model=TopicDetail)
 async def get_topic(topic_id: str, user_id: str = Query(...)):
     """获取完整讨论详情。"""
     forum = _get_forum_or_404(topic_id)
     _check_owner(forum, user_id)
+    graph_memory = await get_graph_memory_service()
 
     posts = await forum.browse()
+    swarm_payload = await graph_memory.build_swarm_payload(forum)
+    forum.swarm = swarm_payload
     return TopicDetail(
         topic_id=forum.topic_id,
         question=forum.question,
@@ -513,6 +655,8 @@ async def get_topic(topic_id: str, user_id: str = Query(...)):
         ],
         discussion=forum.discussion,
         conclusion=forum.conclusion,
+        swarm_mode=forum.swarm_mode or None,
+        swarm=swarm_payload,
     )
 
 
@@ -600,6 +744,8 @@ async def list_topics(user_id: str = Query(...)):
                 current_round=f.current_round,
                 max_rounds=f.max_rounds,
                 created_at=f.created_at,
+                swarm_mode=f.swarm_mode or None,
+                has_swarm=bool(f.swarm),
             )
         )
     items.sort(key=lambda x: x.created_at, reverse=True)

@@ -156,7 +156,7 @@ test('studio workflow tab and settings actions stay responsive', async ({ page }
   await page.goto('/studio');
 
   await expect(page.locator('#chat-screen')).toBeVisible();
-  await expect(page.locator('#tab-group')).toHaveClass(/active/);
+  await expect(page.locator('#tab-chat')).toHaveClass(/active/);
 
   await page.locator('#tab-orchestrate').click();
   await expect(page.locator('#tab-orchestrate')).toHaveClass(/active/);
@@ -166,7 +166,7 @@ test('studio workflow tab and settings actions stay responsive', async ({ page }
   }).toBe(false);
 
   await page.locator('.hamburger-btn').click();
-  await page.locator('button[onclick*="openSettings"]').click();
+  await page.locator('#hamburger-panel button[onclick*="openSettings(); closeHamburgerMenu();"]').click();
 
   await expect(page.locator('#settings-modal')).toBeVisible();
   await expect(page.locator('#settings-export-openclaw-btn')).toBeEnabled();

@@ -47,6 +47,8 @@ class CreateTopicRequest(BaseModel):
     callback_url: Optional[str] = None  # 讨论结束时回调的URL
     callback_session_id: Optional[str] = None  # 回调会话ID
     team: Optional[str] = None         # 团队名称（用于分组代理存储）
+    autogen_swarm: bool = False        # 是否自动生成 swarm / GraphRAG 蓝图
+    swarm_mode: Optional[str] = "prediction"  # swarm blueprint 模式
 
 
 class ManualPostRequest(BaseModel):
@@ -63,6 +65,13 @@ class AgentCallbackRequest(BaseModel):
     author: str = Field(min_length=1, max_length=200)  # 代理作者
     round_num: int = Field(ge=0)              # 当前轮次
     result: dict[str, Any]                    # 回调结果数据
+
+
+class ReportAskRequest(BaseModel):
+    """基于 topic GraphRAG 记忆向 ReportAgent 提问。"""
+    user_id: str = "anonymous"
+    question: str = Field(min_length=1, max_length=4000)
+    limit: int = Field(default=8, ge=3, le=20)
 
 
 class PostInfo(BaseModel):
@@ -97,6 +106,8 @@ class TopicDetail(BaseModel):
     timeline: list[TimelineEventInfo] = []  # 时间线事件
     discussion: bool = True                # 是否为讨论模式
     conclusion: Optional[str] = None       # 最终结论
+    swarm_mode: Optional[str] = None       # swarm blueprint mode
+    swarm: Optional[dict[str, Any]] = None  # 自动生成的 swarm / GraphRAG 蓝图
 
 
 class TopicSummary(BaseModel):
@@ -109,3 +120,5 @@ class TopicSummary(BaseModel):
     current_round: int         # 当前轮次
     max_rounds: int            # 最大轮数
     created_at: float          # 创建时间戳
+    swarm_mode: Optional[str] = None
+    has_swarm: bool = False

@@ -118,6 +118,7 @@ If the task touches the UI, start here:
 | Path | Purpose |
 |---|---|
 | `src/static/js/main.js` | main desktop frontend logic |
+| `src/static/css/style.css` | main desktop styling, including OASIS Town / swarm / ReportAgent panels |
 | `src/static/js/creator.js` | Team Creator page logic, i18n, persistence, DAG preview |
 | `src/static/css/creator.css` | Team Creator styles and DAG layout |
 | `src/static/js/orchestration.js` | Studio canvas logic, including `Generate Team` |
@@ -139,7 +140,9 @@ Read these for workflow execution, topics, experts, and OpenClaw integration:
 | `oasis/engine.py` | discussion / execution engine |
 | `oasis/scheduler.py` | workflow scheduling logic |
 | `oasis/experts.py` | expert definitions and storage |
-| `oasis/forum.py` | forum/topic data handling |
+| `oasis/forum.py` | forum/topic data handling plus post/event hooks for living graph ingestion |
+| `oasis/swarm_engine.py` | Town Genesis scaffold and LLM swarm blueprint generation |
+| `oasis/graph_memory.py` | GraphRAG persistence, local SQLite fallback, optional Zep mirror, ReportAgent retrieval |
 | `oasis/models.py` | OASIS request/response models |
 | `oasis/openclaw_routes.py` | OpenClaw API routes |
 | `oasis/openclaw_cli.py` | OpenClaw CLI wrappers |
@@ -179,6 +182,7 @@ The most important runtime data lives here:
 data/
 ├── agent_memory.db
 ├── group_chat.db
+├── oasis_graph_memory.db
 ├── team_creator_jobs.db
 ├── prompts/
 ├── schedules/
@@ -214,6 +218,8 @@ When changing code, check the nearest validation surface:
 | `test/test_proxy_login_i18n.py` | frontend i18n and login proxy coverage |
 | `test/test_tinyfish_monitor.py` | TinyFish target loading, persistence, and polling tests |
 | `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
+| `test/test_oasis_swarm_engine.py` | swarm scaffold / blueprint normalization tests |
+| `test/test_oasis_graph_memory.py` | GraphRAG persistence, retrieval, and ReportAgent fallback tests |
 | `test/browser/studio-smoke.spec.js` | Playwright smoke for `/studio` tabs and settings actions |
 | `test/llm_live_smoke.py` | opt-in real provider LLM smoke test |
 | `test/openclaw_live_smoke.py` | opt-in isolated OpenClaw gateway smoke test |
@@ -257,7 +263,21 @@ Read:
 - `oasis/scheduler.py`
 - `oasis/engine.py`
 - `oasis/server.py`
+- `oasis/swarm_engine.py`
+- `oasis/graph_memory.py`
 - `docs/example_team.md`
+
+### "Town Mode / swarm graph / ReportAgent looks wrong"
+
+Read:
+
+- `src/templates/index.html`
+- `src/static/js/main.js`
+- `src/static/css/style.css`
+- `src/front_oasis_routes.py`
+- `oasis/server.py`
+- `oasis/swarm_engine.py`
+- `oasis/graph_memory.py`
 
 ### "Team Creator or workflow-to-team is wrong"
 

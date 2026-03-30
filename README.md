@@ -8,7 +8,7 @@
 
 ![TeamClaw Poster](docs/poster.png)
 
-> **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town live mode, multimodal I/O, bots, scheduled tasks, and one-click public access.**
+> **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town, living GraphRAG memory, multimodal I/O, bots, scheduled tasks, and one-click public access.**
 
 ## Product Video
 
@@ -103,6 +103,13 @@ uv venv .venv --python 3.11
 uv pip install --python .venv/bin/python -r config/requirements-dev.txt
 .venv/bin/python -m pytest
 
+# OASIS Town / GraphRAG unit tests
+.venv/bin/python -m unittest test.test_oasis_swarm_engine test.test_oasis_graph_memory -v
+
+# Quick syntax checks for touched OASIS files
+python3 -m py_compile oasis/swarm_engine.py oasis/graph_memory.py oasis/forum.py oasis/models.py oasis/server.py src/front_oasis_routes.py
+node --check src/static/js/main.js
+
 # Frontend logic test
 npm ci
 npm run test:node
@@ -111,6 +118,13 @@ npm run test:node
 npx playwright install --with-deps chromium
 npm run test:browser-smoke
 ```
+
+For a manual Town smoke after startup:
+
+1. Open `http://127.0.0.1:51209/studio`
+2. Log in and expand the right `🏘️ OASIS Town` sidebar in Team Studio
+3. Open a topic with `autogen_swarm=true`, confirm the swarm graph appears
+4. Toggle `Town Mode`, ask `ReportAgent`, and verify `REFORGE` / `EXPLAIN` work
 
 GitHub Actions are split into:
 
@@ -130,7 +144,7 @@ python scripts/tunnel.py
 
 Or start it via the TeamClaw run scripts / frontend settings panel.
 
-TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, an optional **OASIS Town** live view in the chat tab, a full Web UI, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, **TinyFish competitor monitoring**, and **Cloudflare Tunnel**. It supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives free access to 67+ models (Claude, Gemini, GPT) for users with a Google One Pro membership (e.g. via student verification), and **[MiniMax](https://platform.minimaxi.com/)** with its 1M-context M2.7 model.
+TeamClaw combines a local `/v1/chat/completions` endpoint, a built-in multi-expert orchestration engine called **OASIS**, a **Team Studio** sidebar for **OASIS Town**, live swarm graphs plus **ReportAgent**, and integrations such as **OpenClaw**, **Telegram**, **QQ**, **audio I/O**, **scheduled tasks**, **TinyFish competitor monitoring**, and **Cloudflare Tunnel**. OASIS topics can persist a living GraphRAG memory in local SQLite or mirror to **Zep** when `ZEP_API_KEY` is configured. TeamClaw supports any OpenAI-compatible provider — including **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)**, a local reverse proxy that gives free access to 67+ models (Claude, Gemini, GPT) for users with a Google One Pro membership (e.g. via student verification), and **[MiniMax](https://platform.minimaxi.com/)** with its 1M-context M2.7 model.
 
 It is designed for both:
 
@@ -143,7 +157,8 @@ It is designed for both:
 - **AI team builder built in**: use Team Creator to discover SOP pages, extract roles with TinyFish, and generate editable personas plus a DAG workflow
 - **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
 - **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
-- **Live observability built in**: switch active discussions into OASIS Town and watch / nudge them in real time from the chat tab
+- **Live observability built in**: open the right OASIS Town sidebar in Team Studio, watch the pixel town, inspect the swarm graph, and nudge or interrogate the discussion in real time
+- **GraphRAG included**: seed each topic with a swarm blueprint, keep posts / callbacks / timeline events in a living graph, and optionally mirror retrieval to Zep
 - **Real operator features**: settings UI, group chat, scheduled tasks, voice input, TTS, login tokens, and public tunnel support
 - **Agent-first operations**: `SKILL.md` + `docs/index.md` + `docs/repo-index.md` let other coding agents install and manage TeamClaw with progressive disclosure
 
@@ -155,7 +170,9 @@ It is designed for both:
 | **Web UI** | Chat, settings, OASIS panel, group chat, tunnel control |
 | **Team Creator** | Turn a task description or discovered SOP pages into roles, personas, and an OASIS DAG |
 | **OASIS workflows** | Sequential, parallel, branching, and DAG-style expert orchestration |
-| **OASIS Town** | Turn a live OASIS topic into a pixel-town view in chat, with live residents, nudges, and ambient audio |
+| **OASIS Town** | Open a Team Studio sidebar with pixel-town mode, live residents, nudges, ambient audio, and a compact swarm graph |
+| **GraphRAG memory** | Persist each topic as a living graph in local SQLite, with optional Zep mirroring for external retrieval |
+| **ReportAgent** | Ask why the current prediction leans a certain way and get graph-backed evidence, watchouts, and confidence |
 | **Team system** | Public/private agents, personas, workflows, and Team snapshots |
 | **OpenClaw + external agents** | Bring in external runtimes and API-based agents |
 | **Multimodal I/O** | Images, files, voice input, TTS, provider-aware audio defaults |
@@ -178,7 +195,8 @@ TeamClaw also includes **[TeamClawHub](https://teamclawhub.com)** as its flow di
 
 - **Local AI workspace**: run a private AI assistant with a browser UI and OpenAI-compatible API
 - **Team debate and execution**: let multiple experts challenge, refine, and conclude on the same task
-- **Live debate observability**: watch an OASIS discussion as a pixel town in the chat tab and inject nudges while it is running
+- **Live debate observability**: watch an OASIS discussion from the Team Studio Town sidebar, inspect the swarm graph, and inject nudges while it is running
+- **Prediction / GraphRAG cockpit**: use OASIS topics as living world models with evidence-backed report answers
 - **AI integration hub**: connect bots, external agent runtimes, and other OpenAI-compatible clients
 - **Competitor monitoring**: schedule daily pricing crawls, compare stored snapshots, and inspect live crawl events from the settings UI
 - **Operational cockpit**: manage settings, ports, audio, workflows, public access, and users from one place
@@ -192,7 +210,9 @@ OASIS is the engine that turns TeamClaw from a chatbot into a programmable multi
 - combine stateless experts, stateful sessions, OpenClaw agents, and external API agents
 - run sequential, parallel, selector-based, or DAG-style workflows
 - support Team-level personas and reusable saved workflows
-- switch the current discussion into OASIS Town for a live pixel-town view inside the chat tab
+- seed a Town Genesis scaffold immediately, then upgrade it into a richer swarm graph
+- persist topic memory as a living graph and optionally mirror retrieval into Zep
+- open the current discussion in the Team Studio OASIS Town sidebar for live pixel-town view, graph inspection, and report queries
 - monitor topics, conclusions, and session state from CLI or UI
 
 ### Teams and Personas
@@ -258,7 +278,7 @@ Apache License 2.0 — see [LICENSE](./LICENSE).
 
 # TeamClaw
 
-> **一个 OpenAI 兼容的本地 AI 工作台：带 Team、多专家可视化编排、OASIS Town 实时模式、多模态输入输出、Bot、定时任务，以及一键公网访问。**
+> **一个 OpenAI 兼容的本地 AI 工作台：带 Team、多专家可视化编排、OASIS Town、长期 GraphRAG 记忆、多模态输入输出、Bot、定时任务，以及一键公网访问。**
 
 ## 产品视频
 
@@ -343,6 +363,39 @@ Windows 上端口可能自动换位，请以 `config/.env` 或 `run.ps1 status` 
 
 </details>
 
+## 测试与验证
+
+TeamClaw 现在默认把 `pytest`、单元测试和 `/studio` 浏览器烟测作为可重复验证路径。
+
+```bash
+# Python tests
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r config/requirements-dev.txt
+.venv/bin/python -m pytest
+
+# OASIS Town / GraphRAG 单测
+.venv/bin/python -m unittest test.test_oasis_swarm_engine test.test_oasis_graph_memory -v
+
+# OASIS 相关快速语法检查
+python3 -m py_compile oasis/swarm_engine.py oasis/graph_memory.py oasis/forum.py oasis/models.py oasis/server.py src/front_oasis_routes.py
+node --check src/static/js/main.js
+
+# 前端纯逻辑测试
+npm ci
+npm run test:node
+
+# /studio 浏览器烟测
+npx playwright install --with-deps chromium
+npm run test:browser-smoke
+```
+
+Town 手动烟测路径：
+
+1. 打开 `http://127.0.0.1:51209/studio`
+2. 登录后展开 Team Studio 右侧 `🏘️ OASIS Town` 侧栏
+3. 打开带 `autogen_swarm=true` 的 topic，确认 swarm graph 出现
+4. 切换 `Town Mode`，再用 `REFORGE` 和 `EXPLAIN` 验证 GraphRAG / ReportAgent
+
 ### 可选：公网访问
 
 当你明确需要远程访问时，再开启 Cloudflare Tunnel：
@@ -357,7 +410,9 @@ TeamClaw 把这些能力放进了同一个项目里：
 
 - 本地 `/v1/chat/completions` 接口
 - 内置多专家编排引擎 **OASIS**
-- 聊天页里的 **OASIS Town** 实时像素小镇视图
+- Team Studio 右侧侧栏里的 **OASIS Town** 实时像素小镇视图
+- 本地 SQLite + 可选 Zep 的 **GraphRAG 长期记忆**
+- 支持解释当前预测路径的 **ReportAgent**
 - 完整 Web UI
 - **OpenClaw** / 外部 API Agent 接入
 - **[Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)** 本地反代（通过 Google One Pro 会员免费使用 67+ 模型）
@@ -379,7 +434,8 @@ TeamClaw 把这些能力放进了同一个项目里：
 - **自带 AI 团队构建器**：通过 Team Creator 发现 SOP 页面、用 TinyFish 抽取角色，并生成可编辑的人设和 DAG 工作流
 - **开箱就是 OpenAI 兼容接口**：本地 endpoint 可直接接各种客户端和工具
 - **自带可视化编排**：在 OASIS 里设计工作流，也可以直接保存 / 运行 YAML
-- **自带实时观战模式**：把正在进行的讨论切到 OASIS Town，在 chat tab 里实时观察并继续插入 nudge
+- **自带实时观战模式**：在 Team Studio 右侧打开 OASIS Town，实时观察像素小镇、swarm graph，并继续插入 nudge
+- **自带 GraphRAG 长期记忆**：每个 topic 都能沉淀为 living graph，可选镜像到 Zep
 - **运维能力完整**：设置页、群聊、定时任务、语音输入、TTS、登录 token、公网隧道都在同一套里
 - **对 Agent 友好**：`SKILL.md` + `docs/index.md` + `docs/repo-index.md` 形成渐进式披露路径
 
@@ -391,7 +447,9 @@ TeamClaw 把这些能力放进了同一个项目里：
 | **Web UI** | 聊天、设置、OASIS 面板、群聊、隧道控制 |
 | **Team Creator** | 把任务描述或发现到的 SOP 页面转换成角色、人设和 OASIS DAG |
 | **OASIS 工作流** | 顺序、并行、分支、DAG 风格的专家编排 |
-| **OASIS Town** | 把进行中的 OASIS 话题切到聊天页里的像素小镇实时视图，可边看边继续插入 nudge |
+| **OASIS Town** | 在 Team Studio 右侧打开像素小镇视图，可边看边继续插入 nudge |
+| **GraphRAG 长期记忆** | 把每个 topic 持久化成 living graph，默认落本地 SQLite，可选外接 Zep |
+| **ReportAgent** | 追问“为什么这样预测”，返回带证据、watchouts 和置信度的解释 |
 | **Team 系统** | 公共 / 私有 Agent、人设、Workflow、Team 快照 |
 | **OpenClaw / 外部 Agent** | 接入外部运行时和 API 型 Agent |
 | **多模态 I/O** | 图片、文件、语音输入、TTS、provider-aware 音频默认值 |
@@ -414,7 +472,8 @@ TeamClaw 还配套提供了 **[TeamClawHub](https://teamclawhub.com)** 作为 Fl
 
 - **本地 AI 工作台**：浏览器里直接用，也能给其他工具当 OpenAI 兼容后端
 - **多专家讨论与执行**：让多个专家相互挑战、补充、汇总结论
-- **实时观战与插话**：在 chat tab 里用像素小镇观察 OASIS 讨论进展，并在中途继续加 prompt
+- **实时观战与插话**：在 Team Studio 的 Town 侧栏里用像素小镇观察 OASIS 讨论进展，并在中途继续加 prompt
+- **预测 / GraphRAG 控制台**：把 OASIS topic 当成 living world model 来追踪节点、边、证据和报告
 - **AI 集成中枢**：接 Bot、接 OpenClaw、接外部 API Agent、接已有 OpenAI 客户端
 - **竞品价格巡检**：定时抓取公开定价页，保存快照，对比新增 / 调价 / 下线项目
 - **运维控制面板**：统一管理设置、音频、端口、用户、工作流和公网访问
@@ -428,7 +487,9 @@ OASIS 让 TeamClaw 从“聊天工具”变成“可编程的多专家系统”�
 - 可以混合无状态专家、有状态会话、OpenClaw Agent、外部 API Agent
 - 支持顺序、并行、选择器、DAG 风格工作流
 - 支持 Team 级 persona 和可复用 workflow
-- 可以把当前讨论切换到 OASIS Town，在聊天页里以像素小镇方式实时观战并继续插入 nudge
+- 可以先生成 Town Genesis scaffold，再升级成更丰富的 swarm graph
+- 可以把帖子、callback、timeline、结论持续写回 living graph，并按需镜像到 Zep
+- 可以在 Team Studio 的 OASIS Town 侧栏里以像素小镇方式实时观战、看图谱、问 ReportAgent
 - 可以从 CLI 或 UI 里查看 topic、结论和会话状态
 
 ### Team 与 Persona

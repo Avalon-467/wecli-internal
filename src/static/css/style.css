@@ -83,6 +83,74 @@ html, body {
 #offline-banner.show { display: block; animation: slideDown 0.3s ease; }
 @keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
 
+.local-login-banner {
+    position: fixed;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    width: min(940px, calc(100vw - 24px));
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(255,251,235,0.98), rgba(254,243,199,0.98));
+    box-shadow: 0 12px 28px rgba(120, 53, 15, 0.16);
+    color: #78350f;
+    z-index: 10001;
+    backdrop-filter: blur(10px);
+}
+.local-login-banner-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.local-login-banner-title {
+    font-size: 13px;
+    font-weight: 800;
+}
+.local-login-banner-text {
+    font-size: 12px;
+    line-height: 1.45;
+}
+.local-login-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.local-login-banner-btn {
+    border: none;
+    border-radius: 999px;
+    background: #b45309;
+    color: #fff;
+    padding: 8px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.local-login-banner-btn:hover {
+    transform: translateY(-1px);
+    opacity: 0.92;
+}
+.local-login-banner-close {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 999px;
+    background: rgba(120, 53, 15, 0.1);
+    color: #92400e;
+    font-size: 14px;
+    cursor: pointer;
+}
+.local-login-banner-close:hover {
+    background: rgba(120, 53, 15, 0.18);
+}
+
 /* Fixed header height - input area auto-sizes */
 header { 
     flex-shrink: 0; 
@@ -502,6 +570,9 @@ header {
 }
 .oasis-detail-sidebar {
     flex: 1 1 auto;
+}
+.oasis-detail-graph-dock {
+    display: none;
 }
 .oasis-town-stage {
     position: relative;
@@ -937,6 +1008,264 @@ header {
     line-height: 1.75;
     color: #30453a;
 }
+.oasis-swarm-panel {
+    padding: 12px 12px 10px;
+    border-bottom: 2px solid rgba(95,87,79,0.9);
+    background:
+        linear-gradient(180deg, rgba(9,14,28,0.96), rgba(19,28,52,0.96)),
+        radial-gradient(circle at top, rgba(126,200,227,0.18), transparent 50%);
+    color: #fff1e8;
+}
+.oasis-swarm-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.oasis-swarm-kicker,
+.oasis-swarm-title,
+.oasis-swarm-filter-btn,
+.oasis-swarm-action-btn {
+    font-family: "Press Start 2P", monospace;
+}
+.oasis-swarm-kicker {
+    font-size: 7px;
+    color: #f9c74f;
+}
+.oasis-swarm-title {
+    margin-top: 6px;
+    font-size: 9px;
+    line-height: 1.55;
+    color: #fff1e8;
+}
+.oasis-swarm-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.oasis-swarm-action-btn,
+.oasis-swarm-filter-btn {
+    border: 2px solid rgba(95,87,79,0.9);
+    border-radius: 999px;
+    background: rgba(255,241,232,0.08);
+    color: #fff1e8;
+    cursor: pointer;
+    transition: background 0.18s ease, transform 0.18s ease, color 0.18s ease;
+}
+.oasis-swarm-action-btn {
+    padding: 7px 10px;
+    font-size: 7px;
+}
+.oasis-swarm-mini-btn {
+    min-width: 40px;
+    text-align: center;
+}
+.oasis-swarm-action-btn:hover,
+.oasis-swarm-filter-btn:hover {
+    transform: translateY(-1px);
+    background: rgba(255,241,232,0.16);
+}
+.oasis-swarm-action-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+    transform: none;
+}
+.oasis-swarm-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+.oasis-swarm-filter-btn {
+    padding: 5px 8px;
+    font-size: 7px;
+    color: #c2c3c7;
+}
+.oasis-swarm-filter-btn.is-active {
+    background: rgba(255,209,102,0.18);
+    color: #fff1e8;
+    border-color: rgba(249,199,79,0.92);
+}
+.oasis-swarm-workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.7fr);
+    gap: 12px;
+    margin-top: 10px;
+    min-height: 0;
+}
+.oasis-swarm-graph-stack,
+.oasis-swarm-inspector {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.oasis-swarm-canvas-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.oasis-swarm-canvas-hint {
+    font-size: 8px;
+    line-height: 1.7;
+    color: rgba(255,241,232,0.68);
+}
+.oasis-swarm-canvas {
+    margin-top: 0;
+    height: 260px;
+    border: 2px solid rgba(95,87,79,0.9);
+    border-radius: 14px;
+    background:
+        radial-gradient(circle at top, rgba(126,200,227,0.16), transparent 48%),
+        linear-gradient(180deg, rgba(13,18,36,0.94), rgba(8,12,26,0.98));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+    overflow: hidden;
+    cursor: grab;
+}
+.oasis-swarm-canvas.is-panning { cursor: grabbing; }
+.oasis-swarm-canvas svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.oasis-swarm-summary {
+    margin-top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.oasis-swarm-summary-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    font-size: 8px;
+    color: #fff1e8;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+}
+.oasis-swarm-detail {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    border: 2px solid rgba(95,87,79,0.9);
+    background: rgba(255,241,232,0.08);
+    min-height: 112px;
+}
+.oasis-swarm-detail-title {
+    font-size: 9px;
+    line-height: 1.6;
+    color: #fff1e8;
+}
+.oasis-swarm-detail-copy,
+.oasis-swarm-detail-list {
+    margin-top: 8px;
+    font-size: 8px;
+    line-height: 1.8;
+    color: rgba(255,241,232,0.86);
+}
+.oasis-swarm-detail-copy {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.oasis-swarm-detail-list {
+    display: grid;
+    gap: 4px;
+}
+.oasis-swarm-detail-list span {
+    display: block;
+}
+.oasis-report-box {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+}
+.oasis-report-toolbar,
+.oasis-report-evidence {
+    display: flex;
+    align-items: center;
+}
+.oasis-report-toolbar {
+    justify-content: space-between;
+    gap: 10px;
+}
+.oasis-report-title {
+    font-family: "Press Start 2P", monospace;
+    font-size: 7px;
+    color: #7ec8e3;
+}
+.oasis-report-input {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 2px solid rgba(95,87,79,0.9);
+    background: rgba(255,241,232,0.06);
+    color: #fff1e8;
+    font-size: 11px;
+    line-height: 1.6;
+    resize: vertical;
+}
+.oasis-report-input::placeholder {
+    color: rgba(255,241,232,0.5);
+}
+.oasis-report-answer {
+    margin-top: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.05);
+    min-height: 92px;
+}
+.oasis-report-placeholder,
+.oasis-report-answer-main,
+.oasis-report-answer-list {
+    font-size: 8px;
+    line-height: 1.8;
+    color: rgba(255,241,232,0.86);
+}
+.oasis-report-answer-list {
+    margin-top: 8px;
+    display: grid;
+    gap: 4px;
+}
+.oasis-report-answer-label {
+    margin-top: 8px;
+    font-family: "Press Start 2P", monospace;
+    font-size: 7px;
+    color: #f9c74f;
+}
+.oasis-report-evidence-wrap {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.oasis-report-evidence {
+    gap: 5px;
+    padding: 5px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(126,200,227,0.26);
+    background: rgba(126,200,227,0.1);
+    font-size: 7px;
+    color: #dff7ff;
+}
+.oasis-report-evidence-kind {
+    color: #7ec8e3;
+}
+.oasis-swarm-empty {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+    font-size: 8px;
+    line-height: 1.8;
+    color: rgba(255,241,232,0.72);
+}
 .oasis-panel.oasis-town-mode {
     width: 420px;
     min-width: 340px;
@@ -950,6 +1279,10 @@ header {
 }
 .oasis-panel.oasis-town-mode .oasis-town-composer {
     display: block;
+}
+.oasis-panel.oasis-town-mode .oasis-swarm-canvas,
+.oasis-panel.oasis-town-chat-mode .oasis-swarm-canvas {
+    height: 244px;
 }
 .oasis-panel.oasis-town-mode .oasis-discussion-box {
     min-height: 200px;
@@ -1337,6 +1670,50 @@ header {
 .oasis-chat-town-top-btn.danger {
     color: #c2c3c7;
 }
+.oasis-chat-workspace-switcher {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 7;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(8,12,26,0.72);
+    box-shadow: 0 10px 24px rgba(0,0,0,0.18);
+    backdrop-filter: blur(10px);
+}
+.oasis-chat-workspace-btn {
+    border: 0;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: transparent;
+    color: #9ca3af;
+    cursor: pointer;
+    font-family: "Press Start 2P", monospace;
+    font-size: 8px;
+    line-height: 1.5;
+    transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+.oasis-chat-workspace-btn:hover {
+    color: #fff1e8;
+    transform: translateY(-1px);
+}
+.oasis-chat-workspace-btn.is-active {
+    background: rgba(255,209,102,0.16);
+    color: #fff1e8;
+    box-shadow: inset 0 0 0 1px rgba(249,199,79,0.52);
+}
+.oasis-chat-workspace-shell {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
 .oasis-chat-town-shell.hud-hidden .oasis-chat-town-hud {
     display: none;
 }
@@ -1347,7 +1724,43 @@ header {
     display: flex;
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     flex-direction: column;
+}
+.oasis-chat-graph-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    padding: 76px 18px 18px;
+    display: none;
+}
+.oasis-chat-graph-host .oasis-swarm-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 14px;
+    border: 2px solid rgba(95,87,79,0.9);
+    border-radius: 24px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.22);
+}
+.oasis-chat-graph-host .oasis-swarm-workbench {
+    flex: 1 1 auto;
+}
+.oasis-chat-graph-host .oasis-swarm-graph-stack,
+.oasis-chat-graph-host .oasis-swarm-inspector {
+    min-height: 0;
+}
+.oasis-chat-graph-host .oasis-swarm-canvas {
+    flex: 1 1 auto;
+    height: clamp(420px, 62vh, 620px);
+    min-height: 420px;
+}
+.oasis-chat-graph-host .oasis-swarm-detail {
+    flex: 0 0 auto;
+    min-height: 148px;
+}
+.oasis-chat-town-shell.graph-view .oasis-chat-town-hud {
+    display: none;
 }
 .chat-page.oasis-town-active .oasis-chat-town-shell {
     display: flex;
@@ -1402,6 +1815,12 @@ header {
     .oasis-discussion-box {
         height: auto;
     }
+    .oasis-swarm-panel {
+        padding: 10px;
+    }
+    .oasis-swarm-canvas {
+        height: 220px;
+    }
     .oasis-town-composer {
         padding: 12px;
     }
@@ -1420,6 +1839,25 @@ header {
         top: auto;
         right: 12px;
         bottom: 12px;
+    }
+    .oasis-chat-workspace-switcher {
+        top: 12px;
+        left: 12px;
+        transform: none;
+    }
+    .oasis-chat-graph-host {
+        padding: 84px 12px 12px;
+    }
+    .oasis-chat-graph-host .oasis-swarm-panel {
+        padding: 10px;
+        border-radius: 18px;
+    }
+    .oasis-chat-graph-host .oasis-swarm-canvas {
+        height: clamp(300px, 54vh, 420px);
+        min-height: 300px;
+    }
+    .oasis-swarm-workbench {
+        grid-template-columns: 1fr;
     }
     .oasis-resident-card {
         min-width: 70px;
@@ -2636,9 +3074,64 @@ header {
 .settings-btn-restart:hover { background: linear-gradient(135deg, #d97706, #b45309); }
 .settings-btn-restart:disabled { opacity: 0.6; cursor: not-allowed; }
 
+.settings-user-password-card {
+    padding: 10px 0 2px;
+}
+.settings-user-password-topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.settings-user-password-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: #fff7ed;
+    color: #b45309;
+    border: 1px solid #fed7aa;
+    font-size: 11px;
+    font-weight: 700;
+}
+.settings-user-password-help {
+    margin-bottom: 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #6b7280;
+}
+.settings-user-password-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+.settings-inline-status {
+    font-size: 12px;
+    color: #6b7280;
+}
+.settings-inline-status.is-error {
+    color: #dc2626;
+}
+.settings-inline-status.is-success {
+    color: #16a34a;
+}
+
 @media (max-width: 768px) {
     .settings-modal { width: 100%; max-width: 100%; max-height: 100vh; border-radius: 0; }
     .settings-field { flex-direction: column; }
+    .local-login-banner {
+        width: calc(100vw - 16px);
+        padding: 10px 12px;
+        gap: 10px;
+        align-items: flex-start;
+    }
+    .local-login-banner-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
 }
 
 /* ── START / END Node Badges ── */

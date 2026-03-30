@@ -20,6 +20,10 @@ Browser / Web UI
     -> front.py (Flask UI + proxy gateway)
         -> mainagent.py (OpenAI-compatible agent API)
         -> oasis/server.py (OASIS orchestration service)
+            -> swarm_engine.py (Town Genesis scaffold / blueprint generation)
+            -> graph_memory.py (living graph persistence + ReportAgent retrieval)
+                -> SQLite (`data/oasis_graph_memory.db`)
+                -> optional Zep mirror / retrieval
         -> time.py (scheduler service)
         -> team_creator_service.py (Team Creator discovery / build pipeline)
         -> tinyfish_monitor_service.py (TinyFish status / run / live crawl helper)
@@ -41,7 +45,7 @@ Bots:
 | Frontend | `src/front.py` | Web UI, login/session handling, proxy gateway |
 | Agent API | `src/mainagent.py` | OpenAI-compatible API, chat/session/settings system |
 | Scheduler | `src/time.py` | scheduled task runner and trigger source |
-| OASIS | `oasis/server.py` | workflows, experts, topics, OpenClaw-related orchestration |
+| OASIS | `oasis/server.py` | workflows, experts, topics, Town Mode, swarm graph APIs, ReportAgent, OpenClaw-related orchestration |
 | Team Creator pipeline | `src/team_creator_service.py` | discovery, extraction, build jobs, ZIP generation, dynamic translation |
 | TinyFish monitor | `src/tinyfish_monitor_service.py` | TinyFish API client, SQLite persistence, price change detection, live crawl stream persistence |
 
@@ -91,6 +95,7 @@ config/users.json
 config/tinyfish_targets.json
 data/agent_memory.db
 data/group_chat.db
+data/oasis_graph_memory.db
 data/team_creator_jobs.db
 data/tinyfish_monitor.db
 data/prompts/
@@ -121,7 +126,7 @@ Related docs:
 | Groups | `src/group_routes.py`, `src/group_service.py` |
 | Settings / ops | `src/settings_routes.py`, `src/settings_service.py`, `src/ops_routes.py`, `src/ops_service.py` |
 | Frontend proxy | `src/front.py`, `src/front_group_routes.py`, `src/front_oasis_routes.py`, `src/front_session_routes.py` |
-| OASIS runtime | `oasis/server.py`, `oasis/engine.py`, `oasis/scheduler.py`, `oasis/experts.py` |
+| OASIS runtime | `oasis/server.py`, `oasis/engine.py`, `oasis/scheduler.py`, `oasis/experts.py`, `oasis/forum.py`, `oasis/swarm_engine.py`, `oasis/graph_memory.py` |
 | Team Creator | `src/team_creator_service.py`, `src/front.py`, `src/static/js/creator.js`, `src/templates/creator.html` |
 | TinyFish monitor | `src/tinyfish_monitor_service.py`, `src/front.py`, `src/time.py` |
 
@@ -135,6 +140,7 @@ At a high level, TeamClaw exposes:
 - session and settings endpoints
 - group chat endpoints
 - OASIS topics / experts / workflows endpoints
+- OASIS swarm refresh / ReportAgent endpoints
 - Team Creator page, SSE discovery / extraction endpoints, build-job endpoints, and workflow-to-team endpoint
 - TinyFish monitor endpoints for status, manual runs, live crawl SSE, and stored site snapshots
 - frontend proxy endpoints
@@ -150,7 +156,7 @@ Use [ports.md](./ports.md) for the fuller route inventory.
 | Web backend | FastAPI + Flask |
 | Orchestration | OASIS runtime in `oasis/` |
 | Scheduling | APScheduler |
-| Persistence | SQLite + JSON + filesystem |
+| Persistence | SQLite + JSON + filesystem + optional Zep GraphRAG mirror |
 | Frontend | HTML templates + JS assets in `src/static/` |
 
 ## Related Docs
