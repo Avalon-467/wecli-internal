@@ -58,6 +58,7 @@ jobs:
       OPENCLAW_LIVE_EXPECT: ${{ vars.OPENCLAW_LIVE_EXPECT || 'OPENCLAW_LIVE_OK' }}
       OPENCLAW_LIVE_TIMEOUT: ${{ vars.OPENCLAW_LIVE_TIMEOUT || '90' }}
       OPENCLAW_LIVE_GATEWAY_PORT: ${{ vars.OPENCLAW_LIVE_GATEWAY_PORT || '19017' }}
+      OPENCLAW_LIVE_CLI_VERSION: ${{ vars.OPENCLAW_LIVE_CLI_VERSION || '2026.3.23-2' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -86,7 +87,7 @@ jobs:
       - name: Install OpenClaw CLI
         if: ${{ steps.gate.outputs.ready == 'true' }}
         run: |
-          npm install --global --prefix "$RUNNER_TEMP/openclaw-cli" openclaw@latest --ignore-scripts
+          npm install --global --prefix "$RUNNER_TEMP/openclaw-cli" "openclaw@$OPENCLAW_LIVE_CLI_VERSION" --ignore-scripts
           echo "$RUNNER_TEMP/openclaw-cli/bin" >> "$GITHUB_PATH"
       - name: Run OpenClaw live smoke
         if: ${{ steps.gate.outputs.ready == 'true' }}
