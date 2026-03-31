@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import contextlib
 import json
 import os
 import re
@@ -8,7 +7,6 @@ import secrets
 import shutil
 import threading
 import time
-from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
 
 import httpx
@@ -38,6 +36,7 @@ from group_repository import (
 from group_models import Attachment, GroupCreateRequest, GroupAddMemberRequest, GroupMessageRequest, GroupUpdateRequest
 from logging_utils import get_logger
 from session_summary import first_human_title
+from acpx_adapter import AcpxError, get_acpx_adapter
 
 logger = get_logger("group_service")
 
@@ -48,13 +47,8 @@ _HTTP_AGENT_TAGS: frozenset = frozenset()
 _DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
 _AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
 
-# ACP long-lived connection support
-try:
-    from acp import PROTOCOL_VERSION, Client, connect_to_agent, text_block, image_block, audio_block
-    from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
-    _ACP_AVAILABLE = True
-except ImportError:
-    _ACP_AVAILABLE = False
+# ACPX-backed ACP support
+_ACP_AVAILABLE = bool(shutil.which("acpx"))
 
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
@@ -65,20 +59,8 @@ _acp_trace_file_lock = threading.Lock()
 
 
 def _acp_group_trace(event: str, **fields: Any) -> None:
-    """Append one JSON line + info log (群聊 ACP 建连/结束追踪)."""
-    rec: dict[str, Any] = {"event": event, "ts": time.time(), **fields}
-    try:
-        line = json.dumps(rec, ensure_ascii=False)
-    except (TypeError, ValueError):
-        line = json.dumps({"event": event, "ts": rec["ts"], "fields": str(fields)}, ensure_ascii=False)
-    logger.info("[ACP_TRACE] %s", line)
-    try:
-        with _acp_trace_file_lock:
-            os.makedirs(os.path.dirname(_ACP_TRACE_PATH), exist_ok=True)
-            with open(_ACP_TRACE_PATH, "a", encoding="utf-8") as f:
-                f.write(line + "\n")
-    except OSError as e:
-        logger.warning("ACP trace file write failed: %s", e)
+    """Temporarily disabled ACP trace output for group chat."""
+    return
 
 
 def _select_external_transport(tag: str) -> Literal["acp", "http", "drop"]:
@@ -132,6 +114,27 @@ def _decode_att_text(att_data: str, max_chars: int = 50000) -> str | None:
         return text
     except Exception:
         return None
+
+
+def _compose_acpx_prompt(message: str, attachments: list[Attachment] | None = None) -> str:
+    """Compose one plain-text prompt for acpx-backed ACP call."""
+    parts: list[str] = [message]
+    for att in attachments or []:
+        if att.type == "image":
+            parts.append(f"[附件: {att.name} ({att.mime_type}), image bytes(base64) omitted]")
+            continue
+        if att.type == "audio":
+            parts.append(f"[附件: {att.name} ({att.mime_type}), audio bytes(base64) omitted]")
+            continue
+        if _is_text_mime(att.mime_type):
+            decoded = _decode_att_text(att.data)
+            if decoded is not None:
+                parts.append(f"\n📄 附件「{att.name}」内容:\n```\n{decoded}\n```")
+            else:
+                parts.append(f"[附件: {att.name} ({att.mime_type}), 解码失败]")
+        else:
+            parts.append(f"[附件: {att.name} ({att.mime_type}), 二进制文件无法展示]")
+    return "\n\n".join(p for p in parts if p)
 
 
 def _load_team_internal_agents(user_id: str, team: str) -> list[dict]:
@@ -217,53 +220,6 @@ async def init_group_db(group_db_path: str) -> None:
     await init_group_db_repo(group_db_path)
 
 
-if _ACP_AVAILABLE:
-    class _SecureStreamReader(asyncio.StreamReader):
-        """Wraps subprocess stdout, only passing JSON-RPC lines."""
-        def __init__(self, real_reader, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._real_reader = real_reader
-
-        async def readline(self):
-            while True:
-                line = await self._real_reader.readline()
-                if not line:
-                    return b""
-                if line.strip().startswith(b'{'):
-                    return line
-                continue
-
-    class _ACPClient(Client):
-        """ACP protocol callback handler — collects streaming text chunks."""
-        def __init__(self):
-            self.chunks: list[str] = []
-
-        async def session_update(self, session_id, update, **kwargs):
-            if isinstance(update, AgentMessageChunk) and hasattr(update.content, 'text'):
-                self.chunks.append(update.content.text)
-
-        def get_and_clear_text(self) -> str:
-            text = "".join(self.chunks)
-            self.chunks = []
-            return text
-
-    @dataclass
-    class _GroupAcpCacheEntry:
-        """One long-lived openclaw acp subprocess + ClientSideConnection (群聊复用)."""
-        proc: asyncio.subprocess.Process
-        conn: Any
-        client: _ACPClient
-        protocol_session_id: str
-        cli_session_arg: str
-        acp_tool: str
-        prompt_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-
-    # global_name + CLI session 与 tag 共同决定一路连接
-    _group_acp_conn_cache: dict[str, "_GroupAcpCacheEntry"] = {}
-    _group_acp_cache_lock = asyncio.Lock()
-    _group_acp_init_lock: asyncio.Lock | None = None
-
-
 class GroupService:
     def __init__(
         self,
@@ -321,133 +277,6 @@ class GroupService:
             pass
         return session_id
 
-    async def _group_acp_shutdown_entry(self, entry: Any) -> None:
-        """Close ACP client and terminate subprocess (no cache dict change)."""
-        if not _ACP_AVAILABLE:
-            return
-        try:
-            await entry.conn.close()
-        except Exception as exc:
-            logger.debug("ACP conn.close: %s", exc)
-        proc = entry.proc
-        try:
-            proc.stdout.feed_eof()
-            if proc.stdin:
-                proc.stdin.close()
-            if proc.returncode is None:
-                proc.terminate()
-                try:
-                    await asyncio.wait_for(proc.wait(), timeout=0.5)
-                except asyncio.TimeoutError:
-                    proc.kill()
-                    await proc.wait()
-        except Exception as exc:
-            logger.debug("ACP proc cleanup: %s", exc)
-
-    async def _group_acp_evict_cache_entry(self, key: str, entry: Any) -> None:
-        """Remove key from cache if still mapped to entry, then shutdown."""
-        if not _ACP_AVAILABLE:
-            return
-        async with _group_acp_cache_lock:
-            cur = _group_acp_conn_cache.get(key)
-            if cur is not entry:
-                return
-            del _group_acp_conn_cache[key]
-        await self._group_acp_shutdown_entry(entry)
-
-    async def _group_acp_create_cached_entry(
-        self,
-        *,
-        global_name: str,
-        agent_name: str,
-        tag: str,
-        acp_tool: str,
-        acp_bin: str,
-        acp_session: str,
-        cmd: list,
-        metadata: dict | None,
-        t0: float,
-    ) -> Any:
-        """Spawn subprocess + initialize + new_session (caller holds global init lock)."""
-        _acp_group_trace(
-            "acp_ephemeral_start",
-            phase="spawn_cached",
-            agent_global_name=global_name,
-            agent_short_name=agent_name,
-            tag=tag,
-            acp_tool=acp_tool,
-            acp_bin=acp_bin,
-            cli_session_arg=acp_session,
-            cmd=cmd,
-        )
-        proc: asyncio.subprocess.Process | None = None
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            _acp_group_trace(
-                "acp_proc_spawned",
-                agent_global_name=global_name,
-                cli_session_arg=acp_session,
-                pid=proc.pid,
-                elapsed_ms=round((time.time() - t0) * 1000),
-            )
-            safe_stdout = _SecureStreamReader(proc.stdout)
-            client = _ACPClient()
-            conn = connect_to_agent(client, proc.stdin, safe_stdout)
-            await conn.initialize(
-                protocol_version=PROTOCOL_VERSION,
-                client_capabilities=ClientCapabilities(),
-                client_info=Implementation(name="teamclaw-group", version="1.0"),
-            )
-            _acp_group_trace(
-                "acp_handshake_done",
-                agent_global_name=global_name,
-                cli_session_arg=acp_session,
-                pid=proc.pid,
-                elapsed_ms=round((time.time() - t0) * 1000),
-            )
-            session = await conn.new_session(
-                mcp_servers=[],
-                cwd=os.getcwd(),
-                metadata=metadata,
-            )
-            protocol_session_id = session.session_id
-            _acp_group_trace(
-                "acp_protocol_session_ready",
-                agent_global_name=global_name,
-                cli_session_arg=acp_session,
-                protocol_session_id=protocol_session_id,
-                pid=proc.pid,
-                elapsed_ms=round((time.time() - t0) * 1000),
-            )
-            return _GroupAcpCacheEntry(
-                proc=proc,
-                conn=conn,
-                client=client,
-                protocol_session_id=protocol_session_id,
-                cli_session_arg=acp_session,
-                acp_tool=acp_tool,
-            )
-        except Exception:
-            if proc is not None and proc.returncode is None:
-                with contextlib.suppress(Exception):
-                    proc.stdout.feed_eof()
-                with contextlib.suppress(Exception):
-                    if proc.stdin:
-                        proc.stdin.close()
-                with contextlib.suppress(Exception):
-                    proc.terminate()
-                    try:
-                        await asyncio.wait_for(proc.wait(), timeout=0.5)
-                    except asyncio.TimeoutError:
-                        proc.kill()
-                        await proc.wait()
-            raise
-
     async def _send_to_acp_agent(
         self,
         agent_info: dict,
@@ -457,23 +286,9 @@ class GroupService:
         *,
         _retry_dead: bool = False,
     ) -> str | None:
-        """Send message to external agent via ACP protocol.
-
-        Reuses a process-global cached connection per (acp_tool, cli_session).
-        New connections are created under a global init lock (serial handshake).
-        Per-connection prompt_lock serializes prompts on the same stdin/stdout pair.
-
-        Args:
-            agent_info: {"global_name", "tag", "api_url", "api_key", "model", ...}
-            message: The message to send (already contains teamclaw_type instruction in prompt)
-            attachments: Optional list of Attachment objects (images/audio/files)
-            metadata: Optional dict for ACP _meta field control (e.g., resetSession drops cache)
-
-        Returns:
-            Agent response text, or None if failed.
-        """
+        """Send message to external agent via acpx-backed ACP session."""
         if not _ACP_AVAILABLE:
-            logger.warning("ACP not available for %s", agent_info.get("name"))
+            logger.warning("acpx not available for %s", agent_info.get("name"))
             return None
 
         tag = agent_info.get("tag", "").lower()
@@ -481,125 +296,59 @@ class GroupService:
         if not global_name:
             logger.warning("No global_name for external agent %s", agent_info.get("name"))
             return None
-
-        acp_tool = tag
-        acp_bin = shutil.which(acp_tool)
-        if not acp_bin:
-            logger.warning("ACP binary '%s' not found for %s", acp_tool, global_name)
+        if tag not in _ACP_KNOWN_TOOLS:
+            logger.warning("Unsupported ACP tool '%s' for %s", tag, global_name)
             return None
 
         session_suffix = _resolve_external_session_suffix(str(agent_info.get("model", "")))
         acp_session = f"agent:{global_name}:{session_suffix}"
-        cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
-        key = f"{acp_tool}\x1f{acp_session}"
         t0 = time.time()
-        agent_name = agent_info.get("name", "")
-
-        if metadata and metadata.get("resetSession"):
-            async with _group_acp_cache_lock:
-                old = _group_acp_conn_cache.pop(key, None)
-            if old is not None:
-                await self._group_acp_shutdown_entry(old)
-
-        entry: Any = None
-        async with _group_acp_cache_lock:
-            cand = _group_acp_conn_cache.get(key)
-            if cand is not None and cand.proc.returncode is None:
-                entry = cand
-        if entry is not None:
+        prompt_text = _compose_acpx_prompt(message, attachments)
+        acpx_session = ""
+        _acp_group_trace(
+            "acp_ephemeral_start",
+            phase="acpx_prompt",
+            agent_global_name=global_name,
+            tag=tag,
+            cli_session_arg=acp_session,
+            attachment_count=len(attachments or []),
+        )
+        try:
+            adapter = get_acpx_adapter(cwd=_PROJECT_ROOT)
+            acpx_session = adapter.to_acpx_session_name(tool=tag, session_key=acp_session)
+            await adapter.ensure_session(tool=tag, session_key=acp_session, acpx_session=acpx_session)
+            reply = await adapter.prompt(
+                tool=tag,
+                session_key=acp_session,
+                prompt_text=prompt_text,
+                timeout_sec=180,
+                reset_session=bool(metadata and metadata.get("resetSession")),
+            )
             _acp_group_trace(
-                "acp_cache_hit",
+                "acp_prompt_complete",
                 agent_global_name=global_name,
                 cli_session_arg=acp_session,
-                pid=entry.proc.pid,
+                reply_chars=len(reply or ""),
+                attachment_count=len(attachments or []),
+                elapsed_ms=round((time.time() - t0) * 1000),
+                cached=True,
+                backend="acpx",
+                acpx_session=acpx_session,
             )
-
-        if entry is None:
-            stale = None
-            async with _group_acp_cache_lock:
-                cand = _group_acp_conn_cache.get(key)
-                if cand is not None and cand.proc.returncode is None:
-                    entry = cand
-                else:
-                    stale = _group_acp_conn_cache.pop(key, None)
-            if stale is not None:
-                await self._group_acp_shutdown_entry(stale)
-            if entry is None:
-                entry = await self._group_acp_create_cached_entry(
-                    global_name=global_name,
-                    agent_name=agent_name,
-                    tag=tag,
-                    acp_tool=acp_tool,
-                    acp_bin=acp_bin,
-                    acp_session=acp_session,
-                    cmd=cmd,
-                    metadata=metadata,
-                    t0=t0,
-                )
-                async with _group_acp_cache_lock:
-                    _group_acp_conn_cache[key] = entry
-
-        async with entry.prompt_lock:
-            if entry.proc.returncode is not None:
-                await self._group_acp_evict_cache_entry(key, entry)
-                if not _retry_dead:
-                    return await self._send_to_acp_agent(
-                        agent_info, message, attachments=attachments, metadata=metadata, _retry_dead=True
-                    )
-                return None
-
-            prompt_blocks = [text_block(message)]
-            if attachments:
-                for att in attachments:
-                    if att.type == "image":
-                        prompt_blocks.append(image_block(att.data, att.mime_type))
-                    elif att.type == "audio":
-                        prompt_blocks.append(audio_block(att.data, att.mime_type))
-                    else:
-                        if _is_text_mime(att.mime_type):
-                            decoded = _decode_att_text(att.data)
-                            if decoded is not None:
-                                prompt_blocks.append(text_block(
-                                    f"\n📄 附件「{att.name}」内容:\n```\n{decoded}\n```"
-                                ))
-                            else:
-                                prompt_blocks.append(text_block(f"[附件: {att.name} ({att.mime_type}), 解码失败]"))
-                        else:
-                            prompt_blocks.append(text_block(f"[附件: {att.name} ({att.mime_type}), 二进制文件无法展示]"))
-
-            try:
-                await entry.conn.prompt(
-                    session_id=entry.protocol_session_id,
-                    prompt=prompt_blocks,
-                    metadata=metadata,
-                )
-                reply = entry.client.get_and_clear_text()
-                _acp_group_trace(
-                    "acp_prompt_complete",
-                    agent_global_name=global_name,
-                    cli_session_arg=acp_session,
-                    protocol_session_id=entry.protocol_session_id,
-                    pid=entry.proc.pid,
-                    reply_chars=len(reply or ""),
-                    attachment_count=len(attachments or []),
-                    elapsed_ms=round((time.time() - t0) * 1000),
-                    cached=True,
-                )
-                return reply if reply else None
-            except Exception as e:
-                _acp_group_trace(
-                    "acp_error",
-                    agent_global_name=global_name,
-                    cli_session_arg=acp_session,
-                    protocol_session_id=entry.protocol_session_id,
-                    pid=entry.proc.pid,
-                    error_type=type(e).__name__,
-                    error=str(e),
-                    elapsed_ms=round((time.time() - t0) * 1000),
-                )
-                await self._group_acp_evict_cache_entry(key, entry)
-                logger.warning("ACP send failed for %s: %s", global_name, e)
-                return None
+            return reply or None
+        except AcpxError as e:
+            _acp_group_trace(
+                "acp_error",
+                agent_global_name=global_name,
+                cli_session_arg=acp_session,
+                error_type=type(e).__name__,
+                error=str(e),
+                elapsed_ms=round((time.time() - t0) * 1000),
+                backend="acpx",
+                acpx_session=acpx_session,
+            )
+            logger.warning("acpx send failed for %s: %s", global_name, e)
+            return None
 
     async def _send_to_http_agent(
         self,
