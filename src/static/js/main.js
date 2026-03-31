@@ -2089,6 +2089,129 @@ let _teambotPolicyData = null;
 let _teambotPolicyDirty = false;
 let _teambotPolicyEditorOpen = false;
 let _teambotPolicyLoaded = false;
+const SESSION_RUNTIME_PANEL_HEIGHT_KEY = 'teamclawSessionRuntimePanelHeightV1';
+const SESSION_RUNTIME_PANEL_MIN_HEIGHT = 140;
+const SESSION_RUNTIME_LIST_MIN_HEIGHT = 120;
+let _sessionPanelResizeState = null;
+
+function _readSessionRuntimePanelHeightPreference() {
+    try {
+        const raw = localStorage.getItem(SESSION_RUNTIME_PANEL_HEIGHT_KEY);
+        if (!raw) return null;
+        const value = parseInt(raw, 10);
+        return Number.isFinite(value) && value > 0 ? value : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function _writeSessionRuntimePanelHeightPreference(height) {
+    try {
+        localStorage.setItem(SESSION_RUNTIME_PANEL_HEIGHT_KEY, String(Math.round(height)));
+    } catch (e) {
+        // ignore storage errors
+    }
+}
+
+function _getSessionRuntimePanelBounds() {
+    const sidebar = document.getElementById('session-sidebar');
+    const header = document.getElementById('session-sidebar-header');
+    const divider = document.getElementById('session-panel-divider');
+    if (!sidebar) return null;
+
+    const sidebarHeight = sidebar.clientHeight || sidebar.getBoundingClientRect().height || 0;
+    const headerHeight = header ? header.getBoundingClientRect().height : 0;
+    const dividerHeight = divider ? divider.getBoundingClientRect().height : 0;
+    const availableHeight = Math.max(0, sidebarHeight - headerHeight - dividerHeight);
+    const reservedListHeight = Math.min(
+        SESSION_RUNTIME_LIST_MIN_HEIGHT,
+        Math.max(96, Math.round(availableHeight * 0.35)),
+    );
+    const maxHeight = Math.max(96, availableHeight - reservedListHeight);
+    const minHeight = Math.min(SESSION_RUNTIME_PANEL_MIN_HEIGHT, maxHeight);
+    const defaultHeight = Math.min(
+        Math.max(Math.round(availableHeight * 0.38), minHeight),
+        maxHeight,
+    );
+
+    return { minHeight, maxHeight, defaultHeight };
+}
+
+function applySessionRuntimePanelHeight(height = null, persist = false) {
+    const panel = document.getElementById('teambot-subagent-panel');
+    const bounds = _getSessionRuntimePanelBounds();
+    if (!panel || !bounds) return;
+
+    const preferredHeight = height ?? _readSessionRuntimePanelHeightPreference() ?? panel.getBoundingClientRect().height ?? bounds.defaultHeight;
+    const clampedHeight = Math.min(Math.max(Math.round(preferredHeight), bounds.minHeight), bounds.maxHeight);
+    panel.style.height = `${clampedHeight}px`;
+    panel.style.flex = `0 0 ${clampedHeight}px`;
+    panel.style.maxHeight = 'none';
+
+    if (persist) {
+        _writeSessionRuntimePanelHeightPreference(clampedHeight);
+    }
+}
+
+function _stopSessionRuntimePanelResize(pointerId = null) {
+    const divider = document.getElementById('session-panel-divider');
+    if (divider) {
+        divider.classList.remove('dragging');
+        if (pointerId !== null && typeof divider.releasePointerCapture === 'function') {
+            try { divider.releasePointerCapture(pointerId); } catch (e) {}
+        }
+    }
+    document.body.classList.remove('session-panel-resizing');
+    _sessionPanelResizeState = null;
+}
+
+function initSessionRuntimePanelResize() {
+    const divider = document.getElementById('session-panel-divider');
+    if (!divider || divider.dataset.initialized === '1') return;
+    divider.dataset.initialized = '1';
+
+    divider.addEventListener('pointerdown', (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        const panel = document.getElementById('teambot-subagent-panel');
+        if (!panel) return;
+        const bounds = _getSessionRuntimePanelBounds();
+        if (!bounds) return;
+
+        _sessionPanelResizeState = {
+            startY: event.clientY,
+            startHeight: panel.getBoundingClientRect().height,
+            pointerId: event.pointerId,
+        };
+        divider.classList.add('dragging');
+        document.body.classList.add('session-panel-resizing');
+        if (typeof divider.setPointerCapture === 'function') {
+            try { divider.setPointerCapture(event.pointerId); } catch (e) {}
+        }
+        event.preventDefault();
+    });
+
+    divider.addEventListener('pointermove', (event) => {
+        if (!_sessionPanelResizeState) return;
+        const deltaY = event.clientY - _sessionPanelResizeState.startY;
+        applySessionRuntimePanelHeight(_sessionPanelResizeState.startHeight - deltaY, false);
+        event.preventDefault();
+    });
+
+    const finishResize = (event) => {
+        if (!_sessionPanelResizeState) return;
+        const deltaY = event.clientY - _sessionPanelResizeState.startY;
+        applySessionRuntimePanelHeight(_sessionPanelResizeState.startHeight - deltaY, true);
+        _stopSessionRuntimePanelResize(event.pointerId);
+    };
+
+    divider.addEventListener('pointerup', finishResize);
+    divider.addEventListener('pointercancel', (event) => _stopSessionRuntimePanelResize(event.pointerId));
+    window.addEventListener('resize', () => {
+        if (sessionSidebarOpen) {
+            applySessionRuntimePanelHeight();
+        }
+    });
+}
 
 function _stripPolicyMeta(policy) {
     const payload = JSON.parse(JSON.stringify(policy || {}));
@@ -2626,6 +2749,8 @@ async function openSessionSidebar() {
     const sidebar = document.getElementById('session-sidebar');
     sidebar.style.display = 'flex';
     sessionSidebarOpen = true;
+    initSessionRuntimePanelResize();
+    requestAnimationFrame(() => applySessionRuntimePanelHeight());
     refreshSubagentPanel();
     if (!_teambotPolicyLoaded) {
         reloadTeamBotPolicy();

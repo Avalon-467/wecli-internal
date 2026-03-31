@@ -101,7 +101,7 @@
 
         <!-- ===== 历史会话侧边栏 ===== -->
         <div id="session-sidebar" class="session-sidebar" style="display:none;">
-            <div class="p-3 border-b bg-gray-50 flex flex-col gap-2 flex-shrink-0">
+            <div id="session-sidebar-header" class="p-3 border-b bg-gray-50 flex flex-col gap-2 flex-shrink-0">
                 <div class="flex justify-between items-center">
                     <span class="text-sm font-bold text-gray-700" data-i18n="history_title">🤖 Agents</span>
                     <button onclick="closeSessionSidebar()" class="text-gray-400 hover:text-gray-600 text-lg leading-none">&times;</button>
@@ -120,6 +120,7 @@
             <div id="session-list" class="flex-1 overflow-y-auto p-2 space-y-1">
                 <div class="text-xs text-gray-400 text-center py-4" data-i18n="loading">加载中...</div>
             </div>
+            <div id="session-panel-divider" class="session-panel-divider" role="separator" aria-orientation="horizontal" title="拖动调整 Runtime 高度"></div>
             <div id="teambot-subagent-panel" class="teambot-subagent-panel">
                 <div class="teambot-subagent-header">
                     <div>

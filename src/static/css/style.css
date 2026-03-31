@@ -2341,12 +2341,15 @@ header {
 .orch-grid-col-divider:hover { background: #3b82f6; }
 .orch-grid-col-divider.dragging { background: #2563eb; }
 /* 四宫格内行分割线 */
-.orch-grid-row-divider {
+.orch-grid-row-divider,
+.session-panel-divider {
     height: 4px; flex-shrink: 0; cursor: row-resize; background: #e5e7eb;
-    transition: background 0.15s; margin: 1px 0;
+    transition: background 0.15s; margin: 1px 0; touch-action: none;
 }
-.orch-grid-row-divider:hover { background: #3b82f6; }
-.orch-grid-row-divider.dragging { background: #2563eb; }
+.orch-grid-row-divider:hover,
+.session-panel-divider:hover { background: #3b82f6; }
+.orch-grid-row-divider.dragging,
+.session-panel-divider.dragging { background: #2563eb; }
 .orch-sidebar-grid-cell-header {
     padding: 4px 6px; font-size: 10px; font-weight: 600; color: #6b7280;
     letter-spacing: 0.3px; background: #f9fafb; border-bottom: 1px solid #f0f0f0;
@@ -2717,6 +2720,9 @@ header {
     height: var(--app-height, 100vh); background: white; border-right: 1px solid #e5e7eb;
     overflow: hidden;
 }
+#session-list {
+    min-height: 120px;
+}
 .session-item {
     padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 0.15s;
     border: 1px solid transparent;
@@ -2799,10 +2805,9 @@ header {
 .session-busy-badge.system { background: #fef3c7; color: #b45309; }
 .teambot-subagent-panel {
     flex-shrink: 0;
-    border-top: 1px solid #e5e7eb;
     background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
     padding: 10px 10px 12px;
-    max-height: 42%;
+    min-height: 140px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -3163,6 +3168,11 @@ header {
     background: #f0fdf4;
     color: #166534;
 }
+body.session-panel-resizing,
+body.session-panel-resizing * {
+    cursor: row-resize !important;
+    user-select: none !important;
+}
 
 /* === Mobile responsive === */
 @media (max-width: 768px) {
@@ -3171,7 +3181,7 @@ header {
         box-shadow: 4px 0 20px rgba(0,0,0,0.15);
     }
     .teambot-subagent-panel {
-        max-height: 46%;
+        min-height: 140px;
     }
     .teambot-runtime-grid {
         grid-template-columns: 1fr;

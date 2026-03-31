@@ -321,6 +321,7 @@ test('studio teambot runtime sidebar shows runtime state and resolves approvals'
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
+    localStorage.removeItem('teamclawSessionRuntimePanelHeightV1');
   });
 
   await page.goto('/studio');
@@ -328,6 +329,18 @@ test('studio teambot runtime sidebar shows runtime state and resolves approvals'
   await page.locator('#hamburger-panel button[onclick*="toggleSessionSidebar(); closeHamburgerMenu();"]').click();
 
   await expect(page.locator('#session-sidebar')).toBeVisible();
+  const runtimePanel = page.locator('#teambot-subagent-panel');
+  const divider = page.locator('#session-panel-divider');
+  const runtimeHeightBefore = await runtimePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  const dividerBox = await divider.boundingBox();
+  await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerBox.y + dividerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerBox.y + dividerBox.height / 2 + 48, { steps: 8 });
+  await page.mouse.up();
+  const runtimeHeightAfter = await runtimePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(runtimeHeightAfter).toBeLessThan(runtimeHeightBefore);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('teamclawSessionRuntimePanelHeightV1'))).not.toBeNull();
+
   await expect(page.locator('#teambot-subagent-list')).toContainText('Curie');
   await expect(page.locator('#teambot-subagent-detail')).toContainText('Claude-style runtime audit');
   await expect(page.locator('#teambot-subagent-detail')).toContainText('/tmp/teamclaw/worktree/curie');
