@@ -333,7 +333,10 @@ class DiscussionEngine:
                     print(f"  [OASIS] 🆕 #new: '{full_name}' → new external session '{ext_id}'")
                 cfg = ext_configs.get(full_name, {})
                 is_acp_agent = first.lower() in ExternalExpert._ACP_TOOL_TAGS
-                if not cfg.get("api_url") and not is_acp_agent:
+                tag_lower = first.lower()
+                is_openclaw_http = tag_lower == "openclaw"
+                has_http_url = bool(cfg.get("api_url")) or (is_openclaw_http and bool(os.getenv("OPENCLAW_API_URL", "")))
+                if not has_http_url and not is_acp_agent:
                     print(f"  [OASIS] ⚠️ External expert '{full_name}' missing 'api_url' in YAML, skipping.")
                     continue
                 # ACP agents can work without api_url

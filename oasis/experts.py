@@ -1358,10 +1358,6 @@ if _ACP_AVAILABLE:
         acp_session = f"agent:{oc_agent_name}:{acp_session_suffix}"
         cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
         key = f"{acp_tool_name}\x1f{acp_session}"
-        global _oasis_acp_init_lock
-        if _oasis_acp_init_lock is None:
-            _oasis_acp_init_lock = asyncio.Lock()
-
         entry: _OasisAcpCacheEntry | None = None
         async with _oasis_acp_cache_lock:
             cand = _oasis_acp_conn_cache.get(key)
@@ -1376,47 +1372,48 @@ if _ACP_AVAILABLE:
             )
             return entry
 
-        async with _oasis_acp_init_lock:
-            created_here = False
-            stale: _OasisAcpCacheEntry | None = None
+        created_here = False
+        stale: _OasisAcpCacheEntry | None = None
+        async with _oasis_acp_cache_lock:
+            cand = _oasis_acp_conn_cache.get(key)
+            if cand is not None and cand.proc.returncode is None:
+                entry = cand
+            else:
+                stale = _oasis_acp_conn_cache.pop(key, None)
+        if stale is not None:
+            await _oasis_acp_shutdown_entry(stale)
+        if entry is None:
+            print(
+                f"  [OASIS] 🔌 ACP pool spawn: tool={acp_tool_name} "
+                f"agent={oc_agent_name} session_suffix={acp_session_suffix}"
+            )
+            entry = await _oasis_acp_create_cached_entry(
+                oc_agent_name=oc_agent_name,
+                acp_session_suffix=acp_session_suffix,
+                acp_tool=acp_tool_name,
+                acp_bin=acp_bin,
+                acp_session=acp_session,
+                cmd=cmd,
+                client_impl_suffix=client_impl_suffix,
+                metadata=metadata,
+            )
             async with _oasis_acp_cache_lock:
-                cand = _oasis_acp_conn_cache.get(key)
-                if cand is not None and cand.proc.returncode is None:
-                    entry = cand
-                else:
-                    stale = _oasis_acp_conn_cache.pop(key, None)
-            if stale is not None:
-                await _oasis_acp_shutdown_entry(stale)
-            if entry is None:
-                print(
-                    f"  [OASIS] 🔌 ACP pool spawn: tool={acp_tool_name} "
-                    f"agent={oc_agent_name} session_suffix={acp_session_suffix}"
-                )
-                entry = await _oasis_acp_create_cached_entry(
-                    oc_agent_name=oc_agent_name,
-                    acp_session_suffix=acp_session_suffix,
-                    acp_tool=acp_tool_name,
-                    acp_bin=acp_bin,
-                    acp_session=acp_session,
-                    cmd=cmd,
-                    client_impl_suffix=client_impl_suffix,
-                    metadata=metadata,
-                )
-                async with _oasis_acp_cache_lock:
-                    _oasis_acp_conn_cache[key] = entry
-                created_here = True
-            if not created_here and entry is not None:
-                _acp_oasis_trace(
-                    "acp_cache_hit",
-                    agent_global_name=oc_agent_name,
-                    cli_session_arg=acp_session,
-                    pid=entry.proc.pid,
-                )
+                _oasis_acp_conn_cache[key] = entry
+            created_here = True
+        if not created_here and entry is not None:
+            _acp_oasis_trace(
+                "acp_cache_hit",
+                agent_global_name=oc_agent_name,
+                cli_session_arg=acp_session,
+                pid=entry.proc.pid,
+            )
         return entry
 
 
 # ACP-capable CLI tags (keep in sync with src/group_service._ACP_KNOWN_TOOLS)
 _OASIS_ACP_KNOWN_TOOLS: frozenset[str] = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+_OASIS_ACP_AGENT_TAGS: frozenset[str] = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+_OASIS_HTTP_AGENT_TAGS: frozenset[str] = frozenset()
 
 
 class ExternalExpert:
@@ -1505,8 +1502,8 @@ class ExternalExpert:
     )
     _OASIS_REPLY_MAX_RETRIES = 3
 
-    # YAML tag must be in this set for engine to treat expert as ACP-capable (see _OASIS_ACP_KNOWN_TOOLS).
-    _ACP_TOOL_TAGS = _OASIS_ACP_KNOWN_TOOLS
+    # YAML tag must be in this set for engine to treat expert as ACP-capable.
+    _ACP_TOOL_TAGS = _OASIS_ACP_AGENT_TAGS
 
     # Default CLI --session suffix when model has no agent:name:<suffix> third segment.
     # Matches group/ops ACP usage so the same external agent shares one session across teams.
@@ -1535,28 +1532,34 @@ class ExternalExpert:
         self.model = model
         self._team = team
         self._extra_headers = extra_headers or {}
+        self._tag_lower = tag.lower()
+        self._http_global_name = oc_agent_name
+        self._drop_unknown_tag = (
+            self._tag_lower not in _OASIS_ACP_AGENT_TAGS
+            and self._tag_lower not in _OASIS_HTTP_AGENT_TAGS
+        )
 
-        # Detect ACP agent model pattern: agent:<name> or agent:<name>:<session>
-        # The tag (e.g. "openclaw", "codex") determines which CLI tool to use.
+        # ACP routing is decided by tag, not model format.
+        # If model matches agent:<name>:<session>, only the optional session suffix is used.
         m = self._AGENT_MODEL_RE.match(model)
-        if m:
+        self._session_suffix = m.group(2) if m and m.group(2) else self._DEFAULT_ACP_SESSION_SUFFIX
+        if self._tag_lower in _OASIS_ACP_AGENT_TAGS:
             self._is_acp_agent = True
             if not oc_agent_name:
                 raise ValueError(
-                    f"Agent model '{model}' requires a global_name in "
+                    f"ACP tag '{tag}' requires a global_name in "
                     f"external_agents.json, but none was found for '{name}'."
                 )
             self._oc_agent_name = oc_agent_name
 
-            # Session suffix: explicit from model > teamclawchat (group_service / ops_service)
-            self._acp_session_suffix = m.group(2) or self._DEFAULT_ACP_SESSION_SUFFIX
+            # Session suffix: explicit from model's third segment if present, else teamclawchat.
+            self._acp_session_suffix = self._session_suffix
 
             # Determine ACP tool binary from tag (same rules as src/group_service)
-            tag_lower = tag.lower()
-            if tag_lower in _OASIS_ACP_KNOWN_TOOLS:
-                self._acp_tool_name = tag_lower
+            if self._tag_lower in _OASIS_ACP_AGENT_TAGS:
+                self._acp_tool_name = self._tag_lower
             else:
-                self._acp_tool_name = "openclaw"
+                self._acp_tool_name = ""
             self._acp_bin = shutil.which(self._acp_tool_name)
 
             # ── ACP via process-global pool (no per-expert subprocess) ──
@@ -1575,6 +1578,11 @@ class ExternalExpert:
             self._acp_bin = None
             self._acp_available = False
             self._acp_started = False
+
+        if self._tag_lower == "openclaw":
+            # OpenClaw endpoint varies by device: env has higher priority than YAML.
+            api_url = os.getenv("OPENCLAW_API_URL", "") or api_url
+            api_key = os.getenv("OPENCLAW_GATEWAY_TOKEN", "") or api_key
 
         # Normalize api_url: strip trailing slash, build full URL
         if api_url:
@@ -1595,6 +1603,8 @@ class ExternalExpert:
         h = {"Content-Type": "application/json"}
         if self._api_key:
             h["Authorization"] = f"Bearer {self._api_key}"
+        if self._tag_lower == "openclaw" and self._http_global_name:
+            h["x-openclaw-session-key"] = f"agent:{self._http_global_name}:{self._session_suffix}"
         h.update(self._extra_headers)
         return h
 
@@ -1721,6 +1731,8 @@ class ExternalExpert:
                               ... (default sentinel) = use self.timeout.
         """
         effective_timeout = self.timeout if timeout_override is ... else timeout_override
+        if self._drop_unknown_tag:
+            raise RuntimeError(f"Unsupported external tag '{self.tag}' for {self.name}; dropped.")
 
         # ── ACP agent type: keep legacy user-only extraction for sync paths ──
         if self._is_acp_agent:
@@ -1737,16 +1749,12 @@ class ExternalExpert:
                 print(f"  [OASIS] 🔌 ACP send success for {self.name} ({len(reply)} chars)")
                 self._acp_started = True
                 return reply
-            if self._api_url:
-                print(f"  [OASIS] ⚠️ ACP unavailable for {self.name}, falling back to HTTP API")
-            else:
-                raise RuntimeError(
-                    f"ACP unavailable for agent {self.name} "
-                    f"(agent={self._oc_agent_name}, tool={self._acp_tool_name}) "
-                    f"and no api_url configured for HTTP fallback."
-                )
+            raise RuntimeError(
+                f"ACP unavailable for agent {self.name} "
+                f"(agent={self._oc_agent_name}, tool={self._acp_tool_name})"
+            )
 
-        # ── HTTP API call (non-agent type, or ACP agent HTTP fallback) ──
+        # ── HTTP API call (non-ACP route) ──
         if not self._api_url:
             raise RuntimeError(f"No api_url configured for external expert {self.name}")
         body = {

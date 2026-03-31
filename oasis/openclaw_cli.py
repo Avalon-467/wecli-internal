@@ -63,6 +63,21 @@ def sanitize_openclaw_root_agents_tools_profiles(root: dict) -> int:
 
 
 def openclaw_root_config_path() -> str:
+    """Resolve OpenClaw root config path.
+
+    Priority:
+    1) OPENCLAW_CONFIG_FILE (explicit file path)
+    2) OPENCLAW_HOME + /openclaw.json
+    3) default ~/.openclaw/openclaw.json
+    """
+    env_file = (os.getenv("OPENCLAW_CONFIG_FILE", "") or "").strip()
+    if env_file:
+        return os.path.expanduser(env_file)
+
+    env_home = (os.getenv("OPENCLAW_HOME", "") or "").strip()
+    if env_home:
+        return os.path.join(os.path.expanduser(env_home), "openclaw.json")
+
     return os.path.expanduser("~/.openclaw/openclaw.json")
 
 

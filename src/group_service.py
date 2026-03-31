@@ -43,6 +43,10 @@ logger = get_logger("group_service")
 
 # Known ACP-compatible tool binaries (must match CLI status platforms list)
 _ACP_KNOWN_TOOLS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+_ACP_AGENT_TAGS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+_HTTP_AGENT_TAGS: frozenset = frozenset()
+_DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
+_AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
 
 # ACP long-lived connection support
 try:
@@ -75,6 +79,22 @@ def _acp_group_trace(event: str, **fields: Any) -> None:
                 f.write(line + "\n")
     except OSError as e:
         logger.warning("ACP trace file write failed: %s", e)
+
+
+def _select_external_transport(tag: str) -> Literal["acp", "http", "drop"]:
+    tag_lower = (tag or "").lower()
+    if tag_lower in _ACP_AGENT_TAGS:
+        return "acp"
+    if tag_lower in _HTTP_AGENT_TAGS:
+        return "http"
+    return "drop"
+
+
+def _resolve_external_session_suffix(model: str) -> str:
+    m = _AGENT_MODEL_RE.match((model or "").strip())
+    if m and m.group(1):
+        return m.group(1)
+    return _DEFAULT_ACP_SESSION_SUFFIX
 
 
 # ── Text MIME helpers (shared with system_service) ──
@@ -404,8 +424,6 @@ class GroupService:
                 pid=proc.pid,
                 elapsed_ms=round((time.time() - t0) * 1000),
             )
-            # 串行建立ACP连接时，添加3s间隔避免并发过载
-            await asyncio.sleep(3)
             return _GroupAcpCacheEntry(
                 proc=proc,
                 conn=conn,
@@ -455,8 +473,8 @@ class GroupService:
             Agent response text, or None if failed.
         """
         if not _ACP_AVAILABLE:
-            logger.warning("ACP not available, falling back to HTTP for %s", agent_info.get("name"))
-            return await self._send_to_http_agent(agent_info, message, attachments=attachments)
+            logger.warning("ACP not available for %s", agent_info.get("name"))
+            return None
 
         tag = agent_info.get("tag", "").lower()
         global_name = agent_info.get("global_name", "")
@@ -464,21 +482,18 @@ class GroupService:
             logger.warning("No global_name for external agent %s", agent_info.get("name"))
             return None
 
-        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
+        acp_tool = tag
         acp_bin = shutil.which(acp_tool)
         if not acp_bin:
-            logger.warning("ACP binary '%s' not found, falling back to HTTP", acp_tool)
-            return await self._send_to_http_agent(agent_info, message, attachments=attachments)
+            logger.warning("ACP binary '%s' not found for %s", acp_tool, global_name)
+            return None
 
-        acp_session = f"agent:{global_name}:teamclawchat"
+        session_suffix = _resolve_external_session_suffix(str(agent_info.get("model", "")))
+        acp_session = f"agent:{global_name}:{session_suffix}"
         cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
         key = f"{acp_tool}\x1f{acp_session}"
         t0 = time.time()
         agent_name = agent_info.get("name", "")
-
-        global _group_acp_init_lock
-        if _group_acp_init_lock is None:
-            _group_acp_init_lock = asyncio.Lock()
 
         if metadata and metadata.get("resetSession"):
             async with _group_acp_cache_lock:
@@ -500,30 +515,29 @@ class GroupService:
             )
 
         if entry is None:
-            async with _group_acp_init_lock:
-                stale = None
+            stale = None
+            async with _group_acp_cache_lock:
+                cand = _group_acp_conn_cache.get(key)
+                if cand is not None and cand.proc.returncode is None:
+                    entry = cand
+                else:
+                    stale = _group_acp_conn_cache.pop(key, None)
+            if stale is not None:
+                await self._group_acp_shutdown_entry(stale)
+            if entry is None:
+                entry = await self._group_acp_create_cached_entry(
+                    global_name=global_name,
+                    agent_name=agent_name,
+                    tag=tag,
+                    acp_tool=acp_tool,
+                    acp_bin=acp_bin,
+                    acp_session=acp_session,
+                    cmd=cmd,
+                    metadata=metadata,
+                    t0=t0,
+                )
                 async with _group_acp_cache_lock:
-                    cand = _group_acp_conn_cache.get(key)
-                    if cand is not None and cand.proc.returncode is None:
-                        entry = cand
-                    else:
-                        stale = _group_acp_conn_cache.pop(key, None)
-                if stale is not None:
-                    await self._group_acp_shutdown_entry(stale)
-                if entry is None:
-                    entry = await self._group_acp_create_cached_entry(
-                        global_name=global_name,
-                        agent_name=agent_name,
-                        tag=tag,
-                        acp_tool=acp_tool,
-                        acp_bin=acp_bin,
-                        acp_session=acp_session,
-                        cmd=cmd,
-                        metadata=metadata,
-                        t0=t0,
-                    )
-                    async with _group_acp_cache_lock:
-                        _group_acp_conn_cache[key] = entry
+                    _group_acp_conn_cache[key] = entry
 
         async with entry.prompt_lock:
             if entry.proc.returncode is not None:
@@ -532,7 +546,7 @@ class GroupService:
                     return await self._send_to_acp_agent(
                         agent_info, message, attachments=attachments, metadata=metadata, _retry_dead=True
                     )
-                return await self._send_to_http_agent(agent_info, message, attachments=attachments)
+                return None
 
             prompt_blocks = [text_block(message)]
             if attachments:
@@ -585,7 +599,7 @@ class GroupService:
                 )
                 await self._group_acp_evict_cache_entry(key, entry)
                 logger.warning("ACP send failed for %s: %s", global_name, e)
-                return await self._send_to_http_agent(agent_info, message, attachments=attachments)
+                return None
 
     async def _send_to_http_agent(
         self,
@@ -600,6 +614,12 @@ class GroupService:
         """
         api_url = agent_info.get("api_url", "")
         api_key = agent_info.get("api_key", "")
+        tag = str(agent_info.get("tag", "")).lower()
+        global_name = str(agent_info.get("global_name", "")).strip()
+        if tag == "openclaw":
+            # OpenClaw endpoint is device-dependent: prefer runtime env over saved config.
+            api_url = os.getenv("OPENCLAW_API_URL", "") or api_url
+            api_key = os.getenv("OPENCLAW_GATEWAY_TOKEN", "") or api_key
         model = agent_info.get("model", "gpt-3.5-turbo")
 
         if not api_url:
@@ -616,6 +636,9 @@ class GroupService:
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
+        if tag == "openclaw" and global_name:
+            session_suffix = _resolve_external_session_suffix(str(agent_info.get("model", "")))
+            headers["x-openclaw-session-key"] = f"agent:{global_name}:{session_suffix}"
 
         # Build message content (multimodal if attachments present)
         if attachments:
@@ -689,8 +712,19 @@ class GroupService:
         ACP response is NOT automatically posted to group.
         Agent should use CLI tool `groups send` to send messages if needed.
         """
-        # Send message (no type instruction - agent decides based on prompt)
-        reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
+        # Select transport explicitly by tag; no ACP->HTTP fallback.
+        transport = _select_external_transport(str(agent_info.get("tag", "")))
+        if transport == "drop":
+            logger.warning(
+                "Drop external agent %s due to unknown tag '%s'",
+                agent_name,
+                agent_info.get("tag", ""),
+            )
+            return
+        if transport == "acp":
+            reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
+        else:
+            reply = await self._send_to_http_agent(agent_info, message, attachments=attachments)
         if not reply:
             logger.info("External agent %s did not reply", agent_name)
             return
