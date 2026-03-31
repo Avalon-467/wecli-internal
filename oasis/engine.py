@@ -806,6 +806,7 @@ class DiscussionEngine:
             # Update forum progress
             self.forum.current_round = super_step
             self.forum.max_rounds = max(super_step, len(sched.nodes))
+            await self.forum.clear_round_waiting_experts()
 
             # Execute all activated nodes in parallel
             async def _exec_node(node_id: str):

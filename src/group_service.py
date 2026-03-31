@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import shutil
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
@@ -54,29 +55,26 @@ except ImportError:
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
 
-# ── Temporary ACP lifecycle trace (群聊): disabled — was logger [ACP_TRACE] + logs/acp_group_trace.jsonl
-# _ACP_TRACE_PATH = os.path.join(_PROJECT_ROOT, "logs", "acp_group_trace.jsonl")
-# _acp_trace_file_lock = threading.Lock()
-#
-# def _acp_group_trace(event: str, **fields: Any) -> None:
-#     rec: dict[str, Any] = {"event": event, "ts": time.time(), **fields}
-#     try:
-#         line = json.dumps(rec, ensure_ascii=False)
-#     except (TypeError, ValueError):
-#         line = json.dumps({"event": event, "ts": rec["ts"], "fields": str(fields)}, ensure_ascii=False)
-#     logger.info("[ACP_TRACE] %s", line)
-#     try:
-#         with _acp_trace_file_lock:
-#             os.makedirs(os.path.dirname(_ACP_TRACE_PATH), exist_ok=True)
-#             with open(_ACP_TRACE_PATH, "a", encoding="utf-8") as f:
-#                 f.write(line + "\n")
-#     except OSError as e:
-#         logger.warning("ACP trace file write failed: %s", e)
+# ── Temporary ACP lifecycle trace (群聊): logger [ACP_TRACE] + logs/acp_group_trace.jsonl
+_ACP_TRACE_PATH = os.path.join(_PROJECT_ROOT, "logs", "acp_group_trace.jsonl")
+_acp_trace_file_lock = threading.Lock()
 
 
 def _acp_group_trace(event: str, **fields: Any) -> None:
-    """No-op: ACP trace to logs/acp_group_trace.jsonl is turned off (see commented block above)."""
-    pass
+    """Append one JSON line + info log (群聊 ACP 建连/结束追踪)."""
+    rec: dict[str, Any] = {"event": event, "ts": time.time(), **fields}
+    try:
+        line = json.dumps(rec, ensure_ascii=False)
+    except (TypeError, ValueError):
+        line = json.dumps({"event": event, "ts": rec["ts"], "fields": str(fields)}, ensure_ascii=False)
+    logger.info("[ACP_TRACE] %s", line)
+    try:
+        with _acp_trace_file_lock:
+            os.makedirs(os.path.dirname(_ACP_TRACE_PATH), exist_ok=True)
+            with open(_ACP_TRACE_PATH, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except OSError as e:
+        logger.warning("ACP trace file write failed: %s", e)
 
 
 # ── Text MIME helpers (shared with system_service) ──
@@ -406,6 +404,8 @@ class GroupService:
                 pid=proc.pid,
                 elapsed_ms=round((time.time() - t0) * 1000),
             )
+            # 串行建立ACP连接时，添加3s间隔避免并发过载
+            await asyncio.sleep(3)
             return _GroupAcpCacheEntry(
                 proc=proc,
                 conn=conn,

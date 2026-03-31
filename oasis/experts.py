@@ -37,11 +37,14 @@ which is injected into the expert's prompt to guide their focus.
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import shlex
 import shutil
 import sys
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -61,6 +64,32 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src
 from llm_factory import create_chat_model, extract_text
 
 from oasis.forum import DiscussionForum
+
+# OASIS ACP 调试：logger [ACP_TRACE] + logs/acp_oasis_trace.jsonl（与群聊 acp_group_trace 同风格）
+_TEAMCLAW_ROOT = os.path.dirname(os.path.dirname(__file__))
+_OASIS_ACP_TRACE_PATH = os.path.join(_TEAMCLAW_ROOT, "logs", "acp_oasis_trace.jsonl")
+_oasis_acp_trace_file_lock = threading.Lock()
+_oasis_acp_trace_log = logging.getLogger("oasis.acp_trace")
+
+
+def _acp_oasis_trace(event: str, **fields: Any) -> None:
+    """Append one JSON line + info log (OASIS ACP 池建连 / prompt 追踪)."""
+    rec: dict[str, Any] = {"event": event, "source": "oasis", "ts": time.time(), **fields}
+    try:
+        line = json.dumps(rec, ensure_ascii=False)
+    except (TypeError, ValueError):
+        line = json.dumps(
+            {"event": event, "source": "oasis", "ts": rec["ts"], "fields": str(fields)},
+            ensure_ascii=False,
+        )
+    _oasis_acp_trace_log.info("[ACP_TRACE] %s", line)
+    try:
+        with _oasis_acp_trace_file_lock:
+            os.makedirs(os.path.dirname(_OASIS_ACP_TRACE_PATH), exist_ok=True)
+            with open(_OASIS_ACP_TRACE_PATH, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except OSError as e:
+        _oasis_acp_trace_log.warning("OASIS ACP trace file write failed: %s", e)
 
 
 # --- 加载 prompt 和专家配置（模块级别，导入时执行一次） ---
@@ -1231,6 +1260,18 @@ if _ACP_AVAILABLE:
         client_impl_suffix: str,
         metadata: dict | None,
     ) -> _OasisAcpCacheEntry:
+        t0 = time.time()
+        _acp_oasis_trace(
+            "acp_ephemeral_start",
+            phase="spawn_cached",
+            agent_global_name=oc_agent_name,
+            agent_short_name=client_impl_suffix,
+            tag=acp_tool,
+            acp_tool=acp_tool,
+            acp_bin=acp_bin,
+            cli_session_arg=acp_session,
+            cmd=cmd,
+        )
         proc: asyncio.subprocess.Process | None = None
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -1238,6 +1279,13 @@ if _ACP_AVAILABLE:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+            )
+            _acp_oasis_trace(
+                "acp_proc_spawned",
+                agent_global_name=oc_agent_name,
+                cli_session_arg=acp_session,
+                pid=proc.pid,
+                elapsed_ms=round((time.time() - t0) * 1000),
             )
             safe_stdout = _SecureStreamReader(proc.stdout)
             client = _ACPClient()
@@ -1250,10 +1298,25 @@ if _ACP_AVAILABLE:
                     version="1.0",
                 ),
             )
+            _acp_oasis_trace(
+                "acp_handshake_done",
+                agent_global_name=oc_agent_name,
+                cli_session_arg=acp_session,
+                pid=proc.pid,
+                elapsed_ms=round((time.time() - t0) * 1000),
+            )
             session = await conn.new_session(
                 mcp_servers=[],
                 cwd=os.getcwd(),
                 metadata=metadata,
+            )
+            _acp_oasis_trace(
+                "acp_protocol_session_ready",
+                agent_global_name=oc_agent_name,
+                cli_session_arg=acp_session,
+                protocol_session_id=session.session_id,
+                pid=proc.pid,
+                elapsed_ms=round((time.time() - t0) * 1000),
             )
             print(
                 f"  [OASIS] ✅ ACP pool entry ready: tool={acp_tool} session={acp_session} "
@@ -1305,9 +1368,16 @@ if _ACP_AVAILABLE:
             if cand is not None and cand.proc.returncode is None:
                 entry = cand
         if entry is not None:
+            _acp_oasis_trace(
+                "acp_cache_hit",
+                agent_global_name=oc_agent_name,
+                cli_session_arg=acp_session,
+                pid=entry.proc.pid,
+            )
             return entry
 
         async with _oasis_acp_init_lock:
+            created_here = False
             stale: _OasisAcpCacheEntry | None = None
             async with _oasis_acp_cache_lock:
                 cand = _oasis_acp_conn_cache.get(key)
@@ -1334,6 +1404,14 @@ if _ACP_AVAILABLE:
                 )
                 async with _oasis_acp_cache_lock:
                     _oasis_acp_conn_cache[key] = entry
+                created_here = True
+            if not created_here and entry is not None:
+                _acp_oasis_trace(
+                    "acp_cache_hit",
+                    agent_global_name=oc_agent_name,
+                    cli_session_arg=acp_session,
+                    pid=entry.proc.pid,
+                )
         return entry
 
 
@@ -1554,6 +1632,8 @@ class ExternalExpert:
 
     async def _acp_pooled_prompt(self, cli_message: str, *, _retry_dead: bool = False) -> str:
         """One full ACP prompt on the shared pool entry (caller should be ACP-capable)."""
+        t0 = time.time()
+        cli_session = f"agent:{self._oc_agent_name}:{self._acp_session_suffix}"
         entry = await _oasis_acp_get_or_create_entry(
             oc_agent_name=self._oc_agent_name,
             acp_session_suffix=self._acp_session_suffix,
@@ -1565,6 +1645,16 @@ class ExternalExpert:
         key = self._acp_pool_key()
         async with entry.prompt_lock:
             if entry.proc.returncode is not None:
+                _acp_oasis_trace(
+                    "acp_error",
+                    agent_global_name=self._oc_agent_name,
+                    cli_session_arg=cli_session,
+                    protocol_session_id=entry.protocol_session_id,
+                    pid=entry.proc.pid if entry.proc else None,
+                    error_type="SubprocessDead",
+                    error="returncode is not None before prompt",
+                    elapsed_ms=round((time.time() - t0) * 1000),
+                )
                 await _oasis_acp_evict_cache_entry(key, entry)
                 if not _retry_dead:
                     return await self._acp_pooled_prompt(cli_message, _retry_dead=True)
@@ -1574,8 +1664,30 @@ class ExternalExpert:
                     session_id=entry.protocol_session_id,
                     prompt=[text_block(cli_message)],
                 )
-                return entry.client.get_and_clear_text()
-            except Exception:
+                reply = entry.client.get_and_clear_text()
+                _acp_oasis_trace(
+                    "acp_prompt_complete",
+                    agent_global_name=self._oc_agent_name,
+                    cli_session_arg=cli_session,
+                    protocol_session_id=entry.protocol_session_id,
+                    pid=entry.proc.pid,
+                    reply_chars=len(reply or ""),
+                    attachment_count=0,
+                    elapsed_ms=round((time.time() - t0) * 1000),
+                    cached=True,
+                )
+                return reply
+            except Exception as e:
+                _acp_oasis_trace(
+                    "acp_error",
+                    agent_global_name=self._oc_agent_name,
+                    cli_session_arg=cli_session,
+                    protocol_session_id=entry.protocol_session_id,
+                    pid=entry.proc.pid,
+                    error_type=type(e).__name__,
+                    error=str(e),
+                    elapsed_ms=round((time.time() - t0) * 1000),
+                )
                 await _oasis_acp_evict_cache_entry(key, entry)
                 if not _retry_dead:
                     return await self._acp_pooled_prompt(cli_message, _retry_dead=True)
@@ -1717,12 +1829,14 @@ class ExternalExpert:
         prompt_text = self._compose_acp_prompt(messages)
         dispatch_task = self._dispatch_acp_prompt(prompt_text)
         wait_timeout = effective_timeout if effective_timeout is not None else self.timeout
+        await forum.add_waiting_expert(self.name)
         callback_ok = await forum.wait_for_author_post(
             self.name,
             round_num=round_num,
             min_count=before_count + 1,
             timeout=max(float(wait_timeout or 0.0), 0.0),
         )
+        await forum.remove_waiting_expert(self.name)
 
         if callback_ok:
             print(f"  [OASIS] ✅ {self.name} callback applied for round {round_num}")
