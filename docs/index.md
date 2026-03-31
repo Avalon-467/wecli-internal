@@ -23,6 +23,8 @@ If you are an agent, do **not** load everything by default. Start here and read 
 |---|---|---|
 | Install / configure / start TeamClaw | [`../SKILL.md`](../SKILL.md) | [`ports.md`](./ports.md) if ports or routing matter |
 | Understand the platform | [`overview.md`](./overview.md) | [`../README.md`](../README.md) |
+| Understand TeamBot agent runtime, subagents, delegated tool boundaries, runtime policy hooks, or the subagent panel | [`teambot-agent-runtime.md`](./teambot-agent-runtime.md) | [`runtime-reference.md`](./runtime-reference.md), [`repo-index.md`](./repo-index.md) |
+| Compare TeamBot with Claude Code and plan next runtime upgrades | [`teambot-claude-gap-analysis.md`](./teambot-claude-gap-analysis.md) | [`teambot-agent-runtime.md`](./teambot-agent-runtime.md), [`repo-index.md`](./repo-index.md) |
 | Build a Team from a task description or discovered SOP pages | [`team-creator.md`](./team-creator.md) | [`build_team.md`](./build_team.md), [`example_team.md`](./example_team.md) |
 | Understand OASIS runtime behavior, Town Mode, GraphRAG memory, or ReportAgent | [`oasis-reference.md`](./oasis-reference.md) | [`runtime-reference.md`](./runtime-reference.md), [`create_workflow.md`](./create_workflow.md), [`build_team.md`](./build_team.md) |
 | Understand runtime architecture / auth / services | [`runtime-reference.md`](./runtime-reference.md) | [`ports.md`](./ports.md), [`repo-index.md`](./repo-index.md) |
@@ -49,6 +51,8 @@ If you are an agent, do **not** load everything by default. Start here and read 
 - [`build_team.md`](./build_team.md): Team creation, internal agents, OpenClaw members, personas
 - [`create_workflow.md`](./create_workflow.md): workflow YAML grammar and examples
 - [`oasis-reference.md`](./oasis-reference.md): OASIS runtime model, Town Mode, swarm / GraphRAG behavior, ReportAgent
+- [`teambot-agent-runtime.md`](./teambot-agent-runtime.md): TeamBot delegated subagent runtime, profiles, tool boundaries
+- [`teambot-claude-gap-analysis.md`](./teambot-claude-gap-analysis.md): post-alignment gap review versus Claude Code and suggested next phases
 - [`example_team.md`](./example_team.md): concrete file layout for a Team
 - [`openclaw-commands.md`](./openclaw-commands.md): OpenClaw command and config reference
 - [`tinyfish-monitor.md`](./tinyfish-monitor.md): TinyFish competitor monitoring, live crawl, and price-change persistence
@@ -102,6 +106,13 @@ If you are an agent, do **not** load everything by default. Start here and read 
 2. Read the topic doc that matches the area you are changing
 3. Open only the files indexed for that subsystem
 
+### Extend TeamBot Agent Capabilities
+
+1. Read [`teambot-agent-runtime.md`](./teambot-agent-runtime.md)
+2. Read [`runtime-reference.md`](./runtime-reference.md)
+3. Read [`repo-index.md`](./repo-index.md)
+4. Open the indexed TeamBot runtime and MCP files only as needed
+
 ## Current Structure Rationale
 
 The important split is:
@@ -110,6 +121,7 @@ The important split is:
 - `README.md`: product story
 - `docs/*.md`: task-specific reference
 - `docs/oasis-reference.md` / `docs/runtime-reference.md`: extracted deep dives that no longer need to bloat the README
+- `docs/teambot-agent-runtime.md`: TeamBot-specific delegated agent runtime reference
 - `docs/repo-index.md`: code and data index
 
 This keeps `SKILL.md` short enough for agents while still making the full repository discoverable.

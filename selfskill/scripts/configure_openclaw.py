@@ -22,6 +22,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 
 # 复用 configure.py 的配置写入逻辑
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -537,6 +538,102 @@ def repair_sessions_health(store_path):
         result["repaired"] = bool(applied.get("applied"))
         result["afterCount"] = applied.get("afterCount")
         result["appliedCount"] = applied.get("appliedCount")
+    return result
+
+
+def wait_for_gateway_runtime(target="running", timeout=20, interval=1.0):
+    """等待 Gateway 达到目标状态。"""
+    deadline = time.time() + max(timeout, 0)
+    last_runtime = None
+    while time.time() <= deadline:
+        last_runtime = detect_gateway_runtime()
+        if last_runtime == target:
+            return last_runtime
+        time.sleep(interval)
+    return last_runtime
+
+
+def sync_openclaw_runtime_for_teamclaw_startup():
+    """为 TeamClaw 启动准备 OpenClaw runtime。
+
+    该流程只同步 OpenClaw runtime 相关配置，不会把 OpenClaw 的 LLM 配置
+    自动导入 TeamClaw，避免覆盖用户在 TeamClaw 中维护的 provider/model。
+    """
+    result = {
+        "installed": False,
+        "cli_path": "",
+        "runtime_before": None,
+        "runtime_after": None,
+        "gateway_started": False,
+        "gateway_start_error": "",
+        "chat_completions_enabled": False,
+        "chat_completions_changed": False,
+        "auth_mode": None,
+        "api_url": "",
+        "token_present": False,
+        "sessions_file": "",
+        "sessions_health": None,
+        "env_updates": [],
+    }
+
+    oc_bin = detect_openclaw_bin()
+    if not oc_bin:
+        return result
+
+    result["installed"] = True
+    result["cli_path"] = oc_bin
+    result["runtime_before"] = detect_gateway_runtime()
+
+    if result["runtime_before"] != "running":
+        rc, out, err = run_cmd(["openclaw", "gateway", "start"], timeout=30)
+        if rc == 0:
+            result["gateway_started"] = True
+            result["runtime_after"] = wait_for_gateway_runtime(target="running", timeout=20)
+        else:
+            result["gateway_start_error"] = err or out or "failed to start gateway"
+            result["runtime_after"] = detect_gateway_runtime()
+    else:
+        result["runtime_after"] = result["runtime_before"]
+
+    enabled, changed = enable_chat_completions_endpoint()
+    result["chat_completions_enabled"] = enabled
+    result["chat_completions_changed"] = changed
+    if changed:
+        result["runtime_after"] = wait_for_gateway_runtime(target="running", timeout=20)
+    elif result["runtime_after"] is None:
+        result["runtime_after"] = detect_gateway_runtime()
+
+    auth_mode = detect_gateway_auth_mode()
+    result["auth_mode"] = auth_mode
+
+    _, kvs = read_env()
+
+    port = detect_gateway_port()
+    if port:
+        api_url = f"http://127.0.0.1:{port}/v1/chat/completions"
+        result["api_url"] = api_url
+        if kvs.get("OPENCLAW_API_URL", "").strip() != api_url:
+            set_env_with_validation("OPENCLAW_API_URL", api_url)
+            result["env_updates"].append("OPENCLAW_API_URL")
+
+    token = detect_gateway_token()
+    if token:
+        result["token_present"] = True
+        if kvs.get("OPENCLAW_GATEWAY_TOKEN", "").strip() != token:
+            set_env_with_validation("OPENCLAW_GATEWAY_TOKEN", token)
+            result["env_updates"].append("OPENCLAW_GATEWAY_TOKEN")
+
+    sessions_file = detect_sessions_file()
+    if sessions_file:
+        result["sessions_file"] = sessions_file
+        if kvs.get("OPENCLAW_SESSIONS_FILE", "").strip() != sessions_file:
+            set_env_with_validation("OPENCLAW_SESSIONS_FILE", sessions_file)
+            result["env_updates"].append("OPENCLAW_SESSIONS_FILE")
+        result["sessions_health"] = repair_sessions_health(sessions_file)
+
+    if result["runtime_after"] is None:
+        result["runtime_after"] = detect_gateway_runtime()
+
     return result
 
 

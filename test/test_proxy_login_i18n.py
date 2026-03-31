@@ -110,6 +110,81 @@ class ProxyLoginI18nTests(unittest.TestCase):
             },
         )
 
+    @mock.patch.object(front, "read_env_all")
+    def test_setup_status_reads_latest_llm_values_from_env_file(self, mock_read_env_all):
+        mock_read_env_all.return_value = {
+            "LLM_API_KEY": "sk-live-1234567890",
+            "LLM_BASE_URL": "https://api.openai.com",
+            "LLM_MODEL": "gpt-5.4",
+            "LLM_PROVIDER": "openai",
+        }
+
+        with mock.patch.dict(
+            front.os.environ,
+            {
+                "LLM_API_KEY": "",
+                "LLM_BASE_URL": "https://api.deepseek.com",
+                "LLM_MODEL": "",
+                "LLM_PROVIDER": "",
+            },
+            clear=False,
+        ):
+            response = self.client.get("/api/setup_status")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["llm_configured"])
+        self.assertEqual(payload["current_base_url"], "https://api.openai.com")
+        self.assertEqual(payload["current_model"], "gpt-5.4")
+        self.assertEqual(payload["current_provider"], "openai")
+
+    @mock.patch.object(front, "read_env_all")
+    def test_llm_config_status_rejects_placeholder_api_key(self, mock_read_env_all):
+        mock_read_env_all.return_value = {
+            "LLM_API_KEY": "your_api_key_here",
+            "LLM_BASE_URL": "https://api.openai.com",
+            "LLM_MODEL": "gpt-5.4",
+        }
+
+        response = self.client.get("/api/llm_config_status")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"configured": False})
+
+    @mock.patch.object(front, "requests")
+    @mock.patch.object(front, "read_env_all")
+    def test_proxy_openclaw_chat_reads_latest_runtime_values_from_env_file(self, mock_read_env_all, mock_requests):
+        mock_read_env_all.return_value = {
+            "OPENCLAW_API_URL": "http://127.0.0.1:19001/v1/chat/completions",
+            "OPENCLAW_GATEWAY_TOKEN": "fresh-gateway-token",
+        }
+        mock_response = mock.Mock(
+            status_code=200,
+            headers={"content-type": "application/json"},
+            content=b'{"ok": true}',
+        )
+        mock_requests.post.return_value = mock_response
+
+        with mock.patch.dict(
+            front.os.environ,
+            {
+                "OPENCLAW_API_URL": "http://127.0.0.1:19999/v1/chat/completions",
+                "OPENCLAW_GATEWAY_TOKEN": "stale-token",
+            },
+            clear=False,
+        ):
+            response = self.client.post(
+                "/proxy_openclaw_chat",
+                json={"model": "agent:main", "messages": [{"role": "user", "content": "hi"}], "stream": False},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), '{"ok": true}')
+
+        args, kwargs = mock_requests.post.call_args
+        self.assertEqual(args[0], "http://127.0.0.1:19001/v1/chat/completions")
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fresh-gateway-token")
+
 
 if __name__ == "__main__":
     unittest.main()

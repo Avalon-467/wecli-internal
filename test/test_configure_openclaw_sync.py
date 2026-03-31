@@ -112,6 +112,54 @@ class ConfigureOpenClawSyncTests(unittest.TestCase):
         models = saved["models"]["providers"]["openai"]["models"]
         self.assertIn("gpt-5.4", [entry["id"] for entry in models])
 
+    @mock.patch.object(co, "repair_sessions_health", return_value={"checked": True, "missing": 0, "repaired": False})
+    @mock.patch.object(co, "detect_sessions_file", return_value="/tmp/openclaw/sessions.json")
+    @mock.patch.object(co, "detect_gateway_token", return_value="gateway-token-1234")
+    @mock.patch.object(co, "detect_gateway_port", return_value=19001)
+    @mock.patch.object(co, "detect_gateway_auth_mode", return_value="token")
+    @mock.patch.object(co, "enable_chat_completions_endpoint", return_value=(True, True))
+    @mock.patch.object(co, "set_env_with_validation")
+    @mock.patch.object(co, "read_env", return_value=([], {}))
+    @mock.patch.object(co, "wait_for_gateway_runtime", return_value="running")
+    @mock.patch.object(co, "run_cmd", return_value=(0, "started", ""))
+    @mock.patch.object(co, "detect_gateway_runtime", return_value="stopped")
+    @mock.patch.object(co, "detect_openclaw_bin", return_value="/usr/local/bin/openclaw")
+    def test_sync_openclaw_runtime_for_teamclaw_startup_refreshes_runtime_env_only(
+        self,
+        _mock_detect_bin,
+        _mock_runtime,
+        _mock_run_cmd,
+        _mock_wait_runtime,
+        _mock_read_env,
+        mock_set_env,
+        _mock_enable_chat,
+        _mock_auth_mode,
+        _mock_port,
+        _mock_token,
+        _mock_sessions,
+        _mock_repair,
+    ):
+        result = co.sync_openclaw_runtime_for_teamclaw_startup()
+
+        self.assertTrue(result["installed"])
+        self.assertTrue(result["gateway_started"])
+        self.assertEqual(result["runtime_after"], "running")
+        self.assertEqual(result["api_url"], "http://127.0.0.1:19001/v1/chat/completions")
+        self.assertTrue(result["token_present"])
+        self.assertEqual(result["sessions_file"], "/tmp/openclaw/sessions.json")
+        self.assertCountEqual(
+            result["env_updates"],
+            ["OPENCLAW_API_URL", "OPENCLAW_GATEWAY_TOKEN", "OPENCLAW_SESSIONS_FILE"],
+        )
+        self.assertEqual(
+            mock_set_env.call_args_list,
+            [
+                mock.call("OPENCLAW_API_URL", "http://127.0.0.1:19001/v1/chat/completions"),
+                mock.call("OPENCLAW_GATEWAY_TOKEN", "gateway-token-1234"),
+                mock.call("OPENCLAW_SESSIONS_FILE", "/tmp/openclaw/sessions.json"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

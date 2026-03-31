@@ -156,6 +156,51 @@ const i18n = {
         delete_success: '删除成功',
         delete_fail: '删除失败',
         delete_all: '🗑️ 清空全部',
+        subagents_title: '🧵 Subagents',
+        subagents_loading: '加载子 Agent...',
+        subagents_empty: '暂无子 Agent',
+        subagent_history: '历史',
+        subagent_hide_history: '收起',
+        subagent_stop: '停止',
+        subagent_open_parent: '父会话',
+        subagent_stop_confirm: '确定停止这个子 Agent？',
+        subagent_stop_success: '子 Agent 已停止',
+        subagent_stop_failed: '停止子 Agent 失败',
+        subagent_last_result: '最新结果',
+        subagent_history_empty: '暂无可显示的历史',
+        subagent_runtime_status: '运行状态',
+        subagent_runtime_loading: '加载运行时信息...',
+        subagent_runtime_unavailable: '当前无运行时数据',
+        subagent_runtime_workspace: 'Workspace',
+        subagent_runtime_plan: 'Plan',
+        subagent_runtime_todos: 'Todos',
+        subagent_runtime_verifications: 'Verifications',
+        subagent_runtime_approvals: 'Approvals',
+        subagent_runtime_no_plan: '暂无计划',
+        subagent_runtime_no_todos: '暂无 Todo',
+        subagent_runtime_no_verifications: '暂无验证记录',
+        subagent_runtime_no_approvals: '暂无 approval 请求',
+        subagent_runtime_approve: '批准',
+        subagent_runtime_approve_remember: '批准并记住',
+        subagent_runtime_deny: '拒绝',
+        subagent_runtime_approval_ok: 'Approval 已处理',
+        subagent_runtime_approval_failed: 'Approval 处理失败',
+        policy_panel_title: '🛡️ Tool Policy',
+        policy_panel_edit: '编辑',
+        policy_panel_close: '收起',
+        policy_panel_loading: '加载策略中...',
+        policy_panel_empty: '当前未配置用户级 TeamBot policy，将使用内置默认 allow。',
+        policy_default_approval: '默认审批',
+        policy_panel_format: '格式化',
+        policy_panel_save: '保存',
+        policy_panel_saved: 'Tool policy 已保存',
+        policy_panel_load_failed: '加载 tool policy 失败',
+        policy_panel_save_failed: '保存 tool policy 失败',
+        policy_panel_invalid_json: 'Policy JSON 格式无效',
+        policy_panel_summary: 'default={defaultApproval} · tools={toolCount} · hooks={hookCount}',
+        policy_panel_source: '来源: {source}',
+        policy_panel_path: '文件: {path}',
+        policy_panel_dirty: '有未保存修改',
 
         // TTS
         tts_read: '朗读',
@@ -805,6 +850,51 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         delete_success: 'Deleted',
         delete_fail: 'Delete failed',
         delete_all: '🗑️ Clear All',
+        subagents_title: '🧵 Subagents',
+        subagents_loading: 'Loading subagents...',
+        subagents_empty: 'No subagents yet',
+        subagent_history: 'History',
+        subagent_hide_history: 'Hide',
+        subagent_stop: 'Stop',
+        subagent_open_parent: 'Parent',
+        subagent_stop_confirm: 'Stop this subagent?',
+        subagent_stop_success: 'Subagent stopped',
+        subagent_stop_failed: 'Failed to stop subagent',
+        subagent_last_result: 'Latest result',
+        subagent_history_empty: 'No history available',
+        subagent_runtime_status: 'Runtime status',
+        subagent_runtime_loading: 'Loading runtime data...',
+        subagent_runtime_unavailable: 'No runtime data available',
+        subagent_runtime_workspace: 'Workspace',
+        subagent_runtime_plan: 'Plan',
+        subagent_runtime_todos: 'Todos',
+        subagent_runtime_verifications: 'Verifications',
+        subagent_runtime_approvals: 'Approvals',
+        subagent_runtime_no_plan: 'No plan yet',
+        subagent_runtime_no_todos: 'No todos yet',
+        subagent_runtime_no_verifications: 'No verifications yet',
+        subagent_runtime_no_approvals: 'No approval requests',
+        subagent_runtime_approve: 'Approve',
+        subagent_runtime_approve_remember: 'Approve + remember',
+        subagent_runtime_deny: 'Deny',
+        subagent_runtime_approval_ok: 'Approval resolved',
+        subagent_runtime_approval_failed: 'Failed to resolve approval',
+        policy_panel_title: '🛡️ Tool Policy',
+        policy_panel_edit: 'Edit',
+        policy_panel_close: 'Hide',
+        policy_panel_loading: 'Loading policy...',
+        policy_panel_empty: 'No user TeamBot policy is configured yet. Built-in default allow is active.',
+        policy_default_approval: 'Default approval',
+        policy_panel_format: 'Format',
+        policy_panel_save: 'Save',
+        policy_panel_saved: 'Tool policy saved',
+        policy_panel_load_failed: 'Failed to load tool policy',
+        policy_panel_save_failed: 'Failed to save tool policy',
+        policy_panel_invalid_json: 'Invalid policy JSON',
+        policy_panel_summary: 'default={defaultApproval} · tools={toolCount} · hooks={hookCount}',
+        policy_panel_source: 'Source: {source}',
+        policy_panel_path: 'File: {path}',
+        policy_panel_dirty: 'Unsaved changes',
 
         // TTS
         tts_read: 'Read',
@@ -1427,6 +1517,12 @@ function applyTranslations() {
     if (typeof renderPersonaPreview === 'function') {
         renderPersonaPreview();
     }
+    if (typeof renderSubagentPanel === 'function' && Array.isArray(_subagentPanelItems) && _subagentPanelItems.length > 0) {
+        renderSubagentPanel(_subagentPanelItems);
+    }
+    if (typeof _syncTeamBotPolicyEditor === 'function') {
+        _syncTeamBotPolicyEditor();
+    }
 }
 
 function renderMarkdown(content) {
@@ -1983,12 +2079,535 @@ function handleNewSession() {
 // ===== 历史会话侧边栏 =====
 let sessionSidebarOpen = false;
 let _historyPollingTimer = null;
+let _subagentPanelItems = [];
+let _selectedSubagentRef = '';
+let _subagentHistoryVisible = false;
+let _subagentHistoryCache = {};
+let _subagentRuntimeCache = {};
+let _subagentRuntimeLoading = {};
+let _teambotPolicyData = null;
+let _teambotPolicyDirty = false;
+let _teambotPolicyEditorOpen = false;
+let _teambotPolicyLoaded = false;
+
+function _stripPolicyMeta(policy) {
+    const payload = JSON.parse(JSON.stringify(policy || {}));
+    delete payload.source;
+    delete payload.definition_path;
+    return payload;
+}
+
+function _countPolicyHooks(policy) {
+    let count = Array.isArray(policy && policy.hooks) ? policy.hooks.length : 0;
+    const tools = policy && typeof policy.tools === 'object' ? policy.tools : {};
+    Object.values(tools || {}).forEach(rule => {
+        if (rule && Array.isArray(rule.hooks)) count += rule.hooks.length;
+    });
+    return count;
+}
+
+function _setTeamBotPolicyStatus(message, kind = '') {
+    const el = document.getElementById('teambot-policy-status');
+    if (!el) return;
+    if (!message) {
+        el.textContent = '';
+        el.className = 'teambot-policy-status';
+        return;
+    }
+    el.textContent = message;
+    el.className = `teambot-policy-status is-visible${kind ? ` is-${kind}` : ''}`;
+}
+
+function _renderTeamBotPolicySummary() {
+    const summaryEl = document.getElementById('teambot-policy-summary');
+    const metaEl = document.getElementById('teambot-policy-meta');
+    const toggleBtn = document.getElementById('teambot-policy-toggle');
+    if (!summaryEl || !metaEl || !toggleBtn) return;
+
+    toggleBtn.textContent = t(_teambotPolicyEditorOpen ? 'policy_panel_close' : 'policy_panel_edit');
+
+    if (!_teambotPolicyData || !_teambotPolicyData.policy) {
+        summaryEl.textContent = t('policy_panel_loading');
+        metaEl.textContent = '';
+        return;
+    }
+
+    const policy = _teambotPolicyData.policy;
+    const toolCount = Object.keys(policy.tools || {}).length;
+    const hookCount = _countPolicyHooks(policy);
+    const defaultApproval = policy.default_approval || 'allow';
+    let summary = t('policy_panel_summary', {
+        defaultApproval,
+        toolCount,
+        hookCount,
+    });
+    if (_teambotPolicyDirty) {
+        summary += `\n${t('policy_panel_dirty')}`;
+    }
+    summaryEl.textContent = summary || t('policy_panel_empty');
+
+    const metaLines = [];
+    if (policy.source) metaLines.push(t('policy_panel_source', { source: policy.source }));
+    if (policy.definition_path) metaLines.push(t('policy_panel_path', { path: policy.definition_path }));
+    metaEl.textContent = metaLines.join('\n');
+}
+
+function _syncTeamBotPolicyEditor(force = false) {
+    const selectEl = document.getElementById('teambot-policy-default-approval');
+    const editorEl = document.getElementById('teambot-policy-editor');
+    const wrapEl = document.getElementById('teambot-policy-editor-wrap');
+    if (!selectEl || !editorEl || !wrapEl) return;
+    wrapEl.style.display = _teambotPolicyEditorOpen ? 'flex' : 'none';
+    if (!_teambotPolicyData || !_teambotPolicyData.policy) return;
+    if (_teambotPolicyDirty && !force) {
+        _renderTeamBotPolicySummary();
+        return;
+    }
+    const editablePolicy = _stripPolicyMeta(_teambotPolicyData.policy);
+    selectEl.value = editablePolicy.default_approval || 'allow';
+    editorEl.value = JSON.stringify(editablePolicy, null, 2);
+    _renderTeamBotPolicySummary();
+}
+
+function markTeamBotPolicyDirty() {
+    _teambotPolicyDirty = true;
+    _setTeamBotPolicyStatus('');
+    _renderTeamBotPolicySummary();
+}
+
+function _parseTeamBotPolicyEditor() {
+    const editorEl = document.getElementById('teambot-policy-editor');
+    const selectEl = document.getElementById('teambot-policy-default-approval');
+    if (!editorEl || !selectEl) return { default_approval: 'allow', tools: {} };
+    let parsed = {};
+    const raw = String(editorEl.value || '').trim();
+    if (raw) {
+        parsed = JSON.parse(raw);
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(t('policy_panel_invalid_json'));
+    }
+    parsed.default_approval = selectEl.value || parsed.default_approval || 'allow';
+    return parsed;
+}
+
+function _escapeAndFormatText(value) {
+    return escapeHtml(String(value || ''));
+}
+
+function _renderSubagentStatus(status) {
+    return escapeHtml((status || 'idle').toUpperCase());
+}
+
+function _summarizeSubagentItem(item) {
+    const updated = item.updated_at ? item.updated_at.replace('T', ' ').slice(0, 16) : '';
+    return `${item.agent_type || 'general'} · ${updated || (item.session_id || '').slice(-6)}`;
+}
+
+function _buildSubagentHistoryHtml(messages) {
+    if (!messages || messages.length === 0) {
+        return `<div class="teambot-subagent-empty">${t('subagent_history_empty')}</div>`;
+    }
+    return messages.map(msg => `
+        <div class="teambot-subagent-history-item">
+            <div class="teambot-subagent-history-role">${escapeHtml(msg.role || 'assistant')}</div>
+            <div class="teambot-subagent-history-content">${_escapeAndFormatText(msg.content || '')}</div>
+        </div>
+    `).join('');
+}
+
+function _buildRuntimeItemList(items, emptyKey) {
+    if (!items || items.length === 0) {
+        return `<div class="teambot-runtime-empty">${t(emptyKey)}</div>`;
+    }
+    return items.map(item => `
+        <div class="teambot-runtime-row">
+            <span class="teambot-runtime-badge">${escapeHtml(item.status || 'pending')}</span>
+            <span class="teambot-runtime-text">${escapeHtml(item.step || item.title || item.tool_name || '')}</span>
+        </div>
+    `).join('');
+}
+
+function _buildRuntimeVerificationList(items) {
+    if (!items || items.length === 0) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_verifications')}</div>`;
+    }
+    return items.map(item => `
+        <div class="teambot-runtime-block">
+            <div class="teambot-runtime-row">
+                <span class="teambot-runtime-badge">${escapeHtml(item.status || '')}</span>
+                <span class="teambot-runtime-text">${escapeHtml(item.title || '')}</span>
+            </div>
+            <div class="teambot-runtime-detail">${_escapeAndFormatText(item.details || '')}</div>
+        </div>
+    `).join('');
+}
+
+function _buildRuntimeApprovalList(item) {
+    const runtime = _subagentRuntimeCache[item.session_id];
+    const approvals = runtime && Array.isArray(runtime.approvals) ? runtime.approvals : [];
+    if (!approvals.length) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_approvals')}</div>`;
+    }
+    return approvals.map(approval => {
+        const approvalId = encodeURIComponent(approval.approval_id || '');
+        const sessionId = encodeURIComponent(item.session_id || '');
+        const canResolve = approval.status === 'pending';
+        return `
+            <div class="teambot-runtime-block">
+                <div class="teambot-runtime-row">
+                    <span class="teambot-runtime-badge">${escapeHtml(approval.status || '')}</span>
+                    <span class="teambot-runtime-text">${escapeHtml(approval.tool_name || '')}</span>
+                </div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(approval.request_reason || '')}</div>
+                ${canResolve ? `
+                    <div class="teambot-runtime-actions">
+                        <button class="teambot-subagent-btn" type="button" onclick="resolveTeamBotApproval(decodeURIComponent('${approvalId}'), 'approve', false, decodeURIComponent('${sessionId}'))">${t('subagent_runtime_approve')}</button>
+                        <button class="teambot-subagent-btn" type="button" onclick="resolveTeamBotApproval(decodeURIComponent('${approvalId}'), 'approve', true, decodeURIComponent('${sessionId}'))">${t('subagent_runtime_approve_remember')}</button>
+                        <button class="teambot-subagent-btn danger" type="button" onclick="resolveTeamBotApproval(decodeURIComponent('${approvalId}'), 'deny', false, decodeURIComponent('${sessionId}'))">${t('subagent_runtime_deny')}</button>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    }).join('');
+}
+
+function _buildSubagentRuntimeHtml(item) {
+    const loading = !!_subagentRuntimeLoading[item.session_id];
+    const runtime = _subagentRuntimeCache[item.session_id];
+    if (loading && !runtime) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_loading')}</div>`;
+    }
+    if (!runtime || runtime.status !== 'success') {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_unavailable')}</div>`;
+    }
+    const workspace = runtime.workspace || item.workspace || '';
+    const planItems = runtime.plan && Array.isArray(runtime.plan.items) ? runtime.plan.items : [];
+    const todoItems = runtime.todos && Array.isArray(runtime.todos.items) ? runtime.todos.items : [];
+    return `
+        <div class="teambot-runtime-grid">
+            <div class="teambot-runtime-section teambot-runtime-section-full">
+                <div class="teambot-runtime-title">${t('subagent_runtime_workspace')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(workspace || t('subagent_runtime_unavailable'))}</div>
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_plan')}</div>
+                ${runtime.plan && runtime.plan.title ? `<div class="teambot-runtime-caption">${escapeHtml(runtime.plan.title)} · ${escapeHtml(runtime.plan.status || 'active')}</div>` : ''}
+                ${_buildRuntimeItemList(planItems, 'subagent_runtime_no_plan')}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_todos')}</div>
+                ${_buildRuntimeItemList(todoItems, 'subagent_runtime_no_todos')}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_verifications')}</div>
+                ${_buildRuntimeVerificationList(runtime.verifications || [])}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_approvals')}</div>
+                ${_buildRuntimeApprovalList(item)}
+            </div>
+        </div>
+    `;
+}
+
+function _renderSubagentDetail() {
+    const detailEl = document.getElementById('teambot-subagent-detail');
+    if (!detailEl) return;
+    const item = _subagentPanelItems.find(entry =>
+        entry.agent_id === _selectedSubagentRef || entry.session_id === _selectedSubagentRef
+    );
+    if (!item) {
+        detailEl.style.display = 'none';
+        detailEl.innerHTML = '';
+        return;
+    }
+
+    const cacheKey = item.agent_id || item.session_id;
+    const historyHtml = _subagentHistoryVisible
+        ? `<div class="teambot-subagent-history">${_buildSubagentHistoryHtml(_subagentHistoryCache[cacheKey] || [])}</div>`
+        : '';
+    const runtimeHtml = _buildSubagentRuntimeHtml(item);
+    const stopDisabled = ['completed', 'failed', 'cancelled'].includes(item.status);
+
+    detailEl.style.display = 'block';
+    const encodedRef = encodeURIComponent(cacheKey);
+    const encodedParent = encodeURIComponent(item.parent_session || '');
+    detailEl.innerHTML = `
+        <div class="teambot-subagent-detail-card">
+            <div class="teambot-subagent-detail-header">
+                <div style="min-width:0;">
+                    <div class="teambot-subagent-name">${escapeHtml(item.name || item.agent_id)}</div>
+                    <div class="teambot-subagent-meta">${t('subagent_runtime_status')}: ${escapeHtml(item.status || 'idle')} · ${escapeHtml(item.session_id || '')}</div>
+                </div>
+                <div class="teambot-subagent-detail-actions">
+                    <button class="teambot-subagent-btn" type="button" onclick="toggleSubagentHistory(decodeURIComponent('${encodedRef}'))">${t(_subagentHistoryVisible ? 'subagent_hide_history' : 'subagent_history')}</button>
+                    <button class="teambot-subagent-btn${stopDisabled ? '' : ' danger'}" type="button" onclick="cancelSubagentFromPanel(decodeURIComponent('${encodedRef}'))" ${stopDisabled ? 'disabled' : ''}>${t('subagent_stop')}</button>
+                    ${item.parent_session ? `<button class="teambot-subagent-btn" type="button" onclick="openSubagentParentSession(decodeURIComponent('${encodedParent}'))">${t('subagent_open_parent')}</button>` : ''}
+                </div>
+            </div>
+            <div class="teambot-subagent-detail-copy"><strong>${t('subagent_last_result')}:</strong>\n${_escapeAndFormatText(item.last_result || '(none)')}</div>
+            <div class="teambot-runtime-shell">${runtimeHtml}</div>
+            ${historyHtml}
+        </div>
+    `;
+}
+
+function renderSubagentPanel(subagents) {
+    const listEl = document.getElementById('teambot-subagent-list');
+    if (!listEl) return;
+    _subagentPanelItems = Array.isArray(subagents) ? subagents : [];
+
+    if (_subagentPanelItems.length === 0) {
+        listEl.innerHTML = `<div class="teambot-subagent-empty">${t('subagents_empty')}</div>`;
+        _selectedSubagentRef = '';
+        _renderSubagentDetail();
+        return;
+    }
+
+    if (!_selectedSubagentRef || !_subagentPanelItems.some(item =>
+        item.agent_id === _selectedSubagentRef || item.session_id === _selectedSubagentRef
+    )) {
+        _selectedSubagentRef = _subagentPanelItems[0].agent_id || _subagentPanelItems[0].session_id;
+    }
+
+    listEl.innerHTML = _subagentPanelItems.map(item => {
+        const ref = item.agent_id || item.session_id;
+        const active = _selectedSubagentRef === ref || _selectedSubagentRef === item.session_id;
+        const encodedRef = encodeURIComponent(ref);
+        return `
+            <div class="teambot-subagent-item${active ? ' active' : ''}" onclick="selectSubagentPanelItem(decodeURIComponent('${encodedRef}'))">
+                <div class="teambot-subagent-item-row">
+                    <div class="teambot-subagent-name">${escapeHtml(item.name || item.agent_id || 'subagent')}</div>
+                    <span class="teambot-subagent-status ${escapeHtml(item.status || 'idle')}">${_renderSubagentStatus(item.status)}</span>
+                </div>
+                <div class="teambot-subagent-meta">${escapeHtml(_summarizeSubagentItem(item))}</div>
+            </div>
+        `;
+    }).join('');
+    _renderSubagentDetail();
+}
+
+function selectSubagentPanelItem(agentRef) {
+    _selectedSubagentRef = agentRef;
+    _subagentHistoryVisible = false;
+    _renderSubagentDetail();
+    ensureSubagentRuntimeLoaded(agentRef);
+}
+
+async function refreshSubagentPanel() {
+    const listEl = document.getElementById('teambot-subagent-list');
+    if (!listEl) return;
+    if (_subagentPanelItems.length === 0) {
+        listEl.innerHTML = `<div class="teambot-subagent-empty">${t('subagents_loading')}</div>`;
+    }
+    try {
+        const resp = await fetch('/proxy_teambot_subagents');
+        const data = await resp.json();
+        renderSubagentPanel(data.subagents || []);
+        const selected = _subagentPanelItems.find(item =>
+            item.agent_id === _selectedSubagentRef || item.session_id === _selectedSubagentRef
+        );
+        if (selected) {
+            ensureSubagentRuntimeLoaded(selected.agent_id || selected.session_id, true);
+        }
+    } catch (e) {
+        listEl.innerHTML = `<div class="teambot-subagent-empty">${escapeHtml(e.message || 'Failed')}</div>`;
+        _selectedSubagentRef = '';
+        _renderSubagentDetail();
+    }
+}
+
+async function ensureSubagentRuntimeLoaded(agentRef, force = false) {
+    const item = _subagentPanelItems.find(entry =>
+        entry.agent_id === agentRef || entry.session_id === agentRef
+    );
+    if (!item || !item.session_id) return;
+    if (_subagentRuntimeLoading[item.session_id]) return;
+    if (!force && _subagentRuntimeCache[item.session_id]) return;
+    _subagentRuntimeLoading[item.session_id] = true;
+    _renderSubagentDetail();
+    try {
+        const resp = await fetch(`/proxy_teambot_session_runtime?session_id=${encodeURIComponent(item.session_id)}`);
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || t('subagent_runtime_unavailable'));
+        }
+        _subagentRuntimeCache[item.session_id] = data;
+    } catch (e) {
+        _subagentRuntimeCache[item.session_id] = {
+            status: 'error',
+            error: e.message || t('subagent_runtime_unavailable'),
+        };
+    } finally {
+        _subagentRuntimeLoading[item.session_id] = false;
+        _renderSubagentDetail();
+    }
+}
+
+async function resolveTeamBotApproval(approvalId, action, remember, sessionId) {
+    try {
+        const resp = await fetch('/proxy_teambot_tool_approval_resolve', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                approval_id: approvalId,
+                action,
+                remember: !!remember,
+                session_id: sessionId || '',
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || t('subagent_runtime_approval_failed'));
+        }
+        _setTeamBotPolicyStatus(t('subagent_runtime_approval_ok'), 'success');
+        if (sessionId) {
+            delete _subagentRuntimeCache[sessionId];
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(`${t('subagent_runtime_approval_failed')}: ${e.message}`, 'error');
+    }
+}
+
+async function reloadTeamBotPolicy(force = false) {
+    if (_teambotPolicyDirty && !force) {
+        _renderTeamBotPolicySummary();
+        return;
+    }
+    _setTeamBotPolicyStatus('');
+    const summaryEl = document.getElementById('teambot-policy-summary');
+    if (summaryEl && !_teambotPolicyLoaded) {
+        summaryEl.textContent = t('policy_panel_loading');
+    }
+    try {
+        const resp = await fetch('/proxy_teambot_tool_policy');
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || t('policy_panel_load_failed'));
+        }
+        _teambotPolicyData = data;
+        _teambotPolicyDirty = false;
+        _teambotPolicyLoaded = true;
+        _syncTeamBotPolicyEditor(true);
+    } catch (e) {
+        _setTeamBotPolicyStatus(`${t('policy_panel_load_failed')}: ${e.message}`, 'error');
+        if (summaryEl) summaryEl.textContent = t('policy_panel_load_failed');
+    }
+}
+
+function toggleTeamBotPolicyEditor() {
+    _teambotPolicyEditorOpen = !_teambotPolicyEditorOpen;
+    _syncTeamBotPolicyEditor();
+    if (_teambotPolicyEditorOpen && !_teambotPolicyLoaded) {
+        reloadTeamBotPolicy();
+    }
+}
+
+function formatTeamBotPolicyEditor() {
+    try {
+        const parsed = _parseTeamBotPolicyEditor();
+        const editorEl = document.getElementById('teambot-policy-editor');
+        if (!editorEl) return;
+        editorEl.value = JSON.stringify(parsed, null, 2);
+        _teambotPolicyDirty = true;
+        _setTeamBotPolicyStatus('');
+        _renderTeamBotPolicySummary();
+    } catch (e) {
+        _setTeamBotPolicyStatus(`${t('policy_panel_invalid_json')}: ${e.message}`, 'error');
+    }
+}
+
+async function saveTeamBotPolicyEditor() {
+    try {
+        const parsed = _parseTeamBotPolicyEditor();
+        const resp = await fetch('/proxy_teambot_tool_policy', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ policy: parsed })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || t('policy_panel_save_failed'));
+        }
+        _teambotPolicyData = data;
+        _teambotPolicyDirty = false;
+        _teambotPolicyLoaded = true;
+        _syncTeamBotPolicyEditor(true);
+        _setTeamBotPolicyStatus(t('policy_panel_saved'), 'success');
+    } catch (e) {
+        _setTeamBotPolicyStatus(`${t('policy_panel_save_failed')}: ${e.message}`, 'error');
+    }
+}
+
+async function toggleSubagentHistory(agentRef) {
+    _selectedSubagentRef = agentRef;
+    _subagentHistoryVisible = !_subagentHistoryVisible;
+    if (_subagentHistoryVisible) {
+        const cacheKey = agentRef;
+        if (!_subagentHistoryCache[cacheKey]) {
+            try {
+                const resp = await fetch('/proxy_teambot_subagent_history', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ agent_ref: agentRef, limit: 12 })
+                });
+                const data = await resp.json();
+                _subagentHistoryCache[cacheKey] = data.messages || [];
+                const refreshed = (data.subagent && (data.subagent.agent_id || data.subagent.session_id))
+                    ? data.subagent
+                    : null;
+                if (refreshed) {
+                    _subagentPanelItems = _subagentPanelItems.map(item =>
+                        (item.agent_id === refreshed.agent_id || item.session_id === refreshed.session_id)
+                            ? { ...item, ...refreshed }
+                            : item
+                    );
+                }
+            } catch (e) {
+                _subagentHistoryCache[cacheKey] = [];
+            }
+        }
+    }
+    _renderSubagentDetail();
+}
+
+async function cancelSubagentFromPanel(agentRef) {
+    const item = _subagentPanelItems.find(entry =>
+        entry.agent_id === agentRef || entry.session_id === agentRef
+    );
+    if (!item) return;
+    if (['completed', 'failed', 'cancelled'].includes(item.status)) return;
+    if (!confirm(t('subagent_stop_confirm'))) return;
+    try {
+        const resp = await fetch('/proxy_teambot_subagent_cancel', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ agent_ref: agentRef })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || t('subagent_stop_failed'));
+        }
+        _subagentHistoryVisible = false;
+        await refreshSubagentPanel();
+    } catch (e) {
+        alert(`${t('subagent_stop_failed')}: ${e.message}`);
+    }
+}
+
+function openSubagentParentSession(sessionId) {
+    if (!sessionId) return;
+    switchToSession(sessionId, true);
+}
 
 function startHistoryPolling() {
     stopHistoryPolling();
     _historyPollingTimer = setInterval(() => {
         if (sessionSidebarOpen) {
             refreshHistoryList();
+            refreshSubagentPanel();
         } else {
             // sidebar 未打开也刷新状态（发光效果），以便打开时立即可见
             refreshSessionStatus();
@@ -2007,6 +2626,12 @@ async function openSessionSidebar() {
     const sidebar = document.getElementById('session-sidebar');
     sidebar.style.display = 'flex';
     sessionSidebarOpen = true;
+    refreshSubagentPanel();
+    if (!_teambotPolicyLoaded) {
+        reloadTeamBotPolicy();
+    } else {
+        _syncTeamBotPolicyEditor();
+    }
     // 移动端加遮罩
     if (window.innerWidth <= 768) {
         let overlay = document.getElementById('session-overlay');
@@ -2540,6 +3165,35 @@ function dismissLocalLoginBanner(remember = true) {
         if (key) sessionStorage.setItem(key, '1');
     }
     updateLocalLoginBanner();
+}
+
+function _setLlmWarningBannerVisible(visible) {
+    const banner = document.getElementById('llm-warning-banner');
+    if (banner) {
+        banner.style.display = visible ? 'block' : 'none';
+    }
+    updateLocalLoginBanner();
+}
+
+async function refreshLlmBannerFromSetupStatus() {
+    try {
+        const response = await fetch('/api/setup_status');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const status = await response.json();
+        window._setupStatus = status;
+        _setLlmWarningBannerVisible(!status.llm_configured);
+        return status;
+    } catch (error) {
+        try {
+            const fallbackResponse = await fetch('/api/llm_config_status');
+            if (!fallbackResponse.ok) throw new Error(`HTTP ${fallbackResponse.status}`);
+            const fallback = await fallbackResponse.json();
+            _setLlmWarningBannerVisible(!fallback.configured);
+            return null;
+        } catch (_fallbackError) {
+            return null;
+        }
+    }
 }
 
 async function openSettingsToPassword() {
@@ -3600,6 +4254,7 @@ async function saveSettings() {
                 const inp = document.querySelector(`#settings-body .settings-input[data-key="${k}"]`);
                 if (inp) _settingsCache[k] = (inp.tagName === 'SELECT' ? inp.value : inp.value.trim());
             }
+            await refreshLlmBannerFromSetupStatus();
         } else {
             alert(t('settings_save_fail'));
         }
@@ -3952,6 +4607,25 @@ function checkRedirectAfterLogin() {
         return true;
     }
     return false;
+}
+
+async function extractErrorMessageFromResponse(response, fallback = 'Agent error') {
+    try {
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            const data = await response.json();
+            if (data && typeof data === 'object') {
+                return data.error || data.detail || data.message || `${fallback} (${response.status})`;
+            }
+        }
+        const text = (await response.text()).trim();
+        if (text) {
+            return text.length > 240 ? text.slice(0, 240) + '…' : text;
+        }
+    } catch (err) {
+        console.warn('Failed to parse error response:', err);
+    }
+    return `${fallback} (${response.status})`;
 }
 
 async function _applyTabParam() {
@@ -4793,7 +5467,7 @@ async function handleSend() {
             showLoginScreen();
             return;
         }
-        if (!response.ok) throw new Error("Agent error");
+        if (!response.ok) throw new Error(await extractErrorMessageFromResponse(response, "Agent error"));
 
         agentDiv = appendMessage('', false);
 
@@ -5286,6 +5960,26 @@ let oasisSwarmEdgeLabelsVisible = localStorage.getItem('oasisSwarmEdgeLabelsVisi
 let oasisSwarmViewport = { scale: 1, x: 0, y: 0 };
 let oasisReportLoading = false;
 const oasisReportCache = new Map();
+const TEAMCLAW_STUDIO_FIRST_VISIT_KEY = 'teamclawStudioFirstVisitV2';
+
+function applyStudioFirstVisitDefaults() {
+    try {
+        if (localStorage.getItem(TEAMCLAW_STUDIO_FIRST_VISIT_KEY) === '1') {
+            return;
+        }
+        currentPage = 'chat';
+        oasisPanelOpen = false;
+        oasisTownModeEnabled = false;
+        oasisTownAudioEnabled = false;
+        oasisTownWorkspaceView = 'town';
+        localStorage.setItem('oasisTownModeEnabled', '0');
+        localStorage.setItem('oasisTownAudioEnabled', '0');
+        localStorage.setItem('oasisTownWorkspaceView', 'town');
+        localStorage.setItem(TEAMCLAW_STUDIO_FIRST_VISIT_KEY, '1');
+    } catch (err) {
+        console.warn('[Studio] Failed to apply first-visit defaults:', err);
+    }
+}
 
 // BroadcastChannel for cross-tab OASIS data sharing
 const oasisBroadcast = (typeof BroadcastChannel !== 'undefined')
@@ -5604,6 +6298,7 @@ function toggleOasisMobile() {
     }
 }
 
+applyStudioFirstVisitDefaults();
 updateOasisTownAudioButton();
 applyOasisTownMode();
 

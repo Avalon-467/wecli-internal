@@ -91,6 +91,8 @@
 
 由 `scripts/launcher.py` 定义：
 
+在 1/5 之前，如果本机已安装 OpenClaw，launcher 会先尝试预热 OpenClaw gateway，确保 `/v1/chat/completions` 可用，并刷新 `OPENCLAW_*` 运行时配置。
+
 | 步骤 | 服务 | 端口 | 等待时间 |
 |------|------|------|----------|
 | 1/5 | 定时调度中心 | 51201 | 2s |
@@ -196,6 +198,7 @@ PORT_FRONTEND=51209
 补充说明：
 
 - `GET /studio` 页面内包含 Team Studio 主画布和右侧 `🏘️ OASIS Town` 侧栏
+- 第一次进入 `/studio` 时默认落在 `Chat` tab，右侧 Town 侧栏折叠、`Town Mode` 关闭、子 tab 默认是 `TOWN`
 - Town Mode、`REFORGE`、`EXPLAIN` 都在这条侧栏里，不在消息中心侧栏
 
 ### OpenClaw 代理（→ :51202）

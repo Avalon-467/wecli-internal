@@ -11,6 +11,7 @@ from cron_utils import get_agent_cron_jobs, restore_cron_jobs
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
 from front_session_routes import register_session_routes
+from front_teambot_routes import register_teambot_routes
 from tinyfish_monitor_service import (
     DEFAULT_BASE_URL as TINYFISH_DEFAULT_BASE_URL,
     DEFAULT_DB_PATH as TINYFISH_DEFAULT_DB_PATH,
@@ -175,6 +176,11 @@ register_session_routes(
     local_session_status_url=LOCAL_SESSION_STATUS_URL,
     local_delete_session_url=LOCAL_DELETE_SESSION_URL,
 )
+register_teambot_routes(
+    app,
+    port_agent=PORT_AGENT,
+    internal_token=INTERNAL_TOKEN,
+)
 
 # --- users.json 检查（密码登录时验证用户是否存在）---
 USERS_PATH = os.path.join(root_dir, "config", "users.json")
@@ -304,10 +310,13 @@ def index():
 @app.route("/api/llm_config_status")
 def llm_config_status():
     """检查 LLM API 是否已配置，供前端判断是否显示提示横幅。"""
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
-    model = os.getenv("LLM_MODEL", "").strip()
-    configured = bool(api_key) and bool(base_url) and bool(model)
+    llm_config = _read_saved_teamclaw_llm_config()
+    configured = (
+        bool(llm_config["api_key"])
+        and llm_config["api_key"] != "your_api_key_here"
+        and bool(llm_config["base_url"])
+        and bool(llm_config["model"])
+    )
     return jsonify({"configured": configured})
 
 
@@ -315,9 +324,11 @@ def llm_config_status():
 def setup_status():
     """首次登录向导状态检测：返回 LLM、OpenClaw、Antigravity、密码等配置状态。"""
     import shutil
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
-    model = os.getenv("LLM_MODEL", "").strip()
+    llm_config = _read_saved_teamclaw_llm_config()
+    api_key = llm_config["api_key"]
+    base_url = llm_config["base_url"]
+    model = llm_config["model"]
+    provider = llm_config["provider"]
     llm_configured = bool(api_key) and api_key != "your_api_key_here" and bool(base_url) and bool(model)
 
     # Check OpenClaw
@@ -352,7 +363,7 @@ def setup_status():
         "openclaw_installed": openclaw_installed,
         "antigravity_running": antigravity_running,
         "password_set": password_set,
-        "current_provider": os.getenv("LLM_PROVIDER", "").strip(),
+        "current_provider": provider,
         "current_model": model,
         "current_base_url": base_url,
     })
@@ -403,6 +414,16 @@ def _read_saved_teamclaw_llm_config():
         "base_url": (settings.get("LLM_BASE_URL") or "").strip(),
         "model": (settings.get("LLM_MODEL") or "").strip(),
         "provider": (settings.get("LLM_PROVIDER") or "").strip(),
+    }
+
+
+def _read_saved_openclaw_runtime_config():
+    settings = read_env_all(os.path.join(root_dir, "config", ".env"))
+    gateway_token = (settings.get("OPENCLAW_GATEWAY_TOKEN") or os.getenv("OPENCLAW_GATEWAY_TOKEN") or "").strip()
+    api_key = (settings.get("OPENCLAW_API_KEY") or os.getenv("OPENCLAW_API_KEY") or "").strip()
+    return {
+        "api_url": (settings.get("OPENCLAW_API_URL") or os.getenv("OPENCLAW_API_URL") or "").strip(),
+        "api_key": gateway_token or api_key,
     }
 
 
@@ -1733,8 +1754,9 @@ def proxy_openclaw_chat():
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
         return resp
 
-    openclaw_api_url = os.getenv("OPENCLAW_API_URL", "")
-    openclaw_api_key = os.getenv("OPENCLAW_GATEWAY_TOKEN", "") or os.getenv("OPENCLAW_API_KEY", "")
+    runtime_config = _read_saved_openclaw_runtime_config()
+    openclaw_api_url = runtime_config["api_url"]
+    openclaw_api_key = runtime_config["api_key"]
 
     if not openclaw_api_url:
         return jsonify({"error": "OPENCLAW_API_URL not configured"}), 503

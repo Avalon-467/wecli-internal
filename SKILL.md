@@ -86,6 +86,7 @@ The goal is a **silent, non-interactive install**. The AI code CLI agent should 
 1. Run `setup` → `configure --init` → `start`. The `start` command:
    - Creates a default `.env` if missing
    - Starts all services even if LLM is not yet configured
+   - Automatically warms an installed OpenClaw gateway and refreshes runtime `OPENCLAW_*` values
    - Does NOT silently import OpenClaw/Antigravity config — that's left to the user via the Setup Wizard
    - **Automatically starts Cloudflare Tunnel** for mobile remote access and prints the public URL
 2. **Do NOT ask the user for LLM credentials before starting**. The frontend provides a first-login setup wizard where the user can configure API Key, select provider, and choose a model from a dropdown — all from the web UI.
@@ -144,6 +145,7 @@ powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
 The `start` command automatically:
 1. Creates `config/.env` from template if missing
 2. Starts all services regardless of LLM config status
+3. Warms an installed OpenClaw gateway and refreshes runtime `OPENCLAW_*` values without importing OpenClaw's LLM config
 
 After startup, the frontend setup wizard handles LLM configuration via the web UI. The wizard detects local OpenClaw and Antigravity-Manager and offers one-click import buttons.
 

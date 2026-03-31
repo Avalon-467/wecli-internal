@@ -454,6 +454,9 @@ class OpenAIChatService:
             "enabled_tools": effective_enabled,
             "user_id": user_id,
             "session_id": session_id,
+            "max_turns": req.max_turns,
+            "max_tokens": req.max_tokens,
+            "turn_count": 0,
             "external_tools": req.tools,
         }
         # Per-request LLM model override (from OASIS SessionExpert)
@@ -471,6 +474,7 @@ class OpenAIChatService:
             model_name=model_name,
             external_tool_names=external_tool_names,
             thread_lock=thread_lock,
+            max_tokens=req.max_tokens,
         )
 
         logger.info("chat user=%s session=%s stream=%s model=%s",

@@ -144,6 +144,8 @@ class SystemService:
             "enabled_tools": None,
             "user_id": req.user_id,
             "session_id": req.session_id,
+            "max_turns": None,
+            "turn_count": 0,
         }
 
         async def wait_and_invoke():

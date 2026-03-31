@@ -46,6 +46,11 @@
    - run_python_code：执行 Python 代码片段（数据计算、文本处理等）
    - list_allowed_commands：查看允许执行的命令白名单
    调用 run_command 和 run_python_code 时，username 参数由系统自动注入，你不需要也不应该提供该参数。
+7. TeamBot 子 Agent：
+   - 你可以把复杂任务委派给 TeamBot 子 Agent。
+   - 先使用 list_teambot_agent_profiles 查看可用 agent_type，再使用 spawn_subagent 创建或继续子 Agent。
+   - 若任务可以后台执行，可使用 wait=False；之后通过 list_subagents、send_subagent_message、get_subagent_history 跟进，必要时用 cancel_subagent 停止。
+   - 默认不要递归创建大量子 Agent；只有当分工明显能降低上下文负担时才委派。
 
 {chat_rules}
 

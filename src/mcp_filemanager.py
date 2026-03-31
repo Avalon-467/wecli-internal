@@ -1,26 +1,20 @@
 import os
 from mcp.server.fastmcp import FastMCP
 
+from teambot_workspace import resolve_session_workspace
+
 mcp = FastMCP("FileManager")
 
-# 用户文件根目录：data/user_files/<username>/
-BASE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "user_files")
-
-
-def _user_dir(username: str) -> str:
+def _user_dir(username: str, session_id: str = "") -> str:
     """获取用户目录路径，自动创建。
 
     :param username: 用户名
     :return: 用户目录的绝对路径
     """
-    # 防止路径穿越攻击
-    safe_name = os.path.basename(username)
-    user_path = os.path.join(BASE_DIR, safe_name)
-    os.makedirs(user_path, exist_ok=True)
-    return user_path
+    return str(resolve_session_workspace(username, session_id).root)
 
 
-def _safe_path(username: str, filename: str) -> str:
+def _safe_path(username: str, filename: str, session_id: str = "") -> str:
     """拼接安全路径，防止路径穿越。
 
     :param username: 用户名
@@ -28,7 +22,7 @@ def _safe_path(username: str, filename: str) -> str:
     :return: 文件的完整绝对路径
     :raises ValueError: 如果路径穿越尝试被检测到
     """
-    user_path = _user_dir(username)
+    user_path = _user_dir(username, session_id)
     full_path = os.path.normpath(os.path.join(user_path, filename))
     # 确保路径在用户目录内
     if not full_path.startswith(user_path):
@@ -37,14 +31,14 @@ def _safe_path(username: str, filename: str) -> str:
 
 
 @mcp.tool()
-async def list_files(username: str) -> str:
+async def list_files(username: str, session_id: str = "") -> str:
     """
     列出当前用户的所有文件。
 
     :param username: 用户名（由系统自动注入，无需手动传递）
     :return: 用户文件列表的描述
     """
-    user_path = _user_dir(username)
+    user_path = _user_dir(username, session_id)
     try:
         files = os.listdir(user_path)
         if not files:
@@ -64,7 +58,7 @@ async def list_files(username: str) -> str:
 
 
 @mcp.tool()
-async def read_file(username: str, filename: str) -> str:
+async def read_file(username: str, filename: str, session_id: str = "") -> str:
     """
     读取用户的指定文件内容。
 
@@ -73,7 +67,7 @@ async def read_file(username: str, filename: str) -> str:
     :return: 文件内容或错误信息
     """
     try:
-        file_path = _safe_path(username, filename)
+        file_path = _safe_path(username, filename, session_id)
         if not os.path.exists(file_path):
             return f"❌ 文件 '{filename}' 不存在。"
         with open(file_path, "r", encoding="utf-8") as f:
@@ -88,7 +82,7 @@ async def read_file(username: str, filename: str) -> str:
 
 
 @mcp.tool()
-async def write_file(username: str, filename: str, content: str) -> str:
+async def write_file(username: str, filename: str, content: str, session_id: str = "") -> str:
     """
     创建或覆盖写入用户的指定文件。
 
@@ -98,7 +92,7 @@ async def write_file(username: str, filename: str, content: str) -> str:
     :return: 操作结果描述
     """
     try:
-        file_path = _safe_path(username, filename)
+        file_path = _safe_path(username, filename, session_id)
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
         return f"✅ 文件 '{filename}' 已保存。"
@@ -109,7 +103,7 @@ async def write_file(username: str, filename: str, content: str) -> str:
 
 
 @mcp.tool()
-async def append_file(username: str, filename: str, content: str) -> str:
+async def append_file(username: str, filename: str, content: str, session_id: str = "") -> str:
     """
     向用户的指定文件末尾追加内容。
 
@@ -119,7 +113,7 @@ async def append_file(username: str, filename: str, content: str) -> str:
     :return: 操作结果描述
     """
     try:
-        file_path = _safe_path(username, filename)
+        file_path = _safe_path(username, filename, session_id)
         with open(file_path, "a", encoding="utf-8") as f:
             f.write(content)
         return f"✅ 内容已追加到 '{filename}'。"
@@ -130,7 +124,7 @@ async def append_file(username: str, filename: str, content: str) -> str:
 
 
 @mcp.tool()
-async def delete_file(username: str, filename: str) -> str:
+async def delete_file(username: str, filename: str, session_id: str = "") -> str:
     """
     删除用户的指定文件。
 
@@ -139,7 +133,7 @@ async def delete_file(username: str, filename: str) -> str:
     :return: 操作结果描述
     """
     try:
-        file_path = _safe_path(username, filename)
+        file_path = _safe_path(username, filename, session_id)
         if not os.path.exists(file_path):
             return f"❌ 文件 '{filename}' 不存在，无法删除。"
         os.remove(file_path)

@@ -66,6 +66,8 @@ bash selfskill/scripts/run.sh configure LLM_MODEL <model>
 bash selfskill/scripts/run.sh start
 ```
 
+`start` now also warms an installed OpenClaw gateway before the TeamClaw services come up, enables the OpenAI-compatible `chatCompletions` endpoint when needed, and refreshes the runtime `OPENCLAW_*` values in `config/.env`. It still does not silently import OpenClaw's LLM provider/model into TeamClaw.
+
 For managed terminals, CI, or agent runners that reap child processes after the command exits, use `bash selfskill/scripts/run.sh start-foreground` and keep that session open instead of `start`.
 
 **Windows PowerShell**
@@ -122,9 +124,10 @@ npm run test:browser-smoke
 For a manual Town smoke after startup:
 
 1. Open `http://127.0.0.1:51209/studio`
-2. Log in and expand the right `🏘️ OASIS Town` sidebar in Team Studio
-3. Open a topic with `autogen_swarm=true`, confirm the swarm graph appears
-4. Toggle `Town Mode`, ask `ReportAgent`, and verify `REFORGE` / `EXPLAIN` work
+2. Log in; on first entry the Studio should land on `Chat`, keep the right `🏘️ OASIS Town` sidebar collapsed, keep `Town Mode` off, and default the workspace subtab to `TOWN`
+3. Expand the right `🏘️ OASIS Town` sidebar in Team Studio
+4. Open a topic with `autogen_swarm=true`, confirm the swarm graph appears
+5. Toggle `Town Mode`, ask `ReportAgent`, and verify `REFORGE` / `EXPLAIN` work
 
 GitHub Actions are split into:
 
@@ -156,6 +159,7 @@ It is designed for both:
 - **Team: unified multi-agent orchestration**: combine internal agents, OpenClaw agents, and external API agents into a single Team — with one-click import/export of complete Team configurations
 - **AI team builder built in**: use Team Creator to discover SOP pages, extract roles with TinyFish, and generate editable personas plus a DAG workflow
 - **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
+- **Claude-Code-style delegation inside TeamBot**: role-based subagents, persisted run/task state, plan/todo/verification primitives, approval-aware tool policy hooks, isolated/worktree child workspaces, stop/cancel support, and a frontend subagent plus policy panel
 - **Visual orchestration included**: design workflows in OASIS, or save / run YAML workflows directly
 - **Live observability built in**: open the right OASIS Town sidebar in Team Studio, watch the pixel town, inspect the swarm graph, and nudge or interrogate the discussion in real time
 - **GraphRAG included**: seed each topic with a swarm blueprint, keep posts / callbacks / timeline events in a living graph, and optionally mirror retrieval to Zep
@@ -261,6 +265,7 @@ Deep dives:
 - [`docs/team-creator.md`](./docs/team-creator.md): Team Creator flow, jobs, bilingual UI, and workflow-to-team bridge
 - [`docs/oasis-reference.md`](./docs/oasis-reference.md): OASIS runtime model and orchestration reference
 - [`docs/runtime-reference.md`](./docs/runtime-reference.md): architecture, services, auth, and runtime reference
+- [`docs/teambot-agent-runtime.md`](./docs/teambot-agent-runtime.md): TeamBot delegated subagents, profiles, and tool-boundary runtime
 - [`docs/build_team.md`](./docs/build_team.md): Team creation and member configuration
 - [`docs/create_workflow.md`](./docs/create_workflow.md): workflow YAML grammar and examples
 - [`docs/cli.md`](./docs/cli.md): CLI command reference
@@ -336,6 +341,8 @@ bash selfskill/scripts/run.sh configure LLM_MODEL <model>
 bash selfskill/scripts/run.sh start
 ```
 
+`start` 现在也会在 TeamClaw 服务启动前预热本机已安装的 OpenClaw gateway，必要时自动打开 `chatCompletions` 兼容端点，并刷新 `config/.env` 里的运行时 `OPENCLAW_*` 配置；但它仍然不会静默把 OpenClaw 的 LLM provider/model 导入 TeamClaw。
+
 如果你所在的受管终端、CI 或 agent runner 会在命令返回后清理子进程，请改用 `bash selfskill/scripts/run.sh start-foreground`，并保持该会话处于打开状态。
 
 **Windows PowerShell**
@@ -392,9 +399,10 @@ npm run test:browser-smoke
 Town 手动烟测路径：
 
 1. 打开 `http://127.0.0.1:51209/studio`
-2. 登录后展开 Team Studio 右侧 `🏘️ OASIS Town` 侧栏
-3. 打开带 `autogen_swarm=true` 的 topic，确认 swarm graph 出现
-4. 切换 `Town Mode`，再用 `REFORGE` 和 `EXPLAIN` 验证 GraphRAG / ReportAgent
+2. 登录后第一次进入 Studio 应默认落在 `Chat`，右侧 `🏘️ OASIS Town` 侧栏保持折叠、`Town Mode` 为关闭状态、子 tab 默认为 `TOWN`
+3. 展开 Team Studio 右侧 `🏘️ OASIS Town` 侧栏
+4. 打开带 `autogen_swarm=true` 的 topic，确认 swarm graph 出现
+5. 切换 `Town Mode`，再用 `REFORGE` 和 `EXPLAIN` 验证 GraphRAG / ReportAgent
 
 ### 可选：公网访问
 
@@ -538,6 +546,7 @@ TeamClaw 的一些设计也受到了这些开源项目的启发：
 - [`docs/team-creator.md`](./docs/team-creator.md)：Team Creator 流程、构建记录、双语 UI 与 workflow 转 Team
 - [`docs/oasis-reference.md`](./docs/oasis-reference.md)：OASIS 运行模型与编排参考
 - [`docs/runtime-reference.md`](./docs/runtime-reference.md)：架构、服务、鉴权与运行时参考
+- [`docs/teambot-agent-runtime.md`](./docs/teambot-agent-runtime.md)：TeamBot 子 Agent、Profile 与工具边界运行时
 - [`docs/build_team.md`](./docs/build_team.md)：Team 创建与成员配置
 - [`docs/create_workflow.md`](./docs/create_workflow.md)：workflow YAML 语法与示例
 - [`docs/cli.md`](./docs/cli.md)：CLI 命令参考

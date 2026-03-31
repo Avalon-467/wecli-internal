@@ -1,5 +1,16 @@
 # OpenClaw 常用配置命令速查
 
+## TeamClaw 启动时会做什么
+
+从现在起，`bash selfskill/scripts/run.sh start`、`bash selfskill/scripts/run.sh start-foreground`，以及 PowerShell 对应命令，在检测到本机已安装 OpenClaw 后，会在拉起 TeamClaw 服务前自动做一轮 runtime 预热：
+
+- 尝试启动 OpenClaw gateway
+- 确保 `gateway.http.endpoints.chatCompletions.enabled=true`
+- 刷新 `OPENCLAW_API_URL`、`OPENCLAW_GATEWAY_TOKEN`、`OPENCLAW_SESSIONS_FILE`
+- 轻量修复缺失 transcript 的 sessions 坏索引
+
+这一步只处理 OpenClaw runtime 联通性，不会静默把 OpenClaw 的 LLM provider / model / key 覆盖到 TeamClaw。LLM 导入仍然走首次登录向导或 `check-openclaw`。
+
 ## Web 入口
 
 - OpenClaw Dashboard / Control UI：`http://127.0.0.1:18789/`

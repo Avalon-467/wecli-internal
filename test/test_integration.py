@@ -43,6 +43,10 @@ class FrontendIntegrationTests(unittest.TestCase):
         self.assertIn('id="settings-modal"', html)
         self.assertIn('id="oasis-chat-workspace-switcher"', html)
         self.assertIn('id="oasis-chat-graph-host"', html)
+        self.assertIn('id="teambot-subagent-panel"', html)
+        self.assertIn('id="teambot-subagent-list"', html)
+        self.assertIn('id="teambot-policy-panel"', html)
+        self.assertIn('id="teambot-policy-editor"', html)
         self.assertIn("/static/js/orchestration.js", html)
         self.assertIn("/static/js/tinyfish-live-shared.js", html)
 
@@ -99,6 +103,181 @@ class FrontendIntegrationTests(unittest.TestCase):
         _, kwargs = mock_get.call_args
         self.assertEqual(kwargs["params"], {"filter": "main"})
         self.assertEqual(kwargs["timeout"], 10)
+
+    def test_proxy_teambot_subagents_forwards_user_context(self):
+        with mock.patch.object(
+            front.requests,
+            "get",
+            return_value=_MockJsonResponse({"status": "success", "subagents": []}, 200),
+        ) as mock_get:
+            response = self.client.get("/proxy_teambot_subagents")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "success")
+        mock_get.assert_called_once()
+        _, kwargs = mock_get.call_args
+        self.assertEqual(kwargs["params"], {"user_id": "integration-user"})
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_subagent_history_forwards_agent_ref(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse({"status": "success", "messages": []}, 200),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_subagent_history",
+                json={"agent_ref": "worker-1", "limit": 8},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "success")
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "agent_ref": "worker-1",
+                "limit": 8,
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_subagent_cancel_forwards_agent_ref(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse({"status": "success", "cancelled": True}, 200),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_subagent_cancel",
+                json={"agent_ref": "worker-1"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["cancelled"])
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "agent_ref": "worker-1",
+            },
+        )
+
+    def test_proxy_teambot_tool_policy_forwards_user_context(self):
+        with mock.patch.object(
+            front.requests,
+            "get",
+            return_value=_MockJsonResponse({"status": "success", "policy": {"default_approval": "allow"}}, 200),
+        ) as mock_get:
+            response = self.client.get("/proxy_teambot_tool_policy")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["policy"]["default_approval"], "allow")
+        _, kwargs = mock_get.call_args
+        self.assertEqual(kwargs["params"], {"user_id": "integration-user"})
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_tool_policy_update_forwards_payload(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse({"status": "success", "policy": {"default_approval": "manual"}}, 200),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_tool_policy",
+                json={"policy": {"default_approval": "manual", "tools": {"run_command": {"approval": "manual"}}}},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["policy"]["default_approval"], "manual")
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "policy": {"default_approval": "manual", "tools": {"run_command": {"approval": "manual"}}},
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_session_runtime_forwards_session_context(self):
+        with mock.patch.object(
+            front.requests,
+            "get",
+            return_value=_MockJsonResponse(
+                {
+                    "status": "success",
+                    "session_id": "subagent__coder__worker-1",
+                    "workspace": "/tmp/teamclaw/workers/worker-1",
+                    "plan": {"title": "Plan", "status": "active", "items": []},
+                    "todos": {"items": []},
+                    "verifications": [],
+                    "approvals": [],
+                },
+                200,
+            ),
+        ) as mock_get:
+            response = self.client.get(
+                "/proxy_teambot_session_runtime?session_id=subagent__coder__worker-1"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "success")
+        _, kwargs = mock_get.call_args
+        self.assertEqual(
+            kwargs["params"],
+            {
+                "user_id": "integration-user",
+                "session_id": "subagent__coder__worker-1",
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_tool_approval_resolve_forwards_resolution_payload(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse(
+                {
+                    "status": "success",
+                    "approval": {
+                        "approval_id": "approval-1",
+                        "tool_name": "run_command",
+                        "status": "approved",
+                        "remember": True,
+                    },
+                },
+                200,
+            ),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_tool_approval_resolve",
+                json={
+                    "approval_id": "approval-1",
+                    "action": "approve",
+                    "reason": "allowed for current task",
+                    "remember": True,
+                    "session_id": "subagent__coder__worker-1",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["approval"]["status"], "approved")
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "approval_id": "approval-1",
+                "action": "approve",
+                "reason": "allowed for current task",
+                "remember": True,
+                "session_id": "subagent__coder__worker-1",
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
 
     def test_tinyfish_status_sync_polls_before_returning_overview(self):
         overview = {

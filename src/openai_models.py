@@ -46,6 +46,7 @@ class ChatCompletionRequest(BaseModel):
     enabled_tools: Optional[list[str]] = None
     # Per-request LLM model override (used by OASIS SessionExpert)
     llm_override: Optional[dict] = None
+    max_turns: Optional[int] = None
 
 
 @dataclass
@@ -59,3 +60,4 @@ class OpenAIExecutionContext:
     model_name: str
     external_tool_names: set[str]
     thread_lock: Any
+    max_tokens: int | None = None

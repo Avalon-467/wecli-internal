@@ -3559,6 +3559,34 @@ function dismissLocalPasswordBanner(remember = true) {
   updateLocalPasswordBanner();
 }
 
+function _setLlmWarningBannerVisible(visible) {
+  const banner = document.getElementById('llm-warning-banner');
+  if (banner) {
+    banner.style.display = visible ? 'block' : 'none';
+  }
+}
+
+async function refreshLlmBannerFromSetupStatus() {
+  try {
+    const response = await fetch('/api/setup_status');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const status = await response.json();
+    window._setupStatus = status;
+    _setLlmWarningBannerVisible(!status.llm_configured);
+    return status;
+  } catch (error) {
+    try {
+      const fallbackResponse = await fetch('/api/llm_config_status');
+      if (!fallbackResponse.ok) throw new Error('HTTP ' + fallbackResponse.status);
+      const fallback = await fallbackResponse.json();
+      _setLlmWarningBannerVisible(!fallback.configured);
+      return null;
+    } catch (_fallbackError) {
+      return null;
+    }
+  }
+}
+
 async function openSettingsToPassword() {
   await openSettings('user-password');
   const statusEl = document.getElementById('settings-user-password-inline-status');
@@ -8765,6 +8793,7 @@ async function saveSettings() {
                 const inp = document.querySelector('#settings-body .settings-input[data-key="' + k + '"]');
                 if (inp) _settingsCache[k] = inp.value.trim();
             }
+            await refreshLlmBannerFromSetupStatus();
         } else {
             toast(t('settings_save_failed'));
         }

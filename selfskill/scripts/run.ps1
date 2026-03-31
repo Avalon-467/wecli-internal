@@ -219,8 +219,8 @@ function Show-Help {
     Write-Host ""
     Write-Host "Commands:"
     Write-Host "  setup                          Install or update Python dependencies"
-    Write-Host "  start                          Start services in the background"
-    Write-Host "  start-foreground               Start services in the foreground (best for managed terminals / CI / agent runners)"
+    Write-Host "  start                          Start services in the background (also warms installed OpenClaw)"
+    Write-Host "  start-foreground               Start services in the foreground (best for managed terminals / CI / agent runners; also warms installed OpenClaw)"
     Write-Host "  stop                           Stop services"
     Write-Host "  status                         Show current service status"
     Write-Host "  add-user <name> <password>     Create or update a password user"
@@ -428,9 +428,9 @@ switch ($Command) {
             Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
-        # NOTE: OpenClaw / Antigravity detection is now handled by the
-        # frontend first-login Setup Wizard, not silently at start time.
-        # Users can click import buttons in the wizard interactively.
+        # NOTE: startup now warms an installed OpenClaw gateway and refreshes
+        # OPENCLAW_* runtime values, but it still does not silently import
+        # OpenClaw / Antigravity LLM settings into TeamClaw.
 
         Stop-TeamClawServiceProcesses | Out-Null
         Remove-Item $pidFile -Force -ErrorAction SilentlyContinue

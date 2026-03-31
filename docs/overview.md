@@ -7,6 +7,7 @@ This page holds the higher-level product information that does not need to live 
 TeamClaw is an OpenAI-compatible AI agent system with:
 
 - a local `/v1/chat/completions` endpoint
+- a TeamBot delegated-agent runtime with profile-based subagents
 - a built-in multi-persona orchestration engine called OASIS
 - a Team Studio sidebar for OASIS Town, swarm graphs, and ReportAgent
 - living GraphRAG memory per topic, backed by local SQLite and optional Zep mirroring
@@ -45,6 +46,7 @@ OASIS is the workflow engine behind coordinated persona-driven discussions and e
 - OASIS Town in the Team Studio sidebar
 - GraphRAG long-term memory and report queries
 - multi-session and multi-user isolation
+- profile-bound delegated subagents for research / planning / coding / review / verification
 - Web UI on the local machine
 - scheduled tasks
 - competitor-site monitoring through TinyFish
@@ -77,5 +79,6 @@ Use TeamClaw as a bridge layer for bots, external tools, or other OpenAI-compati
 - Team Creator and workflow-to-team flow: [team-creator.md](./team-creator.md)
 - OASIS runtime model and orchestration semantics: [oasis-reference.md](./oasis-reference.md)
 - Runtime architecture and auth model: [runtime-reference.md](./runtime-reference.md)
+- TeamBot delegated-agent runtime: [teambot-agent-runtime.md](./teambot-agent-runtime.md)
 - CLI usage: [cli.md](./cli.md)
 - Ports and service map: [ports.md](./ports.md)

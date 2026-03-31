@@ -120,6 +120,49 @@
             <div id="session-list" class="flex-1 overflow-y-auto p-2 space-y-1">
                 <div class="text-xs text-gray-400 text-center py-4" data-i18n="loading">加载中...</div>
             </div>
+            <div id="teambot-subagent-panel" class="teambot-subagent-panel">
+                <div class="teambot-subagent-header">
+                    <div>
+                        <div class="teambot-subagent-kicker">TeamBot Runtime</div>
+                        <div class="teambot-subagent-title" data-i18n="subagents_title">🧵 Subagents</div>
+                    </div>
+                    <button id="teambot-subagent-refresh" class="teambot-subagent-refresh" type="button" onclick="refreshSubagentPanel()" data-i18n="refresh">刷新</button>
+                </div>
+                <div id="teambot-subagent-list" class="teambot-subagent-list">
+                    <div class="teambot-subagent-empty" data-i18n="subagents_loading">加载子 Agent...</div>
+                </div>
+                <div id="teambot-subagent-detail" class="teambot-subagent-detail" style="display:none;"></div>
+                <div id="teambot-policy-panel" class="teambot-policy-panel">
+                    <div class="teambot-policy-header">
+                        <div>
+                            <div class="teambot-subagent-kicker">Policy</div>
+                            <div class="teambot-subagent-title" data-i18n="policy_panel_title">🛡️ Tool Policy</div>
+                        </div>
+                        <div class="teambot-policy-actions">
+                            <button id="teambot-policy-toggle" class="teambot-subagent-refresh" type="button" onclick="toggleTeamBotPolicyEditor()" data-i18n="policy_panel_edit">编辑</button>
+                            <button id="teambot-policy-reload" class="teambot-subagent-refresh" type="button" onclick="reloadTeamBotPolicy(true)" data-i18n="refresh">刷新</button>
+                        </div>
+                    </div>
+                    <div id="teambot-policy-summary" class="teambot-policy-summary" data-i18n="policy_panel_loading">加载策略中...</div>
+                    <div id="teambot-policy-editor-wrap" class="teambot-policy-editor-wrap" style="display:none;">
+                        <div class="teambot-policy-row">
+                            <label for="teambot-policy-default-approval" class="teambot-policy-label" data-i18n="policy_default_approval">默认审批</label>
+                            <select id="teambot-policy-default-approval" class="teambot-policy-select" onchange="markTeamBotPolicyDirty()">
+                                <option value="allow">allow</option>
+                                <option value="manual">manual</option>
+                                <option value="deny">deny</option>
+                            </select>
+                        </div>
+                        <textarea id="teambot-policy-editor" class="teambot-policy-editor" spellcheck="false" oninput="markTeamBotPolicyDirty()" placeholder='{\n  "default_approval": "allow",\n  "tools": {}\n}'></textarea>
+                        <div id="teambot-policy-meta" class="teambot-policy-meta"></div>
+                        <div class="teambot-policy-actions teambot-policy-actions-footer">
+                            <button class="teambot-subagent-btn" type="button" onclick="formatTeamBotPolicyEditor()" data-i18n="policy_panel_format">格式化</button>
+                            <button class="teambot-subagent-btn danger" type="button" onclick="saveTeamBotPolicyEditor()" data-i18n="policy_panel_save">保存</button>
+                        </div>
+                        <div id="teambot-policy-status" class="teambot-policy-status"></div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Divider: 会话侧栏 ↔ 聊天区 -->

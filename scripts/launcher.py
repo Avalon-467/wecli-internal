@@ -177,64 +177,58 @@ def resolve_openclaw_cli():
     return None
 
 
-def _extract_openclaw_runtime_line(text: str) -> str:
-    for raw_line in (text or "").splitlines():
-        line = raw_line.strip()
-        if line.startswith("Runtime:"):
-            return line
-    return ""
-
-
 def ensure_openclaw_gateway_running():
     """Best-effort startup for OpenClaw Gateway when the CLI is installed."""
     openclaw_cli = resolve_openclaw_cli()
     if not openclaw_cli:
         return
 
+    try:
+        script_dir = os.path.join(PROJECT_ROOT, "selfskill", "scripts")
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+
+        from configure_openclaw import sync_openclaw_runtime_for_teamclaw_startup
+    except Exception as exc:
+        print(f"🦞 OpenClaw 已安装，但运行时预检查不可用: {exc}")
+        return
+
     print("🦞 检测 OpenClaw Gateway...")
 
-    def run_openclaw(*args, timeout=20):
-        return subprocess.run(
-            [openclaw_cli, *args],
-            cwd=PROJECT_ROOT,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=timeout,
-        )
-
     try:
-        status = run_openclaw("gateway", "status")
-        status_text = "\n".join(part for part in (status.stdout, status.stderr) if part)
-        runtime_line = _extract_openclaw_runtime_line(status_text)
-        if "Runtime: running" in status_text:
-            print(f"   ✅ OpenClaw 已在运行 ({runtime_line or 'gateway running'})")
-            return
-    except Exception as exc:
-        status_text = str(exc)
+        result = sync_openclaw_runtime_for_teamclaw_startup()
+        load_dotenv(dotenv_path=ENV_FILE_PATH, override=True)
 
-    try:
-        start = run_openclaw("gateway", "start", timeout=30)
-        start_text = "\n".join(part for part in (start.stdout, start.stderr) if part)
-        time.sleep(2)
-        recheck = run_openclaw("gateway", "status")
-        recheck_text = "\n".join(part for part in (recheck.stdout, recheck.stderr) if part)
-        runtime_line = _extract_openclaw_runtime_line(recheck_text)
-        if "Runtime: running" in recheck_text:
-            print(f"   ✅ OpenClaw 已启动 ({runtime_line or 'gateway running'})")
+        runtime_after = result.get("runtime_after")
+        api_url = result.get("api_url")
+        auth_mode = result.get("auth_mode") or "unknown"
+        sessions_file = result.get("sessions_file")
+        env_updates = result.get("env_updates") or []
+
+        if runtime_after == "running":
+            detail_parts = []
+            if result.get("gateway_started"):
+                detail_parts.append("gateway started")
+            if result.get("chat_completions_enabled"):
+                if result.get("chat_completions_changed"):
+                    detail_parts.append("chatCompletions enabled")
+                else:
+                    detail_parts.append("chatCompletions ready")
+            if api_url:
+                detail_parts.append(api_url)
+            detail = ", ".join(detail_parts) if detail_parts else "gateway running"
+            print(f"   ✅ OpenClaw 已就绪 ({detail})")
+            print(f"   ℹ️ Auth: {auth_mode}")
+            if sessions_file:
+                print(f"   ℹ️ Sessions: {sessions_file}")
+            if env_updates:
+                print(f"   ℹ️ 已刷新 .env: {', '.join(env_updates)}")
             return
 
-        detail = _extract_openclaw_runtime_line(recheck_text) or _extract_openclaw_runtime_line(start_text)
-        if not detail and recheck_text.strip():
-            detail = recheck_text.strip().splitlines()[0]
-        if not detail and start_text.strip():
-            detail = start_text.strip().splitlines()[0]
-        if not detail and status_text.strip():
-            detail = status_text.strip().splitlines()[0]
-        print(f"   ⚠️ OpenClaw 已安装，但自动启动失败{': ' + detail if detail else ''}")
+        detail = result.get("gateway_start_error") or runtime_after or "gateway unavailable"
+        print(f"   ⚠️ OpenClaw 已安装，但未能准备好 runtime: {detail}")
     except Exception as exc:
-        print(f"   ⚠️ OpenClaw 已安装，但启动命令失败: {exc}")
+        print(f"   ⚠️ OpenClaw 已安装，但启动预热失败: {exc}")
 
 
 # 注册退出清理函数
@@ -386,6 +380,7 @@ try:
 
             # 重新加载 .env 配置
             load_dotenv(dotenv_path=ENV_FILE_PATH, override=True)
+            ensure_openclaw_gateway_running()
 
             # 重新启动所有服务
             child_procs.clear()

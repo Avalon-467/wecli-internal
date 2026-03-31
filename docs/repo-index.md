@@ -109,6 +109,16 @@ When the bug is "service does not start" or "route behaves unexpectedly", start 
 
 - `src/agent.py`
 - `src/agent_runtime_state.py`
+- `src/teambot_context.py`
+- `src/teambot_permission_context.py`
+- `src/teambot_policy.py`
+- `src/teambot_profiles.py`
+- `src/teambot_routes.py`
+- `src/teambot_runtime.py`
+- `src/teambot_runtime_store.py`
+- `src/teambot_service.py`
+- `src/teambot_subagents.py`
+- `src/teambot_workspace.py`
 - `src/logging_utils.py`
 
 ## Frontend Map
@@ -119,6 +129,7 @@ If the task touches the UI, start here:
 |---|---|
 | `src/static/js/main.js` | main desktop frontend logic |
 | `src/static/css/style.css` | main desktop styling, including OASIS Town / swarm / ReportAgent panels |
+| `src/front_teambot_routes.py` | Flask proxy routes for TeamBot runtime panel and tool policy |
 | `src/static/js/creator.js` | Team Creator page logic, i18n, persistence, DAG preview |
 | `src/static/css/creator.css` | Team Creator styles and DAG layout |
 | `src/static/js/orchestration.js` | Studio canvas logic, including `Generate Team` |
@@ -163,6 +174,7 @@ For tool execution or tool exposure:
 - `src/mcp_scheduler.py`
 - `src/mcp_search.py`
 - `src/mcp_session.py`
+- `src/mcp_teambot.py`
 - `src/mcp_telegram.py`
 - `src/mcp_llmapi.py`
 
@@ -183,12 +195,14 @@ data/
 ├── agent_memory.db
 ├── group_chat.db
 ├── oasis_graph_memory.db
+├── teambot_subagents.db
 ├── team_creator_jobs.db
 ├── prompts/
 ├── schedules/
 └── user_files/{user_id}/
     ├── user_profile.txt
     ├── skills_manifest.json
+    ├── teambot_agent_profiles.json
     ├── oasis/yaml/
     └── teams/{team_name}/
         ├── internal_agents.json
@@ -210,6 +224,13 @@ When changing code, check the nearest validation surface:
 | Path / Command | Use |
 |---|---|
 | `test/test_agent_runtime_state.py` | runtime state unit tests |
+| `test/test_session_service.py` | session API filtering / deletion tests |
+| `test/test_teambot_profiles.py` | TeamBot agent profile unit tests |
+| `test/test_teambot_policy.py` | TeamBot tool policy and hook unit tests |
+| `test/test_teambot_runtime.py` | TeamBot delegated runtime helper tests |
+| `test/test_teambot_service.py` | TeamBot runtime API service tests |
+| `test/test_teambot_subagents.py` | TeamBot subagent metadata store unit tests |
+| `test/test_teambot_orchestration.py` | delegated subagent flow integration tests |
 | `test/test_openai_protocol.py` | OpenAI protocol unit tests |
 | `test/test_integration.py` | cross-service integration tests |
 | `test/test_team_creator_jobs.py` | Team Creator job persistence tests |
@@ -220,7 +241,7 @@ When changing code, check the nearest validation surface:
 | `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
 | `test/test_oasis_swarm_engine.py` | swarm scaffold / blueprint normalization tests |
 | `test/test_oasis_graph_memory.py` | GraphRAG persistence, retrieval, and ReportAgent fallback tests |
-| `test/browser/studio-smoke.spec.js` | Playwright smoke for `/studio` tabs and settings actions |
+| `test/browser/studio-smoke.spec.js` | Playwright smoke for `/studio` tabs, settings actions, and TeamBot runtime sidebar |
 | `test/llm_live_smoke.py` | opt-in real provider LLM smoke test |
 | `test/openclaw_live_smoke.py` | opt-in isolated OpenClaw gateway smoke test |
 | `test/cloudflare_live_smoke.py` | opt-in Cloudflare quick tunnel smoke test |

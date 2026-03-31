@@ -2,8 +2,8 @@
 # TeamBot skill 入口脚本（供外部 agent 非交互式调用）
 #
 # 用法:
-#   bash selfskill/scripts/run.sh start                          # 后台启动服务
-#   bash selfskill/scripts/run.sh start-foreground               # 前台启动服务（适合受管终端 / CI / agent runner）
+#   bash selfskill/scripts/run.sh start                          # 后台启动服务（会自动拉起已安装的 OpenClaw gateway）
+#   bash selfskill/scripts/run.sh start-foreground               # 前台启动服务（适合受管终端 / CI / agent runner；同样会自动拉起 OpenClaw）
 #   bash selfskill/scripts/run.sh stop                           # 停止服务
 #   bash selfskill/scripts/run.sh status                         # 检查服务状态
 #   bash selfskill/scripts/run.sh start-tunnel                   # 启动公网隧道（自动下载+暴露前端）
@@ -289,9 +289,9 @@ case "${1:-help}" in
             python selfskill/scripts/configure.py --init
         fi
 
-        # NOTE: 启动时会尽量拉起已安装的 OpenClaw gateway，但不会静默改写
-        # TeamClaw 的 LLM 配置。导入 OpenClaw / 切换 Antigravity 仍然由
-        # 首次登录向导和设置页按钮负责，避免把半成品配置写回 .env。
+        # NOTE: 启动时会自动预热已安装的 OpenClaw gateway，并刷新 OPENCLAW_*
+        # runtime 配置，但不会静默改写 TeamClaw 的 LLM 配置。导入 OpenClaw /
+        # 切换 Antigravity 仍然由首次登录向导和设置页按钮负责。
 
         stop_teamclaw_service_processes || true
         rm -f "$PIDFILE"
@@ -787,8 +787,8 @@ case "${1:-help}" in
         echo "用法: bash selfskill/scripts/run.sh <command> [args]"
         echo ""
         echo "命令:"
-        echo "  start                          后台启动服务"
-        echo "  start-foreground               前台启动服务（适合受管终端 / CI / agent runner）"
+        echo "  start                          后台启动服务（自动预热已安装的 OpenClaw gateway）"
+        echo "  start-foreground               前台启动服务（适合受管终端 / CI / agent runner；同样自动预热 OpenClaw）"
         echo "  stop                           停止服务"
         echo "  status                         检查服务状态"
         echo "  start-tunnel                   启动公网隧道（自动下载 cloudflared）"

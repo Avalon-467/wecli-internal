@@ -15,6 +15,8 @@ from session_models import (
     SessionStatusRequest,
 )
 from session_summary import build_session_summary
+from teambot_profiles import is_subagent_session
+from teambot_subagents import delete_subagent_by_session, delete_subagents_for_user
 
 logger = get_logger("session_service")
 
@@ -52,6 +54,8 @@ class SessionService:
 
         for thread_id in rows:
             session_id = thread_id[len(prefix):]
+            if is_subagent_session(session_id):
+                continue
 
             config = {"configurable": {"thread_id": thread_id}}
             snapshot = await self.agent.agent_app.aget_state(config)
@@ -95,6 +99,8 @@ class SessionService:
         result = []
         for thread_id, info in all_status.items():
             session_id = thread_id[len(prefix):]
+            if is_subagent_session(session_id):
+                continue
             result.append({
                 "session_id": session_id,
                 "busy": info["busy"],
@@ -168,6 +174,8 @@ class SessionService:
 
                 thread_id = f"{req.user_id}#{req.session_id}"
                 await delete_thread_records(self.db_path, thread_id)
+                if is_subagent_session(req.session_id):
+                    delete_subagent_by_session(req.user_id, req.session_id)
                 return {"status": "success", "message": f"会话 {req.session_id} 已删除"}
 
             prefix = f"{req.user_id}#"
@@ -177,6 +185,7 @@ class SessionService:
 
             pattern = f"{req.user_id}#%"
             await delete_thread_records_like(self.db_path, pattern)
+            delete_subagents_for_user(req.user_id)
             return {"status": "success", "message": f"用户 {req.user_id} 的所有会话已删除"}
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"删除失败: {e}")

@@ -258,6 +258,13 @@ The response contains:
 
 The primary UI entry is the right OASIS sidebar inside `GET /studio`.
 
+Default first-entry behavior for Team Studio:
+
+- active page tab: `Chat`
+- right OASIS sidebar: collapsed
+- `Town Mode`: `OFF`
+- Town workspace subtab: `TOWN` instead of `GRAPH`
+
 Typical manual flow:
 
 1. open Team Studio
