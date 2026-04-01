@@ -51,6 +51,7 @@ from teambot_bridge import get_bridge_runtime_payload
 from teambot_buddy import serialize_buddy_state
 from teambot_runtime_store import (
     get_session_state,
+    get_session_mode,
     list_inbox_messages,
     list_runtime_artifacts,
     list_runs_for_session,
