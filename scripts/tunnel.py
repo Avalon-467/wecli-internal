@@ -31,7 +31,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(PROJECT_ROOT)
 
 BIN_DIR = os.path.join(PROJECT_ROOT, "bin")
-os.makedirs(BIN_DIR, exist_ok=True)
+# 注意：不在模块级别创建 bin/，仅在实际需要下载二进制文件时才创建（见 _download_cloudflared）
 
 # cloudflared 可执行文件路径
 CLOUDFLARED_PATH = os.path.join(BIN_DIR, "cloudflared.exe" if IS_WINDOWS else "cloudflared")
@@ -110,6 +110,7 @@ def _download_cloudflared():
     print(f"   URL: {url}")
 
     try:
+        os.makedirs(BIN_DIR, exist_ok=True)
         import urllib.request
         if os_name == "darwin":
             # macOS: 下载 tgz 压缩包并解压

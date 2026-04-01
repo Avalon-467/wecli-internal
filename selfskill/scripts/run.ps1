@@ -12,7 +12,7 @@ $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 
 Set-TeamClawUtf8
 
-$pidFile = Join-Path $projectRoot ".mini_timebot.pid"
+$pidFile = Join-Path $projectRoot ".teamclaw.pid"
 $tunnelPidFile = Join-Path $projectRoot ".tunnel.pid"
 $envPath = Join-Path $projectRoot "config\.env"
 
@@ -449,7 +449,7 @@ switch ($Command) {
         }
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $env:MINI_TIMEBOT_HEADLESS = "1"
+        $env:TEAMBOT_HEADLESS = "1"
         $stdoutLog = Join-Path $projectRoot "logs\launcher.out.log"
         $stderrLog = Join-Path $projectRoot "logs\launcher.err.log"
         $process = Start-BackgroundPythonProcess `
@@ -562,7 +562,7 @@ switch ($Command) {
         }
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $env:MINI_TIMEBOT_HEADLESS = "1"
+        $env:TEAMBOT_HEADLESS = "1"
         Write-Host "Starting TeamClaw in the foreground (headless) ..."
         Write-Host "This session stays attached. Press Ctrl+C to stop all services."
 

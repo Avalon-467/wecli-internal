@@ -82,7 +82,7 @@ if ! python -c "import fastapi" &>/dev/null; then
     echo "✅ 依赖安装完成"
 fi
 
-PIDFILE="$PROJECT_ROOT/.mini_timebot.pid"
+PIDFILE="$PROJECT_ROOT/.teamclaw.pid"
 TEAMCLAW_SERVICE_PATTERNS=(
     "scripts/launcher.py"
     "src/time.py"
@@ -460,6 +460,15 @@ case "${1:-help}" in
     setup)
         echo "=== 环境配置 ==="
         bash scripts/setup_env.sh
+
+        # acpx 自检（setup_env.sh 已处理安装，这里做最终确认）
+        if command -v acpx &>/dev/null; then
+            echo "✅ acpx 已就绪: $(acpx --version 2>/dev/null || echo 'available')"
+        else
+            echo "⚠️  acpx 未安装（ACP 外部 Agent 通信功能不可用）"
+            echo "   手动安装: npm install -g acpx@latest"
+        fi
+
         echo "=== 环境配置完成 ==="
         ;;
 

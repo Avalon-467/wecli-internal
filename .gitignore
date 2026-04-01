@@ -51,7 +51,7 @@ node_modules/
 playwright-report/
 test-results/
 *.spec
-MiniTimeBot.exe
+TeamClaw.exe
 *.dmg
 
 
@@ -63,7 +63,7 @@ logs/
 !logs/.gitkeep
 
 # PID 文件
-.mini_timebot.pid
+.teamclaw.pid
 
 # 重启信号文件
 .restart_flag
