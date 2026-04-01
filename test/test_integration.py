@@ -603,6 +603,33 @@ class FrontendIntegrationTests(unittest.TestCase):
             provider="openai",
         )
 
+    def test_export_openclaw_config_allows_keyless_ollama(self):
+        stub_module = types.SimpleNamespace(
+            export_llm_config_to_openclaw=mock.Mock(
+                return_value={"ok": True, "model_ref": "ollama/llama3.2:latest"}
+            )
+        )
+        payload = {
+            "api_key": "",
+            "base_url": "http://127.0.0.1:11434",
+            "model": "llama3.2:latest",
+            "provider": "ollama",
+        }
+
+        with mock.patch("shutil.which", return_value="/usr/local/bin/openclaw"), mock.patch.dict(
+            sys.modules, {"configure_openclaw": stub_module}
+        ):
+            response = self.client.post("/api/export_openclaw_config", json=payload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["ok"])
+        stub_module.export_llm_config_to_openclaw.assert_called_once_with(
+            api_key="",
+            base_url="http://127.0.0.1:11434",
+            model="llama3.2:latest",
+            provider="ollama",
+        )
+
     def test_save_current_user_password_persists_hashed_credential(self):
         captured = {}
 

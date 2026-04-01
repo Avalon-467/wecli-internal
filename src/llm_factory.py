@@ -65,6 +65,7 @@ _PROVIDER_ALIASES: dict[str, str] = {
     "openai": "openai",
     "anthropic": "anthropic",
     "deepseek": "deepseek",
+    "ollama": "ollama",
     "antigravity": "openai",  # Antigravity reverse-proxy → OpenAI-compatible
     "minimax": "openai",      # MiniMax API → OpenAI-compatible
 }
@@ -77,6 +78,8 @@ _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("googleapis.com", "google"),
     ("127.0.0.1:8045", "openai"),  # Antigravity-Manager default endpoint
     ("localhost:8045", "openai"),   # Antigravity-Manager default endpoint
+    ("127.0.0.1:11434", "ollama"),  # Ollama OpenAI-compatible endpoint
+    ("localhost:11434", "ollama"),  # Ollama OpenAI-compatible endpoint
     ("api.minimaxi.com", "openai"),  # MiniMax API endpoint
 )
 
@@ -89,6 +92,11 @@ _AUDIO_DEFAULTS: dict[str, dict[str, str]] = {
     "google": {
         "tts_model": "gemini-2.5-flash-preview-tts",
         "tts_voice": "charon",
+        "stt_model": "",
+    },
+    "ollama": {
+        "tts_model": "",
+        "tts_voice": "",
         "stt_model": "",
     },
 }
@@ -162,7 +170,7 @@ def infer_provider(
     :param base_url: API base URL
     :param provider: 显式指定的 provider
     :param api_key: API key（用于通过前缀推断）
-    :return: provider 名称（openai/anthropic/google/deepseek）
+    :return: provider 名称（openai/anthropic/google/deepseek/ollama）
     """
     normalized_provider = _normalize_provider_name(provider)
     if normalized_provider:
@@ -230,13 +238,20 @@ def create_chat_model(
     :param provider: provider 名称（优先于 env）
     :return: LangChain 聊天模型实例
     """
-    api_key = (api_key or "").strip() or os.getenv("LLM_API_KEY")
-    base_url = (base_url or "").strip() or os.getenv("LLM_BASE_URL", "https://api.deepseek.com").strip()
-    model = (model or "").strip() or (os.getenv("LLM_MODEL") or "").strip()
-    provider = (provider or "").strip().lower() or os.getenv("LLM_PROVIDER", "").strip().lower()
+    explicit_api_key = (api_key or "").strip()
+    explicit_base_url = (base_url or "").strip()
+    explicit_model = (model or "").strip()
+    explicit_provider = (provider or "").strip().lower()
 
-    if not api_key:
-        raise ValueError("LLM_API_KEY is not configured.")
+    env_api_key = (os.getenv("LLM_API_KEY") or "").strip()
+    env_base_url = os.getenv("LLM_BASE_URL", "https://api.deepseek.com").strip()
+    env_model = (os.getenv("LLM_MODEL") or "").strip()
+    env_provider = os.getenv("LLM_PROVIDER", "").strip().lower()
+
+    api_key = explicit_api_key or env_api_key
+    base_url = explicit_base_url or env_base_url
+    model = explicit_model or env_model
+    provider = explicit_provider or env_provider
     if not model:
         raise ValueError(
             "LLM_MODEL is not configured. Set it in config/.env, or run "
@@ -251,6 +266,18 @@ def create_chat_model(
         provider=provider,
         api_key=api_key,
     )
+
+    if provider == "ollama":
+        env_base_url_is_ollama = infer_provider(
+            model=model,
+            base_url=env_base_url,
+            provider=env_provider,
+            api_key=env_api_key,
+        ) == "ollama"
+        base_url = explicit_base_url or (env_base_url if env_base_url_is_ollama else "http://127.0.0.1:11434")
+        api_key = explicit_api_key or (env_api_key if env_base_url_is_ollama or env_provider == "ollama" else "") or "ollama"
+    elif not api_key:
+        raise ValueError("LLM_API_KEY is not configured.")
 
     if provider == "google":
         from langchain_google_genai import ChatGoogleGenerativeAI

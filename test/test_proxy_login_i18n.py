@@ -151,6 +151,74 @@ class ProxyLoginI18nTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {"configured": False})
 
+    @mock.patch.object(front, "read_env_all")
+    def test_llm_config_status_allows_ollama_without_api_key(self, mock_read_env_all):
+        mock_read_env_all.return_value = {
+            "LLM_API_KEY": "",
+            "LLM_BASE_URL": "http://127.0.0.1:11434",
+            "LLM_MODEL": "qwen2.5:1.5b",
+            "LLM_PROVIDER": "ollama",
+        }
+
+        response = self.client.get("/api/llm_config_status")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"configured": True})
+
+    @mock.patch.object(front, "read_env_all")
+    def test_setup_status_treats_ollama_without_api_key_as_configured(self, mock_read_env_all):
+        mock_read_env_all.return_value = {
+            "LLM_API_KEY": "",
+            "LLM_BASE_URL": "http://127.0.0.1:11434",
+            "LLM_MODEL": "qwen2.5:1.5b",
+            "LLM_PROVIDER": "ollama",
+        }
+
+        response = self.client.get("/api/setup_status")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["llm_configured"])
+        self.assertEqual(payload["current_provider"], "ollama")
+        self.assertEqual(payload["current_base_url"], "http://127.0.0.1:11434")
+        self.assertEqual(payload["current_model"], "qwen2.5:1.5b")
+
+    @mock.patch.object(front, "read_env_all")
+    def test_discover_models_ollama_skips_auth_when_key_missing(self, mock_read_env_all):
+        mock_read_env_all.return_value = {
+            "LLM_API_KEY": "",
+            "LLM_BASE_URL": "http://127.0.0.1:11434",
+            "LLM_MODEL": "qwen2.5:1.5b",
+            "LLM_PROVIDER": "ollama",
+        }
+
+        seen_headers = {}
+
+        class _FakeResponse:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return b'{"data":[{"id":"qwen2.5:1.5b"}]}'
+
+        def _fake_urlopen(req, timeout=15):
+            seen_headers.update(dict(req.header_items()))
+            self.assertEqual(req.full_url, "http://127.0.0.1:11434/v1/models")
+            self.assertEqual(timeout, 15)
+            return _FakeResponse()
+
+        with mock.patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            response = self.client.post("/api/discover_models", json={})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"models": ["qwen2.5:1.5b"]})
+        self.assertNotIn("Authorization", seen_headers)
+
     @mock.patch.object(front, "requests")
     @mock.patch.object(front, "read_env_all")
     def test_proxy_openclaw_chat_reads_latest_runtime_values_from_env_file(self, mock_read_env_all, mock_requests):

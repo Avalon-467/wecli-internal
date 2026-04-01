@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from env_settings import read_env_all, write_env_settings
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
 from cron_utils import get_agent_cron_jobs, restore_cron_jobs
+from llm_factory import infer_provider
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
 from front_session_routes import register_session_routes
@@ -319,12 +320,7 @@ def index():
 def llm_config_status():
     """检查 LLM API 是否已配置，供前端判断是否显示提示横幅。"""
     llm_config = _read_saved_teamclaw_llm_config()
-    configured = (
-        bool(llm_config["api_key"])
-        and llm_config["api_key"] != "your_api_key_here"
-        and bool(llm_config["base_url"])
-        and bool(llm_config["model"])
-    )
+    configured = _llm_config_complete(llm_config)
     return jsonify({"configured": configured})
 
 
@@ -337,7 +333,7 @@ def setup_status():
     base_url = llm_config["base_url"]
     model = llm_config["model"]
     provider = llm_config["provider"]
-    llm_configured = bool(api_key) and api_key != "your_api_key_here" and bool(base_url) and bool(model)
+    llm_configured = _llm_config_complete(llm_config)
 
     # Check OpenClaw
     openclaw_installed = shutil.which("openclaw") is not None
@@ -425,6 +421,34 @@ def _read_saved_teamclaw_llm_config():
     }
 
 
+def _provider_is_local_keyless(provider: str, base_url: str) -> bool:
+    normalized_provider = (provider or "").strip().lower()
+    normalized_base_url = (base_url or "").strip().lower()
+    if normalized_provider == "ollama":
+        return True
+    return "127.0.0.1:11434" in normalized_base_url or "localhost:11434" in normalized_base_url
+
+
+def _llm_config_complete(config: dict[str, str]) -> bool:
+    api_key = (config.get("api_key") or "").strip()
+    base_url = (config.get("base_url") or "").strip()
+    model = (config.get("model") or "").strip()
+    provider = (
+        (config.get("provider") or "").strip()
+        or infer_provider(
+            model=model,
+            base_url=base_url,
+            provider="",
+            api_key=api_key,
+        )
+    )
+    if not base_url or not model:
+        return False
+    if _provider_is_local_keyless(provider, base_url):
+        return True
+    return bool(api_key) and api_key != "your_api_key_here"
+
+
 def _read_saved_openclaw_runtime_config():
     settings = read_env_all(os.path.join(root_dir, "config", ".env"))
     gateway_token = (settings.get("OPENCLAW_GATEWAY_TOKEN") or os.getenv("OPENCLAW_GATEWAY_TOKEN") or "").strip()
@@ -445,12 +469,25 @@ def _resolve_teamclaw_llm_config(data: dict | None):
             return value
         return saved.get(field, "")
 
-    return {
+    resolved = {
         "api_key": pick("api_key"),
         "base_url": pick("base_url"),
         "model": pick("model"),
         "provider": pick("provider"),
     }
+    if "api_key" in payload and not str(payload.get("api_key") or "").strip():
+        provider_hint = str(payload.get("provider") or resolved["provider"] or "").strip()
+        base_url_hint = str(payload.get("base_url") or resolved["base_url"] or "").strip()
+        if _provider_is_local_keyless(provider_hint, base_url_hint):
+            resolved["api_key"] = ""
+    if not resolved["provider"]:
+        resolved["provider"] = infer_provider(
+            model=resolved["model"],
+            base_url=resolved["base_url"],
+            provider="",
+            api_key=resolved["api_key"],
+        )
+    return resolved
 
 
 @app.route("/api/export_openclaw_config", methods=["POST"])
@@ -469,7 +506,12 @@ def export_openclaw_config():
     model = resolved["model"]
     provider = resolved["provider"]
 
-    if not api_key or not base_url or not model:
+    if not base_url or not model:
+        return jsonify({
+            "ok": False,
+            "error": "base_url and model are required",
+        }), 400
+    if not api_key and not _provider_is_local_keyless(provider, base_url):
         return jsonify({
             "ok": False,
             "error": "api_key, base_url and model are required",
@@ -505,9 +547,12 @@ def discover_models():
     resolved = _resolve_teamclaw_llm_config(request.get_json(force=True) or {})
     api_key = resolved["api_key"]
     base_url = resolved["base_url"]
+    provider = resolved["provider"]
 
-    if not api_key or not base_url:
-        return jsonify({"error": "api_key and base_url required"}), 400
+    if not base_url:
+        return jsonify({"error": "base_url required"}), 400
+    if not api_key and not _provider_is_local_keyless(provider, base_url):
+        return jsonify({"error": "api_key required"}), 400
 
     # Build /v1/models URL
     models_url = base_url.rstrip("/")
@@ -520,13 +565,10 @@ def discover_models():
         import urllib.error
         import json as _json
 
-        req = urllib.request.Request(
-            models_url,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-        )
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        req = urllib.request.Request(models_url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as resp:
             body = _json.loads(resp.read().decode())
 

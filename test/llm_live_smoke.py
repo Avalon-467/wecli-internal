@@ -70,26 +70,30 @@ def main() -> int:
     base_url = _pick(args.base_url, "LLM_LIVE_BASE_URL", "LLM_BASE_URL", saved)
     model = _pick(args.model, "LLM_LIVE_MODEL", "LLM_MODEL", saved)
     provider = _pick(args.provider, "LLM_LIVE_PROVIDER", "LLM_PROVIDER", saved)
-
-    missing = [
-        name
-        for name, value in (
-            ("api_key", api_key),
-            ("base_url", base_url),
-            ("model", model),
-        )
-        if not value
-    ]
-    if missing:
-        print("LLM live smoke test failed: missing " + ", ".join(missing))
-        return 1
-
     resolved_provider = infer_provider(
         model=model,
         base_url=base_url,
         provider=provider,
         api_key=api_key,
     )
+
+    missing = [
+        name
+        for name, value in (
+            ("base_url", base_url),
+            ("model", model),
+        )
+        if not value
+    ]
+    if not api_key and resolved_provider != "ollama":
+        missing.append("api_key")
+    if missing:
+        print("LLM live smoke test failed: missing " + ", ".join(missing))
+        return 1
+
+    if not api_key and resolved_provider == "ollama":
+        api_key = "ollama"
+
     chat = create_chat_model(
         model=model,
         api_key=api_key,

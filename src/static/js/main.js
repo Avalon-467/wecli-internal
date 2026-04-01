@@ -693,7 +693,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_openclaw_imported: '✅ 已从 OpenClaw 导入配置',
         settings_openclaw_exporting: '正在把当前配置导出到 OpenClaw...',
         settings_openclaw_exported: '✅ 已导出到 OpenClaw',
-        settings_openclaw_export_missing: '⚠️ 请先填写 API Key、Base URL 和模型',
+        settings_openclaw_export_missing: '⚠️ 请先填写 Base URL 和模型；远程 provider 还需要 API Key',
         settings_openclaw_detect_hint: '，点击“检测模型”确认',
         settings_openclaw_gateway_restarted: 'OpenClaw Gateway 已自动重载',
         settings_openclaw_gateway_restart_failed: '已写入配置，但 Gateway 重载失败',
@@ -1422,7 +1422,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         settings_openclaw_imported: '✅ Imported configuration from OpenClaw',
         settings_openclaw_exporting: 'Writing the current configuration to OpenClaw...',
         settings_openclaw_exported: '✅ Exported configuration to OpenClaw',
-        settings_openclaw_export_missing: '⚠️ API key, base URL, and model are required',
+        settings_openclaw_export_missing: '⚠️ Base URL and model are required; remote providers also need an API key',
         settings_openclaw_detect_hint: '. Click "Detect Models" to confirm.',
         settings_openclaw_gateway_restarted: 'OpenClaw Gateway reloaded automatically',
         settings_openclaw_gateway_restart_failed: 'Config was saved, but Gateway reload failed',
@@ -4610,6 +4610,13 @@ const _SETTINGS_OPENCLAW_PROVIDER_MAP = {
     ollama: 'ollama',
 };
 
+function _isLocalKeylessProvider(provider, baseUrl) {
+    const normalizedProvider = String(provider || '').trim().toLowerCase();
+    const normalizedBaseUrl = String(baseUrl || '').trim().toLowerCase();
+    if (normalizedProvider === 'ollama') return true;
+    return normalizedBaseUrl.includes('127.0.0.1:11434') || normalizedBaseUrl.includes('localhost:11434');
+}
+
 function _setSettingsActionButtonState(button, available) {
     if (!button) return;
     button.disabled = !available;
@@ -4713,7 +4720,8 @@ async function settingsExportOpenClaw() {
     if (!btn || !statusEl) return;
 
     const payload = _collectSettingsLlmConfigForActions();
-    if ((!payload.api_key && !payload.has_saved_api_key) || !payload.base_url || !payload.model) {
+    const isLocalKeyless = _isLocalKeylessProvider(payload.provider, payload.base_url);
+    if ((!payload.api_key && !payload.has_saved_api_key && !isLocalKeyless) || !payload.base_url || !payload.model) {
         statusEl.textContent = t('settings_openclaw_export_missing');
         return;
     }
@@ -4830,8 +4838,9 @@ async function settingsDetectModels() {
     const modelSel = document.getElementById('settings-llm-model');
     const detectBtn = document.getElementById('settings-detect-models-btn');
     const provider = llmConfig.provider;
+    const isLocalKeyless = _isLocalKeylessProvider(provider, baseUrl);
 
-    if (!apiKey && !llmConfig.has_saved_api_key) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
+    if (!apiKey && !llmConfig.has_saved_api_key && !isLocalKeyless) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
     if (!baseUrl) { statusEl.textContent = '⚠️ 请先输入 Base URL'; return; }
 
     const curModel = modelSel.value;
@@ -4843,7 +4852,7 @@ async function settingsDetectModels() {
         const resp = await fetch('/api/discover_models', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ api_key: apiKey, base_url: baseUrl }),
+            body: JSON.stringify({ provider, api_key: apiKey, base_url: baseUrl }),
         });
         const data = await resp.json();
 
@@ -5732,16 +5741,18 @@ function wizardProviderChanged() {
 }
 
 async function wizardDetectModels() {
+    const provider = document.getElementById('wizard-provider').value;
     const apiKey = document.getElementById('wizard-api-key').value.trim();
     const baseUrl = document.getElementById('wizard-base-url').value.trim();
     const statusEl = document.getElementById('wizard-detect-status');
     const errorEl = document.getElementById('wizard-error');
     const modelSel = document.getElementById('wizard-model');
     const detectBtn = document.getElementById('wizard-detect-btn');
+    const isLocalKeyless = _isLocalKeylessProvider(provider, baseUrl);
 
     errorEl.style.display = 'none';
 
-    if (!apiKey) {
+    if (!apiKey && !isLocalKeyless) {
         errorEl.textContent = '请先输入 API Key';
         errorEl.style.display = 'block';
         return;
@@ -5760,7 +5771,7 @@ async function wizardDetectModels() {
         const resp = await fetch('/api/discover_models', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ api_key: apiKey, base_url: baseUrl }),
+            body: JSON.stringify({ provider, api_key: apiKey, base_url: baseUrl }),
         });
         const data = await resp.json();
 
@@ -5789,7 +5800,6 @@ async function wizardDetectModels() {
         statusEl.textContent = `✅ 检测到 ${models.length} 个可用模型`;
 
         // Auto-select smart defaults
-        const provider = document.getElementById('wizard-provider').value;
         const preferredModels = {
             deepseek: ['deepseek-chat', 'deepseek-coder'],
             openai: ['gpt-4o', 'gpt-4.1', 'gpt-4-turbo'],

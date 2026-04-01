@@ -814,6 +814,15 @@ def _infer_teamclaw_provider(provider, base_url="", model=""):
     return "openai"
 
 
+def _provider_is_local_keyless(provider_id, base_url=""):
+    """判断 provider 是否允许本地无 key 运行。"""
+    provider = (provider_id or "").strip().lower()
+    base = (base_url or "").strip().lower()
+    if provider == "ollama":
+        return True
+    return "127.0.0.1:11434" in base or "localhost:11434" in base
+
+
 def _openclaw_provider_api(provider_id):
     """将 TeamClaw provider 映射到 OpenClaw provider API 类型。"""
     provider = (provider_id or "").strip().lower()
@@ -923,13 +932,16 @@ def export_llm_config_to_openclaw(api_key, base_url, model, provider=""):
     base_url = (base_url or "").strip()
     model = (model or "").strip()
     provider_id = _infer_teamclaw_provider(provider, base_url, model)
+    is_local_keyless = _provider_is_local_keyless(provider_id, base_url)
 
-    if not api_key:
+    if not api_key and not is_local_keyless:
         raise ValueError("LLM_API_KEY 不能为空")
     if not base_url:
         raise ValueError("LLM_BASE_URL 不能为空")
     if not model:
         raise ValueError("LLM_MODEL 不能为空")
+    if not api_key and is_local_keyless:
+        api_key = "ollama"
 
     config = load_openclaw_config()
     if not isinstance(config, dict):
@@ -1032,10 +1044,21 @@ def read_teamclaw_llm_config():
 def sync_teamclaw_llm_to_openclaw():
     """将 TeamClaw 当前 LLM 配置回写到 OpenClaw。"""
     config = read_teamclaw_llm_config()
-    missing = [
-        key for key in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")
-        if not config.get(key)
-    ]
+    provider_id = _infer_teamclaw_provider(
+        config.get("LLM_PROVIDER", ""),
+        config.get("LLM_BASE_URL", ""),
+        config.get("LLM_MODEL", ""),
+    )
+    missing = []
+    if not config.get("LLM_BASE_URL"):
+        missing.append("LLM_BASE_URL")
+    if not config.get("LLM_MODEL"):
+        missing.append("LLM_MODEL")
+    if not config.get("LLM_API_KEY") and not _provider_is_local_keyless(
+        provider_id,
+        config.get("LLM_BASE_URL", ""),
+    ):
+        missing.append("LLM_API_KEY")
     if missing:
         raise ValueError(
             "TeamClaw 当前 LLM 配置不完整，缺少: " + ", ".join(missing)

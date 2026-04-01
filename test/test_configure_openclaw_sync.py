@@ -112,6 +112,67 @@ class ConfigureOpenClawSyncTests(unittest.TestCase):
         models = saved["models"]["providers"]["openai"]["models"]
         self.assertIn("gpt-5.4", [entry["id"] for entry in models])
 
+    def test_export_ollama_config_allows_empty_api_key(self):
+        self._write_openclaw_config(
+            {
+                "models": {
+                    "providers": {
+                        "ollama": {
+                            "baseUrl": "http://127.0.0.1:11434/v1",
+                            "apiKey": "old-placeholder",
+                            "api": "openai-completions",
+                            "models": [],
+                        }
+                    }
+                },
+                "agents": {"defaults": {"model": {"primary": "openai/old-model"}, "models": {}}},
+            }
+        )
+
+        result = co.export_llm_config_to_openclaw(
+            api_key="",
+            base_url="http://127.0.0.1:11434",
+            model="llama3.2:latest",
+            provider="ollama",
+        )
+        saved = self._read_openclaw_config()
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["provider"], "ollama")
+        self.assertEqual(saved["models"]["providers"]["ollama"]["baseUrl"], "http://127.0.0.1:11434/v1")
+        self.assertEqual(saved["models"]["providers"]["ollama"]["apiKey"], "ollama")
+        self.assertEqual(saved["agents"]["defaults"]["model"]["primary"], "ollama/llama3.2:latest")
+        models = saved["models"]["providers"]["ollama"]["models"]
+        self.assertIn("llama3.2:latest", [entry["id"] for entry in models])
+
+    @mock.patch.object(co, "export_llm_config_to_openclaw")
+    @mock.patch.object(
+        co,
+        "read_teamclaw_llm_config",
+        return_value={
+            "LLM_API_KEY": "",
+            "LLM_BASE_URL": "http://127.0.0.1:11434",
+            "LLM_MODEL": "llama3.2:latest",
+            "LLM_PROVIDER": "ollama",
+        },
+    )
+    def test_sync_teamclaw_llm_to_openclaw_allows_keyless_ollama(
+        self,
+        _mock_read_teamclaw_llm_config,
+        mock_export,
+    ):
+        mock_export.return_value = {"ok": True, "provider": "ollama"}
+
+        result = co.sync_teamclaw_llm_to_openclaw()
+
+        self.assertEqual(result["provider"], "ollama")
+        mock_export.assert_called_once_with(
+            api_key="",
+            base_url="http://127.0.0.1:11434",
+            model="llama3.2:latest",
+            provider="ollama",
+        )
+
     @mock.patch.object(co, "repair_sessions_health", return_value={"checked": True, "missing": 0, "repaired": False})
     @mock.patch.object(co, "detect_sessions_file", return_value="/tmp/openclaw/sessions.json")
     @mock.patch.object(co, "detect_gateway_token", return_value="gateway-token-1234")
