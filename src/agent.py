@@ -63,6 +63,39 @@ from teambot_runtime_store import (
 from teambot_voice import get_voice_state as get_teambot_voice_state
 from teambot_workspace import describe_session_workspace
 
+# --- New feature modules (ported from Claude Code / openclaw / oh-my-codex) ---
+from streaming_tool_executor import (
+    StreamingToolExecutor, get_streaming_executor,
+    classify_tool_access, ToolAccessMode, ToolExecutionResult,
+)
+from token_budget import get_session_budget, SessionTokenBudget
+from context_compressor import compress_context, CompressionStats
+from cache_boundary import SystemPromptCacheManager
+from bash_safety import analyze_command, is_command_blocked, RiskLevel
+from lazy_tool_discovery import LazyToolRegistry
+from agent_orchestrator import (
+    create_fork, complete_fork, get_fork, list_forks, ForkMode,
+    start_coordinator_run, advance_coordinator_phase, get_coordinator_run,
+    create_council_session, submit_council_vote, evaluate_council_consensus,
+)
+from cost_tracker import get_cost_tracker
+from effort_controller import resolve_effort, get_effort_config, EffortLevel
+from workflow_engines import (
+    get_ralph_loop, create_ralph_loop, get_ralph_prompt,
+    create_deep_interview, get_interview_prompt,
+    get_autopilot, AutopilotConfig,
+    check_context_gate,
+    get_hud, update_hud,
+    fork_session, get_session_fork,
+)
+from notification_system import (
+    send_notification, get_notifications, NotificationLevel,
+    run_ttl_cleanup, register_ttl,
+    get_pending_model_swap, consume_model_swap,
+    save_session_checkpoint, get_session_checkpoint, build_resume_prompt,
+    create_broadcast,
+)
+
 
 # --- Tools that need automatic username injection ---
 USER_INJECTED_TOOLS = {
@@ -241,6 +274,31 @@ class UserAwareToolNode:
                 ))
                 print(f">>> [tools] 🚫 拦截禁用工具调用: {tc['name']}")
             else:
+                # --- Bash safety check (deny invariants) ---
+                if tc["name"] == "run_command":
+                    cmd_text = str(tc.get("args", {}).get("command", ""))
+                    if cmd_text and is_command_blocked(cmd_text):
+                        cmd_analysis = analyze_command(cmd_text)
+                        blocked_calls.append((
+                            tc,
+                            f"DENY INVARIANT: {'; '.join(cmd_analysis.reasons)}",
+                            False,
+                            "",
+                        ))
+                        print(f">>> [tools] 🛡️ bash safety blocked: {cmd_text[:80]}")
+                        continue
+                    # High-risk commands need approval
+                    cmd_analysis = analyze_command(cmd_text)
+                    if cmd_analysis.risk_level == RiskLevel.HIGH:
+                        blocked_calls.append((
+                            tc,
+                            f"高风险命令需要人工批准: {'; '.join(cmd_analysis.reasons)}",
+                            True,
+                            "",
+                        ))
+                        print(f">>> [tools] ⚠️ bash high-risk: {cmd_text[:80]}")
+                        continue
+
                 if tc["name"] in USER_INJECTED_TOOLS:
                     tc["args"]["username"] = user_id
                 # Auto-inject session_id for tools that need it (only if not already set by LLM)
@@ -455,6 +513,11 @@ class TeamAgent:
 
         # Per-thread lock: 防止 system_trigger 和用户对话并发操作同一 checkpoint
         self._thread_state_registry = ThreadStateRegistry()
+
+        # --- New feature instances ---
+        self._streaming_executor = get_streaming_executor()
+        self._tool_registry = LazyToolRegistry()
+        self._cache_manager = SystemPromptCacheManager()
 
         # 启动时一次性加载 prompt 模板
         self._prompts = self._load_prompts()
@@ -837,6 +900,14 @@ class TeamAgent:
         # 3. Fetch tool definitions (new API: no context manager needed)
         self._mcp_tools = await self._mcp_client.get_tools()
 
+        # 3.5 Register tools in lazy discovery registry (new)
+        self._tool_registry.register_tools(self._mcp_tools)
+        # Mark essential tools as always-loaded
+        self._tool_registry.set_always_loaded({
+            "read_file", "write_file", "list_files", "run_command",
+            "search_files", "run_python_code",
+        })
+
         # 4. Build LangGraph workflow
         # 收集所有内部 MCP 工具名称，用于条件路由
         self._internal_tool_names = frozenset(t.name for t in self._mcp_tools)
@@ -849,7 +920,17 @@ class TeamAgent:
         workflow.add_edge("tools", "chatbot")
 
         self._agent_app = workflow.compile(checkpointer=self._memory)
+
+        # 5. Run initial TTL cleanup (new)
+        with contextlib.suppress(Exception):
+            cleanup_counts = run_ttl_cleanup()
+            if cleanup_counts:
+                print(f"[startup] TTL cleanup: {cleanup_counts}")
+
         print("--- Agent 服务已启动，外部定时/用户输入双兼容就绪 ---")
+        print(f"    工具注册: {self._tool_registry.tool_count} tools"
+              f" ({len(self._tool_registry._always_loaded)} always-loaded)")
+
 
     async def shutdown(self):
         """Clean up MCP client and checkpoint DB."""
@@ -998,6 +1079,16 @@ class TeamAgent:
                 })
 
         base_model = self._get_model(response_max_tokens)
+
+        # --- Model hot-swap: check for pending model swap request ---
+        model_swap = consume_model_swap(user_id, session_id)
+        if model_swap:
+            from llm_factory import create_chat_model as _create
+            base_model = _create(
+                model=model_swap.target_model,
+                max_tokens=response_max_tokens or 2048,
+            )
+            print(f">>> [model] 🔄 hot-swap to {model_swap.target_model} reason={model_swap.reason}")
 
         # Per-request LLM model override: if state carries llm_override from
         # OASIS SessionExpert, create a temporary LLM instance with those params
@@ -1201,6 +1292,47 @@ class TeamAgent:
             session_id=session_id,
         )
 
+        # --- 5-level compression pipeline (new) ---
+        token_budget_val = 8000 if is_subagent else 12000
+        effort_config = resolve_effort(user_id, session_id)
+        if effort_config.max_context_tokens > 0:
+            token_budget_val = min(token_budget_val, effort_config.max_context_tokens)
+        history_messages, compression_stats = compress_context(
+            history_messages,
+            token_budget=token_budget_val,
+            preserve_recent=effort_config.compress_threshold // 4 if effort_config else 8,
+        )
+        if compression_stats.level_applied != "none":
+            print(f">>> [compress] applied level={compression_stats.level_applied} "
+                  f"{compression_stats.original_messages}→{compression_stats.final_messages} msgs")
+
+        # --- Token budget tracking (new) ---
+        session_budget = get_session_budget(user_id, session_id)
+        budget_notice = session_budget.format_budget_notice()
+        if budget_notice:
+            base_prompt += f"\n{budget_notice}\n"
+
+        # --- Cost tracking notice (new) ---
+        cost_tracker = get_cost_tracker(user_id, session_id)
+        cost_notice = cost_tracker.format_cost_notice()
+        if cost_notice:
+            base_prompt += f"\n{cost_notice}\n"
+
+        # --- HUD update (new) ---
+        hud = get_hud(user_id, session_id)
+        if hud.active:
+            hud.update(
+                turns_completed=current_turn_count,
+                turns_remaining=max(0, (effective_max_turns or 50) - current_turn_count),
+            )
+
+        # --- Session resume prompt (new) ---
+        if current_turn_count == 0:
+            checkpoint = get_session_checkpoint(user_id, session_id)
+            if checkpoint:
+                resume_prompt = build_resume_prompt(checkpoint)
+                base_prompt += f"\n{resume_prompt}\n"
+
         # 如果是系统触发，且最后一条不是 ToolMessage（非工具回调轮），给它加上系统触发说明
         is_system = state.get("trigger_source") == "system"
         if is_system and history_messages and isinstance(history_messages[-1], HumanMessage):
@@ -1257,6 +1389,29 @@ class TeamAgent:
 
         response = await llm.ainvoke(input_messages)
         next_turn_count = current_turn_count + 1
+
+        # --- Record token usage for budget tracking (new) ---
+        usage_meta = getattr(response, "usage_metadata", None) or {}
+        if isinstance(usage_meta, dict) and usage_meta:
+            session_budget.record_turn(
+                input_tokens=usage_meta.get("input_tokens", 0),
+                output_tokens=usage_meta.get("output_tokens", 0),
+                cache_creation_tokens=usage_meta.get("cache_creation_input_tokens", 0),
+                cache_read_tokens=usage_meta.get("cache_read_input_tokens", 0),
+            )
+            model_name = getattr(llm, "model_name", "") or getattr(llm, "model", "") or ""
+            cost_tracker.record(
+                model=model_name,
+                input_tokens=usage_meta.get("input_tokens", 0),
+                output_tokens=usage_meta.get("output_tokens", 0),
+                cache_read_tokens=usage_meta.get("cache_read_input_tokens", 0),
+                cache_write_tokens=usage_meta.get("cache_creation_input_tokens", 0),
+            )
+
+        # --- Auto-continue check based on token budget (new) ---
+        if not session_budget.should_auto_continue(min_utility=0.15):
+            print(f">>> [budget] ⚡ marginal utility low ({session_budget.marginal_utility():.2f}), "
+                  f"pressure={session_budget.context_pressure:.1%}")
 
         if should_stop_for_turn_limit(
             next_turn_count,
