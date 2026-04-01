@@ -107,5 +107,4 @@ These APIs line up with MCP tools (`mcp_teambot`) so browser, agents, and remote
 
 - [`teambot-agent-runtime.md`](./teambot-agent-runtime.md) – deep dive on runtime concepts and hooks.
 - [`teambot-claude-gap-analysis.md`](./teambot-claude-gap-analysis.md) – matrix vs Claude Code and outstanding parity items.
-- [`backend-refactor-plan.md`](./backend-refactor-plan.md) – architecture roadmap and phase status.
 - [`ports.md`](./ports.md) – route/port map.

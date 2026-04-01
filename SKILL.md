@@ -64,7 +64,6 @@ Read only the relevant docs:
 | Configure or debug ACP / acpx (external agent communication) | [docs/runtime-reference.md](./docs/runtime-reference.md) | [docs/build_team.md](./docs/build_team.md), [docs/oasis-reference.md](./docs/oasis-reference.md) |
 | Configure TinyFish competitor monitoring | [docs/tinyfish-monitor.md](./docs/tinyfish-monitor.md) | [docs/runtime-reference.md](./docs/runtime-reference.md), [docs/repo-index.md](./docs/repo-index.md) |
 | Debug ports / service wiring / frontend proxy routes | [docs/ports.md](./docs/ports.md) | [docs/repo-index.md](./docs/repo-index.md) |
-| Refactor / deploy / rollback | [docs/migration-playbook.md](./docs/migration-playbook.md) | [docs/backend-refactor-plan.md](./docs/backend-refactor-plan.md), [docs/repo-index.md](./docs/repo-index.md) |
 
 ## Repository Indexing
 
@@ -468,5 +467,3 @@ See [docs/repo-index.md](./docs/repo-index.md) and [docs/example_team.md](./docs
 - [docs/openclaw-commands.md](./docs/openclaw-commands.md) — OpenClaw commands and patterns
 - [docs/tinyfish-monitor.md](./docs/tinyfish-monitor.md) — TinyFish monitor operations and persistence model
 - [docs/ports.md](./docs/ports.md) — service map and ports
-- [docs/migration-playbook.md](./docs/migration-playbook.md) — deployment / rollback
-- [docs/backend-refactor-plan.md](./docs/backend-refactor-plan.md) — architecture roadmap

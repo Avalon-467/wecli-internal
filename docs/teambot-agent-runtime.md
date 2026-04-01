@@ -62,4 +62,3 @@ This document records the current, running TeamBot delegated runtime that is now
 
 - [`runtime-reference.md`](./runtime-reference.md): service topography and auth.
 - [`teambot-claude-gap-analysis.md`](./teambot-claude-gap-analysis.md): capability matrix vs Claude Code.
-- [`backend-refactor-plan.md`](./backend-refactor-plan.md): the architectural roadmap for ongoing refactors.
