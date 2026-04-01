@@ -5,6 +5,69 @@ Small pure helpers for TeamBot delegated runtime behavior.
 from __future__ import annotations
 
 
+PLAN_MODE_BLOCKED_TOOLS = frozenset(
+    {
+        "write_file",
+        "append_file",
+        "delete_file",
+        "run_command",
+        "run_python_code",
+        "cancel_subagent",
+        "set_oasis_workflow",
+        "add_oasis_expert",
+        "update_oasis_expert",
+        "delete_oasis_expert",
+        "post_to_oasis",
+        "cancel_oasis_discussion",
+    }
+)
+
+REVIEW_MODE_BLOCKED_TOOLS = frozenset(
+    {
+        "write_file",
+        "append_file",
+        "delete_file",
+        "post_to_oasis",
+        "set_oasis_workflow",
+    }
+)
+
+
+def normalize_session_mode(mode: str | None) -> str:
+    normalized = (mode or "execute").strip().lower()
+    if normalized not in {"execute", "plan", "review"}:
+        return "execute"
+    return normalized
+
+
+def filter_tools_for_mode(tool_names: list[str], mode: str | None) -> list[str]:
+    normalized_mode = normalize_session_mode(mode)
+    if normalized_mode == "execute":
+        return list(tool_names)
+    blocked = PLAN_MODE_BLOCKED_TOOLS if normalized_mode == "plan" else REVIEW_MODE_BLOCKED_TOOLS
+    return [tool_name for tool_name in tool_names if tool_name not in blocked]
+
+
+def build_session_mode_message(mode: str | None, reason: str = "") -> str:
+    normalized_mode = normalize_session_mode(mode)
+    if normalized_mode == "execute":
+        base = "当前会话处于 execute 模式。优先直接落地实现、运行验证，并及时维护 plan/todo。"
+    elif normalized_mode == "plan":
+        base = (
+            "当前会话处于 plan 模式。你必须先调研、拆解、记录计划和 todo，"
+            "不要修改文件或执行会改变环境状态的命令。"
+        )
+    else:
+        base = (
+            "当前会话处于 review 模式。优先做只读审查、验证和风险识别，"
+            "除非用户明确要求，不要直接修改文件。"
+        )
+    reason_text = (reason or "").strip()
+    if not reason_text:
+        return base
+    return f"{base}\n\nmode_reason: {reason_text}"
+
+
 def resolve_max_turns(
     requested_max_turns: int | None,
     profile_max_turns: int | None,

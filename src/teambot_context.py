@@ -2,7 +2,8 @@
 Context budgeting helpers for TeamBot.
 
 This module keeps runtime budgeting deterministic and cheap:
-- aggressively trims oversized tool results and stores full payloads on disk
+- trims oversized tool results and stores full payloads on disk
+- trims oversized user inputs into runtime artifacts
 - compacts old transcript segments into a synthetic summary message
 - exposes approximate token accounting for routing and tests
 """
@@ -16,12 +17,16 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
+from teambot_runtime_store import create_runtime_artifact
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 USER_FILES_DIR = PROJECT_ROOT / "data" / "user_files"
 
 DEFAULT_TOOL_RESULT_CHAR_BUDGET = 6000
 DEFAULT_TOOL_RESULT_ITEM_LIMIT = 1600
+DEFAULT_USER_INPUT_CHAR_BUDGET = 5000
+DEFAULT_USER_INPUT_ITEM_LIMIT = 1400
 DEFAULT_CONTEXT_TOKEN_BUDGET = 12000
 DEFAULT_RECENT_MESSAGE_COUNT = 10
 DEFAULT_MAX_HISTORY_MESSAGES = 28
@@ -55,18 +60,76 @@ def _trim_text(text: str, limit: int) -> str:
     )
 
 
-def _tool_result_dir(user_id: str, session_id: str) -> Path:
-    base = USER_FILES_DIR / (user_id or "anonymous") / "teambot_tool_results" / (session_id or "default")
+def _artifact_dir(user_id: str, session_id: str, bucket: str) -> Path:
+    base = USER_FILES_DIR / (user_id or "anonymous") / bucket / (session_id or "default")
     base.mkdir(parents=True, exist_ok=True)
     return base
 
 
-def _store_tool_result(user_id: str, session_id: str, tool_name: str, tool_call_id: str, content: str) -> Path:
-    key = hashlib.sha256(f"{tool_name}:{tool_call_id}:{content}".encode("utf-8")).hexdigest()[:16]
-    safe_tool = tool_name or "tool"
-    path = _tool_result_dir(user_id, session_id) / f"{safe_tool}-{tool_call_id or key}-{key}.txt"
+def _store_runtime_text(
+    *,
+    user_id: str,
+    session_id: str,
+    bucket: str,
+    prefix: str,
+    content: str,
+) -> Path:
+    key = hashlib.sha256(f"{prefix}:{content}".encode("utf-8")).hexdigest()[:16]
+    path = _artifact_dir(user_id, session_id, bucket) / f"{prefix}-{key}.txt"
     path.write_text(content, encoding="utf-8")
     return path
+
+
+def budget_user_messages(
+    *,
+    user_id: str,
+    session_id: str,
+    messages: list[BaseMessage],
+    total_char_budget: int = DEFAULT_USER_INPUT_CHAR_BUDGET,
+    item_char_limit: int = DEFAULT_USER_INPUT_ITEM_LIMIT,
+) -> list[BaseMessage]:
+    remaining_budget = max(0, total_char_budget)
+    budgeted: list[BaseMessage] = []
+    for index, message in enumerate(messages):
+        if not isinstance(message, HumanMessage) or not isinstance(message.content, str):
+            budgeted.append(message)
+            continue
+
+        raw_text = message.content
+        keep_inline = len(raw_text) <= item_char_limit and len(raw_text) <= remaining_budget
+        if keep_inline:
+            remaining_budget -= len(raw_text)
+            budgeted.append(message)
+            continue
+
+        stored_path = _store_runtime_text(
+            user_id=user_id,
+            session_id=session_id,
+            bucket="teambot_user_inputs",
+            prefix=f"user-{index + 1}",
+            content=raw_text,
+        )
+        excerpt = _trim_text(raw_text, min(item_char_limit, 700))
+        create_runtime_artifact(
+            user_id=user_id,
+            session_id=session_id,
+            kind="user_input",
+            title=f"user_message_{index + 1}",
+            path=str(stored_path),
+            summary=_trim_text(raw_text, 220),
+            metadata={"message_index": index},
+        )
+        budgeted.append(
+            HumanMessage(
+                content=(
+                    "[User input budgeted]\n"
+                    f"saved_to={stored_path}\n\n"
+                    f"{excerpt}"
+                )
+            )
+        )
+        remaining_budget = max(0, remaining_budget - min(len(excerpt), item_char_limit))
+    return budgeted
 
 
 def budget_tool_messages(
@@ -91,25 +154,36 @@ def budget_tool_messages(
             budgeted.append(message)
             continue
 
-        stored_path = _store_tool_result(
-            user_id,
-            session_id,
-            getattr(message, "name", ""),
-            getattr(message, "tool_call_id", ""),
-            raw_text,
+        tool_name = getattr(message, "name", "") or "tool"
+        tool_call_id = getattr(message, "tool_call_id", "")
+        stored_path = _store_runtime_text(
+            user_id=user_id,
+            session_id=session_id,
+            bucket="teambot_tool_results",
+            prefix=f"{tool_name}-{tool_call_id or 'result'}",
+            content=raw_text,
         )
         excerpt = _trim_text(raw_text, min(item_char_limit, 600))
+        create_runtime_artifact(
+            user_id=user_id,
+            session_id=session_id,
+            kind="tool_result",
+            title=tool_name,
+            path=str(stored_path),
+            summary=_trim_text(raw_text, 220),
+            metadata={"tool_call_id": tool_call_id},
+        )
         replacement = (
             f"[Tool result budgeted]\n"
-            f"tool={getattr(message, 'name', '') or '(unknown)'}\n"
+            f"tool={tool_name}\n"
             f"saved_to={stored_path}\n\n"
             f"{excerpt}"
         )
         budgeted.append(
             ToolMessage(
                 content=replacement,
-                tool_call_id=getattr(message, "tool_call_id", ""),
-                name=getattr(message, "name", ""),
+                tool_call_id=tool_call_id,
+                name=tool_name,
             )
         )
         remaining_budget = max(0, remaining_budget - min(len(excerpt), item_char_limit))
@@ -134,6 +208,8 @@ def compact_history_messages(
     max_messages: int = DEFAULT_MAX_HISTORY_MESSAGES,
     preserve_recent: int = DEFAULT_RECENT_MESSAGE_COUNT,
     context_token_budget: int = DEFAULT_CONTEXT_TOKEN_BUDGET,
+    user_id: str | None = None,
+    session_id: str | None = None,
 ) -> list[BaseMessage]:
     if not messages:
         return messages
@@ -155,7 +231,25 @@ def compact_history_messages(
     ]
     for message in older[-max(4, max_messages):]:
         summary_lines.append(_message_summary_line(message))
-    summary = SystemMessage(content="\n".join(summary_lines))
+    summary_text = "\n".join(summary_lines)
+    if user_id and session_id:
+        stored_path = _store_runtime_text(
+            user_id=user_id,
+            session_id=session_id,
+            bucket="teambot_compactions",
+            prefix="compact-summary",
+            content=summary_text,
+        )
+        create_runtime_artifact(
+            user_id=user_id,
+            session_id=session_id,
+            kind="compact_summary",
+            title="history_compaction",
+            path=str(stored_path),
+            summary=_trim_text(summary_text, 220),
+            metadata={"older_message_count": len(older)},
+        )
+    summary = SystemMessage(content=summary_text)
     compacted = [summary] + recent
 
     while len(compacted) > max_messages and len(compacted) > 2:
@@ -170,12 +264,24 @@ def compact_history_messages(
 def render_runtime_context_block(
     *,
     workspace: str,
+    mode: dict[str, Any] | None,
     plan: dict[str, Any] | None,
     todos: dict[str, Any] | None,
     verifications: list[dict[str, Any]] | None,
     pending_approvals: list[dict[str, Any]] | None,
+    inbox: list[dict[str, Any]] | None = None,
+    recent_artifacts: list[dict[str, Any]] | None = None,
+    recent_runs: list[dict[str, Any]] | None = None,
+    memory: dict[str, Any] | None = None,
+    bridge: dict[str, Any] | None = None,
+    voice: dict[str, Any] | None = None,
+    buddy: dict[str, Any] | None = None,
 ) -> str:
     lines = ["【Runtime Context】", f"workspace: {workspace}"]
+    if mode:
+        lines.append(f"session_mode: {mode.get('mode', 'execute')}")
+        if mode.get("reason"):
+            lines.append(f"session_mode_reason: {_trim_text(str(mode.get('reason') or ''), 120)}")
     if plan:
         lines.append(f"plan_status: {plan.get('status', 'active')}")
         if plan.get("title"):
@@ -194,4 +300,48 @@ def render_runtime_context_block(
         lines.append(f"pending_tool_approvals: {len(pending_approvals)}")
         for item in pending_approvals[:3]:
             lines.append(f"approval::{item.get('tool_name', '')}::{item.get('status', '')}")
+    if inbox:
+        lines.append(f"inbox_pending: {len(inbox)}")
+        for item in inbox[:3]:
+            sender = item.get("source_label") or item.get("source_session") or "unknown"
+            lines.append(f"inbox::{sender}::{_trim_text(item.get('body', ''), 100)}")
+    if recent_artifacts:
+        lines.append(f"runtime_artifacts: {len(recent_artifacts)}")
+        for item in recent_artifacts[:3]:
+            lines.append(
+                f"artifact::{item.get('artifact_kind', '')}::{item.get('title', '') or item.get('path', '')}"
+            )
+    if recent_runs:
+        lines.append(f"recent_runs: {len(recent_runs)}")
+        for item in recent_runs[:3]:
+            lines.append(
+                f"run::{item.get('run_kind', '')}::{item.get('status', '')}::{item.get('title', '') or item.get('run_id', '')}"
+            )
+    if memory:
+        lines.append(f"memory_entries: {memory.get('entry_count', 0)}")
+        if memory.get("kairos_enabled"):
+            lines.append("kairos: enabled")
+        if memory.get("last_dream_at"):
+            lines.append(f"last_dream_at: {_trim_text(str(memory.get('last_dream_at') or ''), 80)}")
+        for item in (memory.get("relevant_entries") or [])[:3]:
+            lines.append(
+                f"memory::{item.get('type', 'project')}::{item.get('name', '')}::{_trim_text(item.get('description') or item.get('snippet', ''), 100)}"
+            )
+    if bridge:
+        lines.append(f"bridge_attached: {bool(bridge.get('attached', False))}")
+        lines.append(f"bridge_clients: {bridge.get('connected_clients', 0)}")
+        roles = bridge.get("roles") or []
+        if roles:
+            lines.append(f"bridge_roles: {', '.join(str(role) for role in roles)}")
+    if voice:
+        lines.append(f"voice_enabled: {bool(voice.get('enabled', False))}")
+        if voice.get("tts_available"):
+            lines.append(f"voice_tts: {voice.get('tts_model', '')}:{voice.get('tts_voice', '')}")
+    if buddy:
+        lines.append(
+            f"buddy::{buddy.get('species', '')}::{buddy.get('rarity', '')}::{buddy.get('name') or buddy.get('soul', {}).get('name', '')}"
+        )
+        buddy_note = buddy.get("reaction") or buddy.get("last_bubble")
+        if buddy_note:
+            lines.append(f"buddy_note: {_trim_text(str(buddy_note or ''), 100)}")
     return "\n".join(lines)

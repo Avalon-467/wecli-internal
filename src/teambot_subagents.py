@@ -248,6 +248,25 @@ def list_subagents_for_user(user_id: str, db_path: str | os.PathLike | None = No
     return [_row_to_record(row) for row in rows if row is not None]
 
 
+def list_subagents_for_parent_session(
+    user_id: str,
+    parent_session: str,
+    db_path: str | os.PathLike | None = None,
+    limit: int = 50,
+) -> list[SubagentRecord]:
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM teambot_subagents
+            WHERE user_id = ? AND parent_session = ?
+            ORDER BY updated_at DESC
+            LIMIT ?
+            """,
+            (user_id, parent_session, max(1, limit)),
+        ).fetchall()
+    return [_row_to_record(row) for row in rows if row is not None]
+
+
 def update_subagent_status(
     agent_id: str,
     user_id: str,

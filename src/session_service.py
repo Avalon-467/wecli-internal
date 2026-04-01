@@ -201,7 +201,11 @@ class SessionService:
         thread_id = f"{req.user_id}#{req.session_id}"
         has_new = self.agent.has_pending_system_messages(thread_id)
         busy = self.agent.is_thread_busy(thread_id)
-        pending_count = self.agent.consume_pending_system_messages(thread_id) if has_new else 0
+        pending_count = (
+            self.agent.consume_pending_system_messages(thread_id)
+            if has_new and not req.peek
+            else 0
+        )
         busy_source = self.agent.get_thread_busy_source(thread_id) if busy else ""
         return {
             "has_new_messages": has_new,

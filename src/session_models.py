@@ -36,3 +36,4 @@ class SessionStatusRequest(BaseModel):
     user_id: str
     password: str = ""  # Optional when using X-Internal-Token
     session_id: str = "default"
+    peek: bool = False

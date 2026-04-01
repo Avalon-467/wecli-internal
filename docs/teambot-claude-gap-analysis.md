@@ -1,165 +1,32 @@
-# TeamBot vs Claude Code Gap Analysis
+# TeamBot vs Claude Code
 
-This page tracks what TeamBot has already adopted from Claude Code's architecture, and what now remains after the main runtime-alignment pass.
+## Feature Matrix
 
-Use it when deciding the next upgrade phase for TeamBot's agent runtime.
+| Capability | src-bak Claude Code | TeamClaw TeamBot | openclaw-claude-code | claw-code (Python mirror) |
+|---|---|---|---|---|
+| Startup / Init | Fast Bun bootstrap, OAuth + keychain prefetch, feature-flag driven entrypoints (`main.tsx`). | Flask + FastAPI services boot via `mainagent.py`/`front.py`, TeamBot router ensures session auth before runtime payload. | Node/Bun CLI entry, session-manager prefetch. | Python script `src/main.py` entry with manifest-driven init (partial). |
+| Query Engine / Loop | `QueryEngine.ts`, streaming, compact+recovery loops. | TeamBot uses Claude-compatible prompt loop via `agent.py`, `teambot_context.py` budgets, compaction helpers, and runtime store hooks. | session-manager orchestrates persistent sessions with streaming. | `query_engine.py` placeholder logic; not a running agent but includes state machine sketches. |
+| Tool System | 60+ tools via `tools.ts`, Zod validation, tool registry with defer. | MCP tools for TeamBot defined in `mcp_teambot.py`, `teambot_profiles.py`, `agent.py` injection. | Tools surface through embedded session-manager + persistent session APIs with deferred skills. | Tools mostly stubbed metadata; no actual MCP runtime. |
+| Permission Pipeline | `teambot_policy` + hooks; per-tool rules; session lifecycle hooks. | `teambot_policy.py` normalizes hooks (before/after/permission/session events) and `teambot_permission_context.py` enforces. | permission decisions scoped by session config. | Policy layer not mirrored (TODO). |
+| Commands / Modes | /commands register + plan/review modes gated by `feature()`; session modes (plan/review/execute). | `teambot_runtime.py` normalizes modes, `Agent` profiles enforce blocked tools; TeamBot Service exposes `session-mode`. | CLI predefines command palette plus session mode selection in `session-manager`. | `src` scaffolds session metadata but lacks commands. |
+| MCP / Extensibility | Model Context Protocol tooling and server exposures. | `mcp_teambot.py` exposes spawn/send/inbox/ultraplan/ultrareview tools plus session mode API. | Provides MCP-like JS modules exposing session tool proxies. | No MCP server; Python workspace references saved snapshot metadata. |
+| History / Persistence | history JSONL, transcripts, tool-result stored under `~/.claude`. | `teambot_runtime_store.py` records runs, attempts, inbox, artifacts, session state; `teambot_service` exposes aggregated runtime view. | Session-manager persists in IndexedDB / server storage. | `src-bak` snapshot accessible via `src/reference_data`; Python lacks persistence. |
+| Subagent / Control Plane | AgentTool spawn/resume/separate worktrees/remote runs. | Durable run leases (`run_kind`, `lease_expires_at`, `heartbeat`), inbox, `spawn_subagent`, `cancel`, tooling recorded in runtime store. | Embedded council + subagent flows via `session-manager.ts`. | `claw-code` `src-bak` snapshot stored under `src-bak/` but no runtime. |
+| Memory System | `memory/` directory per project, Sonnet recall. | `teambot_memory.py` now maintains per-project memory dirs, `MEMORY.md`, daily logs, relevant-entry recall, and syncs the surface into `teambot_runtime_store` + runtime DTO. | Memory entries surfaced via session metadata. | Python mirror missing memory service. |
+| Kairos / autoDream | `services/autoDream` background agent + logs. | `teambot_memory.py` + `teambot_service.py` + `mcp_teambot.py` now expose Kairos enable/disable, dream execution, daily logs, memory summary artifacts, and runtime-state persistence. | Not ported (Claude web). | Not implemented. |
+| Ultraplan | Remote CCR session plan polling, teleport flag. | `mcp_teambot.ultraplan_start/status`, artifact log, remote poll simulation, plan teleport placeholder, front-end runtime panel hooking into payload. | Session-manager includes plan prompt, remote session state. | No implementation. |
+| Ultrareview | Reviewer fleet, 20 angles, coordinator. | `mcp_teambot.ultrareview_start/status`, reviewer child runs, angle metadata, aggregator storing findings in artifacts. | Council review workflow built-in. | Not implemented. |
+| Bridge / Remote Control | WebSocket bridge to claude.ai and direct connect API. | `teambot_bridge.py` + `/teambot/ws/{user_id}/{bridge_id}` now provide attach/detach session records, websocket path issuance, bridge runtime payload, runtime-snapshot pushes, browser auto-connect/reconnect in Studio, Flask BFF proxies, and MCP tools for bridge attach/status. | Bridge built for browser CLI integration. | None. |
+| Voice Mode | CLI / CCR voice (requires OAuth). | TeamBot reuses the existing audio/TTS stack and now persists voice mode state per session, surfaces it in runtime DTO/UI, and exposes BFF + MCP controls. | Session-manager voice stub. | CLI audio limited to placeholder functions. |
+| Buddy | Tamagotchi companion with deterministic sprite + speech bubbles. | `teambot_buddy.py` now provides deterministic buddy generation, persistent reaction state in runtime store, MCP/BFF actions, and runtime-panel rendering. Browser-native widget polish is still lighter than Claude Code’s terminal sprite system. | Not present. | Not present. |
+| Frontend Runtime Visibility | Runtime panel showing plan/todos/runs/workspaces. | Studio now renders the current session as a first-class runtime card alongside subagents, with mode/verifications/approvals/runs/inbox/artifacts/relationships plus bridge/voice/buddy/memory controls mapped to the canonical runtime DTO. | Panel via session-manager UI. | Not a UI. |
 
-## Already Landed
+## Current Parity Status
 
-TeamBot now has these Claude-Code-inspired foundations:
+TeamClaw now mirrors most of the Claude-Code-inspired product surface that is practical in a browser-first app: durable runtime store, MCP orchestration, mode gating, permission hooks, subagent control plane, run history, inbox delivery, plan/todo/verification persistence, compacted artifacts, current-session runtime UI, bridge attach/detach, voice state, buddy state, and Kairos/dream memory plumbing.
 
-- profile-based delegated subagents
-- independent side-session ids for delegated work
-- persisted subagent metadata
-- MCP tools for spawn / continue / inspect
-- profile-bound tool filtering
-- profile-level preferred model support
-- custom user-defined agent profiles from `data/user_files/{user_id}/teambot_agent_profiles.json`
-- profile-level `max_turns` defaults plus per-request override
-- parent-session callbacks for background completion / failure
-- session-list isolation for `subagent__...` sidechains
-- approval-aware permission context with remembered allow rules
-- hook pipeline with `before / after / after_error / permission_request / permission_resolved`
-- durable delegated run records and restart recovery
-- first-class session plan / todo / verification primitives
-- per-session workspace isolation for file and command tools
-- transcript compaction and tool-result budgeting
+## Outstanding Alignments
 
-Core implementation files:
-
-- `src/agent.py`
-- `src/teambot_profiles.py`
-- `src/teambot_runtime.py`
-- `src/teambot_runtime_store.py`
-- `src/teambot_subagents.py`
-- `src/teambot_workspace.py`
-- `src/teambot_context.py`
-- `src/teambot_permission_context.py`
-- `src/mcp_teambot.py`
-
-## Remaining Gaps
-
-### 1. Durable Worker Control Plane
-
-Claude Code treats background execution as a real control plane with lease, heartbeat, and interrupt semantics.
-
-TeamBot still lacks:
-
-- a lease / heartbeat model for delegated runs beyond in-process task bookkeeping
-- cancellation semantics that survive process boundaries without depending on `_BACKGROUND_TASKS`
-- true remote worker execution beyond local metadata and local isolation
-
-Likely files:
-
-- `src/teambot_runtime_store.py`
-- `src/mcp_teambot.py`
-- `src/agent_runtime_state.py`
-
-### 2. Session-Lifecycle Permission Pipeline
-
-Claude Code's permission system spans session lifecycle events, not just tool calls.
-
-TeamBot still lacks:
-
-- lifecycle hooks such as `session_start`, `user_prompt_submit`, `pre_compact`, `stop`, `subagent_stop`, and `session_end`
-- layered permission sources such as built-in, project, user, session, and request overlays
-- session-scoped permission mode and `additional_directories`-style overrides
-
-Likely files:
-
-- `src/teambot_policy.py`
-- `src/teambot_permission_context.py`
-- `src/agent.py`
-- `src/mcp_teambot.py`
-
-### 3. Plan Mode and Execution Discipline
-
-Claude Code's planning flow is a runtime mode, not just stored plan state.
-
-TeamBot still lacks:
-
-- a first-class `plan` versus `execute` session mode
-- an `exit_plan_mode` transition primitive
-- stronger Todo discipline and reminder logic when execution drifts without todo updates
-
-Likely files:
-
-- `src/mcp_teambot.py`
-- `src/teambot_runtime_store.py`
-- `src/agent.py`
-
-### 4. Compaction and Budget Fidelity
-
-Claude Code has a richer compact / boundary / artifact pipeline than TeamBot's current single-pass summary approach.
-
-TeamBot still lacks:
-
-- replay-safe compact boundary events with pre-compact metadata
-- budget tiers for recent turns, tool results, and large user pastes
-- artifact manifests for oversized user inputs in addition to tool outputs
-
-Likely files:
-
-- `src/teambot_context.py`
-- `src/agent.py`
-- `src/openai_service.py`
-
-### 5. Runtime Visibility and Artifacts
-
-Claude Code exposes more transcript-native runtime state than TeamBot's current sidebar panels.
-
-TeamBot still lacks:
-
-- child-edge and run-attempt visibility beyond flat subagent lists
-- transcript archive browsing for budgeted tool results and future compact artifacts
-- richer parent/child graph visualization and checkpoint-style progress summaries
-- more explicit verifier-gate automation for non-trivial coding turns
-
-Likely files:
-
-- `src/teambot_workspace.py`
-- `src/static/js/main.js`
-- `src/templates/index.html`
-- `src/front_teambot_routes.py`
-- `src/teambot_service.py`
-
-## Testing Gaps To Close Next
-
-The current TeamBot test coverage now includes:
-
-- profile parsing and custom profile loading
-- runtime `max_turns` helper logic
-- subagent metadata store behavior
-- session filtering / cleanup for sidechains
-- permission context and approval flow
-- tool-result budgeting and transcript compaction helpers
-- workspace isolation, including git worktree creation
-- durable orchestration recovery
-- existing integration smoke around the Flask frontend
-- browser smoke for the `/studio` TeamBot runtime sidebar
-
-Still missing:
-
-- `TeamAgent._call_model` integration coverage for runtime context injection and compaction
-- main-loop coverage for permission hooks, approval reuse, `after_error`, and `max_turns` stop conditions inside `agent.py`
-- deeper MCP-layer coverage for `send_subagent_message`, plan/todo tools, verification tools, approval listing/resolution, and callback failure paths
-- failure-path tests for shell hooks and callback retries
-- broader browser interaction coverage beyond the current TeamBot runtime smoke
-
-## Suggested Next Phases
-
-### Phase 6
-
-- Upgrade delegated runs into a lease / heartbeat control plane
-- Add lifecycle-capable permission overlays and hook events
-
-### Phase 7
-
-- Add plan mode / execute mode transitions and stronger Todo discipline
-- Add compact-boundary artifacts, richer runtime visibility, and observability / tracing
-
-## Related Docs
-
-- [teambot-agent-runtime.md](./teambot-agent-runtime.md)
-- [runtime-reference.md](./runtime-reference.md)
-- [repo-index.md](./repo-index.md)
+- **Browser-native polish**: TeamBot intentionally adapts Claude Code’s terminal UI into cards, controls, and websocket metadata. It still does not replicate Ink/Yoga/Vim/ANSI semantics.
+- **Automation depth**: Kairos/dream is now callable and persisted, but still lacks a long-running autonomous scheduler equivalent to Claude Code’s always-on assistant mode.
+- **Transport richness**: bridge attach/detach and websocket runtime snapshots are live, but a fuller remote viewer/editor client and more interactive direct-control protocol still remain.

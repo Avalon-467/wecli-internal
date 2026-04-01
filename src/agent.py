@@ -24,30 +24,43 @@ from langgraph.prebuilt import ToolNode
 from agent_runtime_state import TaskRegistry, ThreadStateRegistry
 from teambot_policy import (
     ToolPolicyDecision,
+    get_tool_policy,
     run_tool_policy_hooks,
 )
 from teambot_context import (
+    budget_user_messages,
     budget_tool_messages,
     compact_history_messages,
     render_runtime_context_block,
 )
+from teambot_memory import ensure_memory_state
 from teambot_permission_context import (
     create_or_reuse_permission_request,
     resolve_permission_context,
 )
 from teambot_profiles import get_agent_profile, parse_subagent_session_id, render_profile_system_prompt
 from teambot_runtime import (
+    build_session_mode_message,
     build_turn_limit_message,
+    filter_tools_for_mode,
+    normalize_session_mode,
     resolve_max_turns,
     should_stop_for_turn_limit,
 )
+from teambot_bridge import get_bridge_runtime_payload
+from teambot_buddy import serialize_buddy_state
 from teambot_runtime_store import (
+    get_session_state,
+    list_inbox_messages,
+    list_runtime_artifacts,
+    list_runs_for_session,
     get_session_plan,
     get_session_todos,
     list_tool_approvals,
     list_verification_records,
     update_tool_approval_status,
 )
+from teambot_voice import get_voice_state as get_teambot_voice_state
 from teambot_workspace import describe_session_workspace
 
 
@@ -76,6 +89,11 @@ USER_INJECTED_TOOLS = {
     # TeamBot subagent tools
     "list_teambot_agent_profiles", "spawn_subagent", "list_subagents",
     "send_subagent_message", "get_subagent_history", "cancel_subagent",
+    "session_send_to", "session_inbox", "session_deliver_inbox",
+    "claude_session_send_to", "claude_session_inbox", "claude_session_deliver_inbox",
+    "ultraplan_start", "ultraplan_status",
+    "ultrareview_start", "ultrareview_status",
+    "enter_plan_mode", "exit_plan_mode", "get_session_mode",
 }
 
 # Tools that need session_id auto-injected (in addition to username)
@@ -107,6 +125,19 @@ SESSION_INJECTED_TOOLS = {
     "run_verification": "source_session",
     "list_tool_approvals": "source_session",
     "resolve_tool_approval": "source_session",
+    "session_send_to": "source_session",
+    "session_inbox": "source_session",
+    "session_deliver_inbox": "source_session",
+    "claude_session_send_to": "source_session",
+    "claude_session_inbox": "source_session",
+    "claude_session_deliver_inbox": "source_session",
+    "ultraplan_start": "source_session",
+    "ultraplan_status": "source_session",
+    "ultrareview_start": "source_session",
+    "ultrareview_status": "source_session",
+    "enter_plan_mode": "source_session",
+    "exit_plan_mode": "source_session",
+    "get_session_mode": "source_session",
 }
 
 # --- State definition ---
@@ -161,6 +192,7 @@ class UserAwareToolNode:
         # parsing thread_id, because user_id itself may contain the separator.
         user_id = state.get("user_id") or "anonymous"
         session_id = state.get("session_id") or "default"
+        runtime_mode_name = normalize_session_mode(get_session_mode(user_id, session_id).get("mode"))
 
         last_message = state["messages"][-1]
         if not hasattr(last_message, "tool_calls") or not last_message.tool_calls:
@@ -179,6 +211,27 @@ class UserAwareToolNode:
         allowed_calls = []
         allowed_call_meta: dict[str, tuple[str, dict, object, str]] = {}
         for tc in modified_message.tool_calls:
+            if runtime_mode_name == "plan":
+                requested_agent_type = str(tc.get("args", {}).get("agent_type") or "").strip().lower()
+                if tc["name"] in PLAN_MODE_BLOCKED_TOOLS or (
+                    tc["name"] == "spawn_subagent" and requested_agent_type in {"general", "coder"}
+                ):
+                    blocked_calls.append((
+                        tc,
+                        "当前会话处于 plan 模式。请先完成调研、计划和 todo，再退出 plan 模式后执行改动。",
+                        False,
+                        "",
+                    ))
+                    continue
+            elif runtime_mode_name == "review":
+                if tc["name"] in REVIEW_MODE_BLOCKED_TOOLS:
+                    blocked_calls.append((
+                        tc,
+                        "当前会话处于 review 模式。请保持只读审查，避免直接修改文件或外部状态。",
+                        False,
+                        "",
+                    ))
+                    continue
             if enabled_set is not None and tc["name"] not in enabled_set:
                 blocked_calls.append((
                     tc,
@@ -871,6 +924,44 @@ class TeamAgent:
             subagent_profile.max_turns if subagent_profile else None,
         )
         current_turn_count = state.get("turn_count") or 0
+        runtime_mode = get_session_state(user_id, session_id)
+        runtime_mode_name = normalize_session_mode(
+            runtime_mode.get("mode") if isinstance(runtime_mode, dict) else getattr(runtime_mode, "mode", "execute")
+        )
+        runtime_mode_payload = {
+            "mode": runtime_mode_name,
+            "status": runtime_mode.get("status", "active") if isinstance(runtime_mode, dict) else getattr(runtime_mode, "status", "active"),
+            "reason": runtime_mode.get("summary", "") if isinstance(runtime_mode, dict) else getattr(runtime_mode, "summary", ""),
+        }
+        session_policy = get_tool_policy(user_id)
+        if current_turn_count == 0 or len(state.get("messages") or []) <= 1:
+            with contextlib.suppress(Exception):
+                run_tool_policy_hooks(
+                    session_policy,
+                    event="session_start",
+                    user_id=user_id,
+                    session_id=session_id,
+                    tool_name="__session__",
+                    args={
+                        "mode": runtime_mode_name,
+                        "is_subagent": is_subagent,
+                    },
+                )
+        last_input_message = state["messages"][-1] if state.get("messages") else None
+        if isinstance(last_input_message, HumanMessage):
+            with contextlib.suppress(Exception):
+                run_tool_policy_hooks(
+                    session_policy,
+                    event="user_prompt_submit",
+                    user_id=user_id,
+                    session_id=session_id,
+                    tool_name="__session__",
+                    args={
+                        "mode": runtime_mode_name,
+                        "trigger_source": state.get("trigger_source") or "user",
+                        "content": str(last_input_message.content)[:500],
+                    },
+                )
 
         # Dynamic tool binding based on enabled_tools + external_tools
         all_tools = self._mcp_tools
@@ -878,11 +969,11 @@ class TeamAgent:
         effective_enabled_names = enabled_names
         if effective_enabled_names is None and subagent_profile and subagent_profile.allowed_tools is not None:
             effective_enabled_names = list(subagent_profile.allowed_tools)
+        if effective_enabled_names is None:
+            effective_enabled_names = [tool.name for tool in all_tools]
+        effective_enabled_names = filter_tools_for_mode(list(effective_enabled_names), runtime_mode_name)
 
-        if effective_enabled_names is not None:
-            filtered_tools = [t for t in all_tools if t.name in effective_enabled_names]
-        else:
-            filtered_tools = all_tools
+        filtered_tools = [t for t in all_tools if t.name in set(effective_enabled_names)]
 
         # 将外部工具定义（OpenAI function format）转为 LangChain 可绑定的格式
         external_tools_defs = state.get("external_tools") or []
@@ -930,11 +1021,7 @@ class TeamAgent:
         llm = base_model.bind_tools(bind_tools_list) if bind_tools_list else base_model
 
         all_names = sorted(t.name for t in all_tools)
-        visible_names = (
-            sorted(t.name for t in filtered_tools)
-            if (is_subagent or effective_enabled_names is not None)
-            else all_names
-        )
+        visible_names = sorted(t.name for t in filtered_tools)
         visible_tool_list_str = ", ".join(visible_names)
 
         if is_subagent:
@@ -952,6 +1039,7 @@ class TeamAgent:
                 f"【默认可用工具列表】\n{visible_tool_list_str}\n"
                 "以上工具默认全部启用。如果后续有工具状态变更，系统会另行通知。\n"
             )
+        base_prompt += f"\n【Session Mode】\n{build_session_mode_message(runtime_mode_name, runtime_mode_payload.get('reason', ''))}\n"
 
         # Detect tool state change
         user_id = state.get("user_id", "__global__")
@@ -978,6 +1066,34 @@ class TeamAgent:
         runtime_plan = get_session_plan(user_id, session_id)
         runtime_todos = get_session_todos(user_id, session_id)
         runtime_verifications = list_verification_records(user_id, session_id, limit=5)
+        runtime_inbox = [
+            {
+                "message_id": item.message_id,
+                "source_session": item.source_session,
+                "source_label": item.source_label,
+                "body": item.body,
+                "status": item.status,
+            }
+            for item in list_inbox_messages(user_id, session_id, status="queued", limit=5)
+        ]
+        runtime_artifacts = [
+            {
+                "artifact_kind": item.kind,
+                "title": item.title,
+                "path": item.path,
+                "summary": item.summary,
+            }
+            for item in list_runtime_artifacts(user_id, session_id, limit=5)
+        ]
+        runtime_runs = [
+            {
+                "run_id": item.run_id,
+                "run_kind": item.run_kind,
+                "status": item.status,
+                "title": item.title,
+            }
+            for item in list_runs_for_session(user_id, session_id, limit=5)
+        ]
         pending_approvals = [
             {
                 "approval_id": approval.approval_id,
@@ -986,12 +1102,24 @@ class TeamAgent:
             }
             for approval in list_tool_approvals(user_id, session_id, status="pending", limit=5)
         ]
+        memory_state = ensure_memory_state(user_id, session_id)
+        bridge_state = get_bridge_runtime_payload(user_id, session_id)
+        voice_state = get_teambot_voice_state(user_id, session_id or "default")
+        buddy_state = serialize_buddy_state(user_id)
         runtime_context_block = render_runtime_context_block(
             workspace=describe_session_workspace(user_id, session_id),
+            mode=runtime_mode_payload,
             plan=runtime_plan,
             todos=runtime_todos,
             verifications=runtime_verifications,
             pending_approvals=pending_approvals,
+            inbox=runtime_inbox,
+            recent_artifacts=runtime_artifacts,
+            recent_runs=runtime_runs,
+            memory=memory_state,
+            bridge=bridge_state,
+            voice=voice_state,
+            buddy=buddy_state,
         )
         base_prompt += f"\n{runtime_context_block}\n"
 
@@ -1039,16 +1167,38 @@ class TeamAgent:
         if len(history_messages) > 1:
             history_messages = self._strip_multimodal_parts(history_messages[:-1]) + [history_messages[-1]]
 
+        history_messages = budget_user_messages(
+            user_id=user_id,
+            session_id=session_id,
+            messages=history_messages,
+        )
         history_messages = budget_tool_messages(
             user_id=user_id,
             session_id=session_id,
             messages=history_messages,
         )
+        with contextlib.suppress(Exception):
+            run_tool_policy_hooks(
+                session_policy,
+                event="pre_compact",
+                user_id=user_id,
+                session_id=session_id,
+                tool_name="__session__",
+                args={
+                    "mode": runtime_mode_name,
+                    "message_count": len(history_messages),
+                },
+                result={
+                    "context_token_budget": 8000 if is_subagent else 12000,
+                },
+            )
         history_messages = compact_history_messages(
             history_messages,
             max_messages=24 if is_subagent else 32,
             preserve_recent=8 if is_subagent else 12,
             context_token_budget=8000 if is_subagent else 12000,
+            user_id=user_id,
+            session_id=session_id,
         )
 
         # 如果是系统触发，且最后一条不是 ToolMessage（非工具回调轮），给它加上系统触发说明
@@ -1114,6 +1264,22 @@ class TeamAgent:
             getattr(response, "tool_calls", None),
             self._internal_tool_names,
         ):
+            with contextlib.suppress(Exception):
+                run_tool_policy_hooks(
+                    session_policy,
+                    event="stop",
+                    user_id=user_id,
+                    session_id=session_id,
+                    tool_name="__session__",
+                    args={
+                        "mode": runtime_mode_name,
+                        "reason": "max_turns",
+                    },
+                    result={
+                        "next_turn_count": next_turn_count,
+                        "max_turns": effective_max_turns,
+                    },
+                )
             from llm_factory import extract_text as _extract_text
 
             response = AIMessage(
@@ -1154,6 +1320,23 @@ class TeamAgent:
                         )
                         # 保留原始 AIMessage（带 tool_calls），后跟错误 ToolMessage
                         return {"messages": [response, error_tool_msg], "turn_count": next_turn_count}
+
+        with contextlib.suppress(Exception):
+            run_tool_policy_hooks(
+                session_policy,
+                event="session_end",
+                user_id=user_id,
+                session_id=session_id,
+                tool_name="__session__",
+                args={
+                    "mode": runtime_mode_name,
+                    "turn_count": next_turn_count,
+                    "has_tool_calls": bool(getattr(response, "tool_calls", None)),
+                },
+                result={
+                    "content": self._extract_text(response.content)[:500],
+                },
+            )
 
         return {"messages": [response], "turn_count": next_turn_count}
 

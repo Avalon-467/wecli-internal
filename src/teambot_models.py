@@ -37,6 +37,69 @@ class TeamBotTodoUpdateRequest(TeamBotSessionRuntimeRequest):
     items: list[dict] = Field(default_factory=list)
 
 
+class TeamBotSessionModeUpdateRequest(TeamBotSessionRuntimeRequest):
+    mode: str = "execute"
+    reason: str = ""
+
+
+class TeamBotSessionInboxDeliverRequest(TeamBotSessionRuntimeRequest):
+    target_ref: str = ""
+    limit: int = 20
+    force: bool = False
+
+
+class TeamBotSessionInboxListRequest(TeamBotSessionRuntimeRequest):
+    target_ref: str = ""
+    status: str = "queued"
+    limit: int = 20
+
+
+class TeamBotSessionInboxSendRequest(TeamBotSessionRuntimeRequest):
+    target_ref: str = ""
+    body: str = ""
+
+
+class TeamBotRunInterruptRequest(TeamBotSessionRuntimeRequest):
+    run_id: str = ""
+    agent_ref: str = ""
+
+
+class TeamBotBridgeAttachRequest(TeamBotSessionRuntimeRequest):
+    role: str = "viewer"
+    label: str = ""
+
+
+class TeamBotBridgeDetachRequest(BaseModel):
+    user_id: str
+    password: str = ""
+    bridge_id: str
+
+
+class TeamBotVoiceStateUpdateRequest(TeamBotSessionRuntimeRequest):
+    enabled: bool = False
+    auto_read_aloud: bool = False
+    last_transcript: str = ""
+    tts_model: str = ""
+    tts_voice: str = ""
+    stt_model: str = ""
+
+
+class TeamBotBuddyActionRequest(BaseModel):
+    user_id: str
+    password: str = ""
+    session_id: str = ""
+    action: str = "pet"
+
+
+class TeamBotKairosUpdateRequest(TeamBotSessionRuntimeRequest):
+    enabled: bool = False
+    reason: str = ""
+
+
+class TeamBotDreamRequest(TeamBotSessionRuntimeRequest):
+    reason: str = ""
+
+
 class TeamBotVerificationCreateRequest(TeamBotSessionRuntimeRequest):
     title: str
     status: str = "passed"

@@ -3000,6 +3000,46 @@ header {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
+.teambot-current-session-card {
+    padding: 12px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(37,99,235,0.08), rgba(255,255,255,0.95));
+    border: 1px solid rgba(37,99,235,0.35);
+    margin-bottom: 10px;
+}
+.teambot-current-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+}
+.teambot-current-card-title {
+    font-weight: 600;
+}
+.teambot-mode-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+.teambot-mode-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.teambot-mode-btn {
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(37,99,235,0.5);
+    background: #fff;
+    color: #2563eb;
+    font-size: 11px;
+    cursor: pointer;
+}
+.teambot-mode-btn.is-active {
+    background: #2563eb;
+    color: #fff;
+}
 .teambot-runtime-section {
     border: 1px solid rgba(148, 163, 184, 0.24);
     border-radius: 10px;

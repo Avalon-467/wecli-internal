@@ -19,7 +19,20 @@ DEFAULT_POLICY_FILENAME = "teambot_tool_policy.json"
 DEFAULT_EVENT_LOG_PATH = "logs/teambot_tool_events.jsonl"
 
 _APPROVAL_MODES = {"allow", "deny", "manual"}
-_POLICY_EVENTS = {"before", "after", "after_error", "deny", "permission_request", "permission_resolved"}
+_POLICY_EVENTS = {
+    "before",
+    "after",
+    "after_error",
+    "deny",
+    "permission_request",
+    "permission_resolved",
+    "session_start",
+    "user_prompt_submit",
+    "pre_compact",
+    "stop",
+    "subagent_stop",
+    "session_end",
+}
 
 _CONTENT_ARG_NAMES = {
     "run_command": "command",

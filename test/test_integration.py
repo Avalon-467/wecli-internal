@@ -235,6 +235,274 @@ class FrontendIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
 
+    def test_proxy_teambot_session_inbox_forwards_query_params(self):
+        with mock.patch.object(
+            front.requests,
+            "get",
+            return_value=_MockJsonResponse({"status": "success", "items": []}, 200),
+        ) as mock_get:
+            response = self.client.get(
+                "/proxy_teambot_session_inbox?session_id=subagent__coder__worker-1&target_ref=worker-1&status=queued&limit=9"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "success")
+        _, kwargs = mock_get.call_args
+        self.assertEqual(
+            kwargs["params"],
+            {
+                "user_id": "integration-user",
+                "session_id": "subagent__coder__worker-1",
+                "target_ref": "worker-1",
+                "status": "queued",
+                "limit": "9",
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_session_inbox_send_forwards_payload(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse({"status": "success", "created": 1}, 200),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_session_inbox_send",
+                json={
+                    "session_id": "default",
+                    "target_ref": "worker-1",
+                    "body": "Need a review pass",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["created"], 1)
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "session_id": "default",
+                "target_ref": "worker-1",
+                "body": "Need a review pass",
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_session_inbox_deliver_forwards_payload(self):
+        with mock.patch.object(
+            front.requests,
+            "post",
+            return_value=_MockJsonResponse({"status": "success", "delivered_total": 1}, 200),
+        ) as mock_post:
+            response = self.client.post(
+                "/proxy_teambot_session_inbox_deliver",
+                json={"session_id": "default", "target_ref": "worker-1", "limit": 5, "force": True},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["delivered_total"], 1)
+        _, kwargs = mock_post.call_args
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "user_id": "integration-user",
+                "session_id": "default",
+                "target_ref": "worker-1",
+                "limit": 5,
+                "force": True,
+            },
+        )
+        self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_runtime_controls_forward_payloads(self):
+        with self.subTest("session mode"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_session_mode",
+                    json={"session_id": "default", "mode": "review", "reason": "triage"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "mode": "review",
+                    "reason": "triage",
+                },
+            )
+
+        with self.subTest("interrupt"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_run_interrupt",
+                    json={"session_id": "default", "run_id": "run-1", "agent_ref": "worker-1"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "run_id": "run-1",
+                    "agent_ref": "worker-1",
+                },
+            )
+
+        with self.subTest("voice"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_voice",
+                    json={
+                        "session_id": "default",
+                        "enabled": True,
+                        "auto_read_aloud": True,
+                        "last_transcript": "ship it",
+                        "tts_model": "gpt-4o-mini-tts",
+                        "tts_voice": "alloy",
+                        "stt_model": "gpt-4o-mini-transcribe",
+                    },
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "enabled": True,
+                    "auto_read_aloud": True,
+                    "last_transcript": "ship it",
+                    "tts_model": "gpt-4o-mini-tts",
+                    "tts_voice": "alloy",
+                    "stt_model": "gpt-4o-mini-transcribe",
+                },
+            )
+            self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
+    def test_proxy_teambot_bridge_memory_and_buddy_controls_forward_payloads(self):
+        with self.subTest("bridge attach"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_bridge_attach",
+                    json={"session_id": "default", "role": "viewer", "label": "browser"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "role": "viewer",
+                    "label": "browser",
+                },
+            )
+
+        with self.subTest("bridge detach"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_bridge_detach",
+                    json={"bridge_id": "bridge-123"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "bridge_id": "bridge-123",
+                },
+            )
+
+        with self.subTest("kairos"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_kairos",
+                    json={"session_id": "default", "enabled": True, "reason": "ui-toggle"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "enabled": True,
+                    "reason": "ui-toggle",
+                },
+            )
+
+        with self.subTest("dream"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_dream",
+                    json={"session_id": "default", "reason": "manual"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "reason": "manual",
+                },
+            )
+
+        with self.subTest("buddy"):
+            with mock.patch.object(
+                front.requests,
+                "post",
+                return_value=_MockJsonResponse({"status": "success"}, 200),
+            ) as mock_post:
+                response = self.client.post(
+                    "/proxy_teambot_buddy",
+                    json={"session_id": "default", "action": "pet"},
+                )
+            self.assertEqual(response.status_code, 200)
+            _, kwargs = mock_post.call_args
+            self.assertEqual(
+                kwargs["json"],
+                {
+                    "user_id": "integration-user",
+                    "session_id": "default",
+                    "action": "pet",
+                },
+            )
+            self.assertEqual(kwargs["headers"], {"X-Internal-Token": front.INTERNAL_TOKEN})
+
     def test_proxy_teambot_tool_approval_resolve_forwards_resolution_payload(self):
         with mock.patch.object(
             front.requests,

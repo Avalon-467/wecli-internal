@@ -172,19 +172,39 @@ const i18n = {
         subagent_runtime_loading: '加载运行时信息...',
         subagent_runtime_unavailable: '当前无运行时数据',
         subagent_runtime_workspace: 'Workspace',
+        subagent_runtime_mode: 'Mode',
         subagent_runtime_plan: 'Plan',
         subagent_runtime_todos: 'Todos',
         subagent_runtime_verifications: 'Verifications',
         subagent_runtime_approvals: 'Approvals',
+        subagent_runtime_runs: 'Runs',
+        subagent_runtime_inbox: 'Inbox',
+        subagent_runtime_artifacts: 'Artifacts',
+        subagent_runtime_relationships: 'Graph',
+        subagent_runtime_current: 'Current Session',
+        subagent_runtime_buddy: 'Buddy',
+        voice_mode: 'Voice',
         subagent_runtime_no_plan: '暂无计划',
         subagent_runtime_no_todos: '暂无 Todo',
         subagent_runtime_no_verifications: '暂无验证记录',
         subagent_runtime_no_approvals: '暂无 approval 请求',
+        subagent_runtime_no_runs: '暂无运行记录',
+        subagent_runtime_no_inbox: '暂无 Inbox 消息',
+        subagent_runtime_no_artifacts: '暂无归档 artifacts',
+        subagent_runtime_no_relationships: '暂无父子关系',
+        subagent_runtime_parent: '父会话',
+        subagent_runtime_children: '子 Agent',
+        subagent_runtime_remote: 'Remote',
         subagent_runtime_approve: '批准',
         subagent_runtime_approve_remember: '批准并记住',
         subagent_runtime_deny: '拒绝',
         subagent_runtime_approval_ok: 'Approval 已处理',
         subagent_runtime_approval_failed: 'Approval 处理失败',
+        subagent_runtime_mode_plan: '切到 Plan',
+        subagent_runtime_mode_review: '切到 Review',
+        subagent_runtime_mode_execute: '切到 Execute',
+        subagent_runtime_mode_updated: '会话模式已更新',
+        subagent_runtime_mode_update_failed: '会话模式更新失败',
         policy_panel_title: '🛡️ Tool Policy',
         policy_panel_edit: '编辑',
         policy_panel_close: '收起',
@@ -873,19 +893,39 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         subagent_runtime_loading: 'Loading runtime data...',
         subagent_runtime_unavailable: 'No runtime data available',
         subagent_runtime_workspace: 'Workspace',
+        subagent_runtime_mode: 'Mode',
         subagent_runtime_plan: 'Plan',
         subagent_runtime_todos: 'Todos',
         subagent_runtime_verifications: 'Verifications',
         subagent_runtime_approvals: 'Approvals',
+        subagent_runtime_runs: 'Runs',
+        subagent_runtime_inbox: 'Inbox',
+        subagent_runtime_artifacts: 'Artifacts',
+        subagent_runtime_relationships: 'Graph',
+        subagent_runtime_current: 'Current Session',
+        subagent_runtime_buddy: 'Buddy',
+        voice_mode: 'Voice',
         subagent_runtime_no_plan: 'No plan yet',
         subagent_runtime_no_todos: 'No todos yet',
         subagent_runtime_no_verifications: 'No verifications yet',
         subagent_runtime_no_approvals: 'No approval requests',
+        subagent_runtime_no_runs: 'No runs yet',
+        subagent_runtime_no_inbox: 'No inbox messages',
+        subagent_runtime_no_artifacts: 'No runtime artifacts',
+        subagent_runtime_no_relationships: 'No parent/child links',
+        subagent_runtime_parent: 'Parent session',
+        subagent_runtime_children: 'Child subagents',
+        subagent_runtime_remote: 'Remote',
         subagent_runtime_approve: 'Approve',
         subagent_runtime_approve_remember: 'Approve + remember',
         subagent_runtime_deny: 'Deny',
         subagent_runtime_approval_ok: 'Approval resolved',
         subagent_runtime_approval_failed: 'Failed to resolve approval',
+        subagent_runtime_mode_plan: 'Set Plan',
+        subagent_runtime_mode_review: 'Set Review',
+        subagent_runtime_mode_execute: 'Set Execute',
+        subagent_runtime_mode_updated: 'Session mode updated',
+        subagent_runtime_mode_update_failed: 'Failed to update session mode',
         policy_panel_title: '🛡️ Tool Policy',
         policy_panel_edit: 'Edit',
         policy_panel_close: 'Hide',
@@ -2103,10 +2143,161 @@ let _teambotPolicyData = null;
 let _teambotPolicyDirty = false;
 let _teambotPolicyEditorOpen = false;
 let _teambotPolicyLoaded = false;
+let _currentSessionRuntime = null;
+let _teambotBridgeSockets = {};
+let _teambotBridgeReconnectTimers = {};
+let _teambotBridgeDesired = {};
 const SESSION_RUNTIME_PANEL_HEIGHT_KEY = 'teamclawSessionRuntimePanelHeightV1';
 const SESSION_RUNTIME_PANEL_MIN_HEIGHT = 140;
 const SESSION_RUNTIME_LIST_MIN_HEIGHT = 120;
 let _sessionPanelResizeState = null;
+
+function _teamBotBridgeWsUrl(path) {
+    if (!path) return '';
+    if (/^wss?:\/\//i.test(path)) return path;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const normalized = path.startsWith('/') ? path : `/${path}`;
+    return `${protocol}//${window.location.host}${normalized}`;
+}
+
+function _teamBotBridgeSocketLabel(sessionId) {
+    const socket = _teambotBridgeSockets[sessionId];
+    if (!socket) return 'idle';
+    switch (socket.readyState) {
+        case WebSocket.CONNECTING:
+            return 'connecting';
+        case WebSocket.OPEN:
+            return 'live';
+        case WebSocket.CLOSING:
+            return 'closing';
+        case WebSocket.CLOSED:
+        default:
+            return 'closed';
+    }
+}
+
+function _clearTeamBotBridgeReconnect(sessionId) {
+    if (_teambotBridgeReconnectTimers[sessionId]) {
+        clearTimeout(_teambotBridgeReconnectTimers[sessionId]);
+        delete _teambotBridgeReconnectTimers[sessionId];
+    }
+}
+
+function _closeTeamBotBridgeSocket(sessionId, clearDesired = false) {
+    _clearTeamBotBridgeReconnect(sessionId);
+    const socket = _teambotBridgeSockets[sessionId];
+    if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        try {
+            socket.close();
+        } catch (e) {
+            console.debug('Failed to close TeamBot bridge socket', e);
+        }
+        delete _teambotBridgeSockets[sessionId];
+    }
+    if (clearDesired) {
+        delete _teambotBridgeDesired[sessionId];
+    }
+}
+
+function _closeAllTeamBotBridgeSockets() {
+    Object.keys(_teambotBridgeSockets).forEach(sessionId => {
+        _closeTeamBotBridgeSocket(sessionId);
+    });
+}
+
+function _storeTeamBotRuntimeSnapshot(runtime) {
+    if (!runtime || !runtime.session_id) return;
+    if (runtime.session_id === currentSessionId) {
+        _currentSessionRuntime = runtime;
+        _renderCurrentSessionCard();
+    } else {
+        _subagentRuntimeCache[runtime.session_id] = runtime;
+        _renderSubagentDetail();
+    }
+}
+
+function _scheduleTeamBotBridgeReconnect(sessionId, bridgeRecord) {
+    if (!sessionId || !_teambotBridgeDesired[sessionId] || !sessionSidebarOpen || !bridgeRecord?.websocket_path) {
+        return;
+    }
+    if (_teambotBridgeReconnectTimers[sessionId]) return;
+    _teambotBridgeReconnectTimers[sessionId] = setTimeout(() => {
+        delete _teambotBridgeReconnectTimers[sessionId];
+        _connectTeamBotBridgeSocket(sessionId, bridgeRecord, true);
+    }, 1500);
+}
+
+function _handleTeamBotBridgeMessage(sessionId, payload) {
+    if (!payload || typeof payload !== 'object') return;
+    const messageType = String(payload.type || '').toLowerCase();
+    if (messageType === 'runtime_snapshot' || messageType === 'runtime_update') {
+        if (payload.runtime && payload.runtime.session_id) {
+            _storeTeamBotRuntimeSnapshot(payload.runtime);
+            if (payload.runtime.session_id === currentSessionId) {
+                _syncTeamBotBridgeSocket(currentSessionId, payload.runtime);
+            }
+        }
+        const changedSessionId = payload.changed_session_id || '';
+        if (sessionSidebarOpen && changedSessionId && changedSessionId !== (payload.runtime?.session_id || '')) {
+            void refreshSubagentPanel();
+        }
+    }
+}
+
+function _connectTeamBotBridgeSocket(sessionId, bridgeRecord, force = false) {
+    if (!sessionId || !bridgeRecord?.websocket_path) return;
+    const existing = _teambotBridgeSockets[sessionId];
+    if (!force && existing && (existing.readyState === WebSocket.CONNECTING || existing.readyState === WebSocket.OPEN)) {
+        return;
+    }
+    _closeTeamBotBridgeSocket(sessionId);
+    const socketUrl = _teamBotBridgeWsUrl(bridgeRecord.websocket_path);
+    if (!socketUrl) return;
+    const socket = new WebSocket(socketUrl);
+    _teambotBridgeSockets[sessionId] = socket;
+    socket.onopen = () => {
+        _clearTeamBotBridgeReconnect(sessionId);
+        try {
+            socket.send(JSON.stringify({ type: 'refresh' }));
+        } catch (e) {
+            console.debug('Failed to request TeamBot bridge refresh', e);
+        }
+    };
+    socket.onmessage = event => {
+        try {
+            const payload = JSON.parse(event.data || '{}');
+            _handleTeamBotBridgeMessage(sessionId, payload);
+        } catch (e) {
+            console.debug('Invalid TeamBot bridge payload', e);
+        }
+    };
+    socket.onerror = () => {
+        if (!_teambotBridgeDesired[sessionId]) return;
+        _setTeamBotPolicyStatus('TeamBot bridge socket error', 'error');
+    };
+    socket.onclose = () => {
+        if (_teambotBridgeSockets[sessionId] === socket) {
+            delete _teambotBridgeSockets[sessionId];
+        }
+        _scheduleTeamBotBridgeReconnect(sessionId, bridgeRecord);
+    };
+}
+
+function _syncTeamBotBridgeSocket(sessionId, runtime) {
+    if (!sessionId) return;
+    const bridge = runtime?.bridge || {};
+    const primary = bridge.primary || (Array.isArray(bridge.sessions) ? bridge.sessions[0] : null);
+    const shouldConnect = !!_teambotBridgeDesired[sessionId] || !!bridge.attached || Number(bridge.connection_count || 0) > 0;
+    if (!primary?.bridge_id || !primary?.websocket_path || !shouldConnect) {
+        _closeTeamBotBridgeSocket(sessionId);
+        return;
+    }
+    _connectTeamBotBridgeSocket(sessionId, primary);
+}
 
 function _readSessionRuntimePanelHeightPreference() {
     try {
@@ -2332,13 +2523,287 @@ function _escapeAndFormatText(value) {
     return escapeHtml(String(value || ''));
 }
 
+function _modeActionButtons(sessionId, currentMode) {
+    const modes = ['plan', 'review', 'execute'];
+    return `<div class="teambot-mode-actions">${modes
+        .map(mode => {
+            const active = currentMode === mode;
+            return `<button class="teambot-mode-btn${active ? ' is-active' : ''}" type="button" onclick="updateTeamBotSessionMode('${sessionId}', '${mode}')">${t(`subagent_runtime_mode_${mode}`)}</button>`;
+        })
+        .join('')}</div>`;
+}
+
+function _buildExtendedSections(runtime, item) {
+    const sessionId = runtime?.session_id || item?.session_id || currentSessionId || '';
+    const sections = [];
+    if (runtime?.bridge) {
+        const bridge = runtime.bridge || {};
+        const primary = bridge.primary || (Array.isArray(bridge.sessions) ? bridge.sessions[0] : {}) || {};
+        const canDetach = !!(primary && primary.bridge_id);
+        const socketState = _teamBotBridgeSocketLabel(sessionId);
+        sections.push(`
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">Bridge</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(bridge.status || 'detached')} · socket=${_escapeAndFormatText(socketState)} · clients=${_escapeAndFormatText(String(bridge.connection_count || 0))}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(primary.attach_code ? `attach=${primary.attach_code}` : '')} ${_escapeAndFormatText(primary.role ? `· role=${primary.role}` : '')}</div>
+                <div class="teambot-runtime-actions">
+                    <button class="teambot-subagent-btn" type="button" onclick="attachTeamBotBridge('${encodeURIComponent(sessionId)}')">Attach</button>
+                    ${canDetach ? `<button class="teambot-subagent-btn danger" type="button" onclick="detachTeamBotBridge('${encodeURIComponent(sessionId)}', '${encodeURIComponent(primary.bridge_id || '')}')">Detach</button>` : ''}
+                </div>
+            </div>
+        `);
+    }
+    if (runtime?.voice) {
+        const voice = runtime.voice || {};
+        sections.push(`
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('voice_mode')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(voice.status || (voice.enabled ? 'enabled' : 'disabled'))}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(`${voice.stt_model || ''} · ${voice.tts_model || ''} · ${voice.tts_voice || ''}`)}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(voice.last_transcript || '')}</div>
+                <div class="teambot-runtime-actions">
+                    <button class="teambot-subagent-btn" type="button" onclick="toggleTeamBotVoice('${encodeURIComponent(sessionId)}', ${voice.enabled ? 'false' : 'true'})">${voice.enabled ? 'Disable' : 'Enable'}</button>
+                </div>
+            </div>
+        `);
+    }
+    if (runtime?.buddy) {
+        const buddy = runtime.buddy || {};
+        sections.push(`
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_buddy')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(`${buddy.compact_face || ''} ${buddy.name || buddy.soul?.name || ''}`)} · ${_escapeAndFormatText(buddy.species || '')} · ${_escapeAndFormatText(buddy.rarity || '')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(buddy.personality || buddy.soul?.personality || '')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(buddy.reaction || buddy.last_bubble || '')}</div>
+                <div class="teambot-runtime-actions">
+                    <button class="teambot-subagent-btn" type="button" onclick="petTeamBotBuddy('${encodeURIComponent(sessionId)}')">Pet</button>
+                </div>
+            </div>
+        `);
+    }
+    if (runtime?.memory) {
+        const memory = runtime.memory || {};
+        const relevant = Array.isArray(memory.relevant_entries) ? memory.relevant_entries.slice(0, 2).map(entry => entry.name || entry.path || '').filter(Boolean).join(' · ') : '';
+        sections.push(`
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">Memory</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(memory.summary || '')}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(`${memory.project_slug || ''} · entries=${memory.entry_count || 0} · can_dream=${memory.can_dream ? 'yes' : 'no'}`)}</div>
+                <div class="teambot-runtime-detail">${_escapeAndFormatText(relevant)}</div>
+                <div class="teambot-runtime-actions">
+                    <button class="teambot-subagent-btn" type="button" onclick="toggleTeamBotKairos('${encodeURIComponent(sessionId)}', ${memory.kairos_enabled ? 'false' : 'true'})">${memory.kairos_enabled ? 'Kairos Off' : 'Kairos On'}</button>
+                    <button class="teambot-subagent-btn" type="button" onclick="runTeamBotDream('${encodeURIComponent(sessionId)}')">Dream</button>
+                </div>
+            </div>
+        `);
+    }
+    return sections.join('');
+}
+
+function updateTeamBotSessionMode(sessionId, mode, reason = '') {
+    if (!sessionId) return;
+    fetch('/proxy_teambot_session_mode', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_id: sessionId, mode, reason}),
+    })
+        .then(resp => resp.json())
+        .then(async data => {
+            if (!data || data.status !== 'success') return;
+            _setTeamBotPolicyStatus(t('subagent_runtime_mode_updated'), 'success');
+            await refreshSubagentPanel();
+        })
+        .catch(() => {
+            _setTeamBotPolicyStatus(t('subagent_runtime_mode_update_failed'), 'error');
+        });
+}
+
+async function interruptTeamBotRun(sessionId, runId, agentRef = '') {
+    if (!sessionId || !runId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_run_interrupt', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, run_id: runId, agent_ref: agentRef}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Interrupt failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Interrupt failed'), 'error');
+    }
+}
+
+async function deliverTeamBotInbox(sessionId, targetRef = '', force = false) {
+    if (!sessionId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_session_inbox_deliver', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, target_ref: targetRef, force}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Inbox delivery failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Inbox delivery failed'), 'error');
+    }
+}
+
+async function toggleTeamBotVoice(sessionId, enabled) {
+    if (!sessionId) return;
+    try {
+        const runtime = sessionId === currentSessionId ? (_currentSessionRuntime || {}) : (_subagentRuntimeCache[sessionId] || {});
+        const voice = runtime.voice || {};
+        const resp = await fetch('/proxy_teambot_voice', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                session_id: sessionId,
+                enabled: !!enabled,
+                auto_read_aloud: !!voice.auto_read_aloud,
+                last_transcript: voice.last_transcript || '',
+                tts_model: voice.tts_model || '',
+                tts_voice: voice.tts_voice || '',
+                stt_model: voice.stt_model || '',
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Voice update failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Voice update failed'), 'error');
+    }
+}
+
+async function attachTeamBotBridge(sessionId, role = 'viewer') {
+    if (!sessionId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_bridge_attach', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, role}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Bridge attach failed');
+        }
+        _teambotBridgeDesired[sessionId] = true;
+        if (data.bridge) {
+            _connectTeamBotBridgeSocket(sessionId, data.bridge, true);
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Bridge attach failed'), 'error');
+    }
+}
+
+async function detachTeamBotBridge(sessionId, bridgeId) {
+    if (!sessionId || !bridgeId) return;
+    try {
+        delete _teambotBridgeDesired[sessionId];
+        _closeTeamBotBridgeSocket(sessionId);
+        const resp = await fetch('/proxy_teambot_bridge_detach', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({bridge_id: bridgeId}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Bridge detach failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Bridge detach failed'), 'error');
+    }
+}
+
+async function toggleTeamBotKairos(sessionId, enabled) {
+    if (!sessionId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_kairos', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, enabled: !!enabled, reason: 'ui-toggle'}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Kairos update failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Kairos update failed'), 'error');
+    }
+}
+
+async function runTeamBotDream(sessionId) {
+    if (!sessionId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_dream', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, reason: 'ui-dream'}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Dream failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Dream failed'), 'error');
+    }
+}
+
+async function petTeamBotBuddy(sessionId) {
+    try {
+        const resp = await fetch('/proxy_teambot_buddy', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId || currentSessionId || '', action: 'pet'}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Buddy action failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Buddy action failed'), 'error');
+    }
+}
+
+async function refreshCurrentSessionRuntime() {
+    if (!currentUserId || !currentSessionId) {
+        return;
+    }
+    try {
+        const resp = await fetch(`/proxy_teambot_session_runtime?user_id=${encodeURIComponent(currentUserId)}&session_id=${encodeURIComponent(currentSessionId)}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        _currentSessionRuntime = data;
+        _syncTeamBotBridgeSocket(data.session_id || currentSessionId, data);
+        _renderCurrentSessionCard();
+    } catch (e) {
+        console.error('Failed to load TeamBot session runtime', e);
+    }
+}
+
 function _renderSubagentStatus(status) {
     return escapeHtml((status || 'idle').toUpperCase());
 }
 
 function _summarizeSubagentItem(item) {
     const updated = item.updated_at ? item.updated_at.replace('T', ' ').slice(0, 16) : '';
-    return `${item.agent_type || 'general'} · ${updated || (item.session_id || '').slice(-6)}`;
+    const bits = [item.agent_type || 'general'];
+    if (item.session_mode && item.session_mode.mode) bits.push(item.session_mode.mode);
+    if (item.queued_inbox_count) bits.push(`${item.queued_inbox_count} inbox`);
+    bits.push(updated || (item.session_id || '').slice(-6));
+    return bits.join(' · ');
 }
 
 function _buildSubagentHistoryHtml(messages) {
@@ -2380,8 +2845,8 @@ function _buildRuntimeVerificationList(items) {
     `).join('');
 }
 
-function _buildRuntimeApprovalList(item) {
-    const runtime = _subagentRuntimeCache[item.session_id];
+function _buildRuntimeApprovalList(item, runtimeOverride = null) {
+    const runtime = runtimeOverride || _subagentRuntimeCache[item.session_id];
     const approvals = runtime && Array.isArray(runtime.approvals) ? runtime.approvals : [];
     if (!approvals.length) {
         return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_approvals')}</div>`;
@@ -2409,6 +2874,173 @@ function _buildRuntimeApprovalList(item) {
     }).join('');
 }
 
+function _buildRuntimeRunList(items, sessionId = '', agentRef = '') {
+    if (!items || items.length === 0) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_runs')}</div>`;
+    }
+    return items.map(run => {
+        const events = Array.isArray(run.events) ? run.events : [];
+        const eventHtml = events.slice(0, 4).map(event => `
+            <div class="teambot-runtime-detail">${escapeHtml(event.event_type || '')} · ${escapeHtml(event.status || '')} · ${escapeHtml(event.message || '')}</div>
+        `).join('');
+        const metaParts = [
+            run.run_kind || 'run',
+            run.mode || 'execute',
+            run.attempt_count != null ? `attempts=${run.attempt_count}` : '',
+        ].filter(Boolean);
+        const canInterrupt = !!sessionId && ['queued', 'running', 'cancelling'].includes(String(run.status || '').toLowerCase());
+        return `
+            <div class="teambot-runtime-block">
+                <div class="teambot-runtime-row">
+                    <span class="teambot-runtime-badge">${escapeHtml(run.status || '')}</span>
+                    <span class="teambot-runtime-text">${escapeHtml(run.title || run.run_id || '')}</span>
+                </div>
+                <div class="teambot-runtime-caption">${escapeHtml(metaParts.join(' · '))}</div>
+                ${run.last_error ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(run.last_error)}</div>` : ''}
+                ${run.last_result ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(run.last_result)}</div>` : ''}
+                ${canInterrupt ? `<div class="teambot-runtime-actions"><button class="teambot-subagent-btn danger" type="button" onclick="interruptTeamBotRun('${encodeURIComponent(sessionId)}', '${encodeURIComponent(run.run_id || '')}', '${encodeURIComponent(agentRef || '')}')">Interrupt</button></div>` : ''}
+                ${eventHtml}
+            </div>
+        `;
+    }).join('');
+}
+
+function _buildRuntimeInboxList(items, sessionId = '') {
+    if (!items || items.length === 0) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_inbox')}</div>`;
+    }
+    const hasQueued = items.some(item => String(item.status || '').toLowerCase() === 'queued');
+    const actionHtml = sessionId && hasQueued
+        ? `<div class="teambot-runtime-actions"><button class="teambot-subagent-btn" type="button" onclick="deliverTeamBotInbox('${encodeURIComponent(sessionId)}')">Deliver queued</button></div>`
+        : '';
+    return `${actionHtml}${items.map(item => `
+        <div class="teambot-runtime-block">
+            <div class="teambot-runtime-row">
+                <span class="teambot-runtime-badge">${escapeHtml(item.status || '')}</span>
+                <span class="teambot-runtime-text">${escapeHtml(item.source_label || item.source_session || 'unknown')}</span>
+            </div>
+            <div class="teambot-runtime-detail">${_escapeAndFormatText(item.body || '')}</div>
+        </div>
+    `).join('')}`;
+}
+
+function _buildRuntimeArtifactList(items) {
+    if (!items || items.length === 0) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_artifacts')}</div>`;
+    }
+    return items.map(item => `
+        <div class="teambot-runtime-block">
+            <div class="teambot-runtime-row">
+                <span class="teambot-runtime-badge">${escapeHtml(item.artifact_kind || '')}</span>
+                <span class="teambot-runtime-text">${escapeHtml(item.title || item.path || '')}</span>
+            </div>
+            ${item.path ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(item.path)}</div>` : ''}
+            ${item.preview ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(item.preview)}</div>` : ''}
+        </div>
+    `).join('');
+}
+
+function _buildRuntimeRelationshipList(runtime, item) {
+    const relationships = runtime && runtime.relationships ? runtime.relationships : {};
+    const children = Array.isArray(relationships.children) ? relationships.children : [];
+    const hasParent = !!(relationships.parent_session || item.parent_session);
+    if (!hasParent && children.length === 0) {
+        return `<div class="teambot-runtime-empty">${t('subagent_runtime_no_relationships')}</div>`;
+    }
+    return `
+        <div class="teambot-runtime-block">
+            <div class="teambot-runtime-row">
+                <span class="teambot-runtime-badge">${t('subagent_runtime_parent')}</span>
+                <span class="teambot-runtime-text">${escapeHtml(relationships.parent_session || item.parent_session || '(none)')}</span>
+            </div>
+        </div>
+        <div class="teambot-runtime-block">
+            <div class="teambot-runtime-row">
+                <span class="teambot-runtime-badge">${t('subagent_runtime_children')}</span>
+                <span class="teambot-runtime-text">${escapeHtml(String(children.length))}</span>
+            </div>
+            ${children.map(child => `
+                <div class="teambot-runtime-detail">${escapeHtml(child.name || child.agent_id || child.session_id || 'subagent')} · ${escapeHtml(child.status || '')}</div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function _renderCurrentSessionCard() {
+    const containerId = 'teambot-current-session';
+    let container = document.getElementById(containerId);
+    if (!container) {
+        container = document.createElement('div');
+        container.id = containerId;
+        container.className = 'teambot-current-session-card';
+        const listEl = document.getElementById('teambot-subagent-list');
+        if (listEl && listEl.parentNode) {
+            listEl.parentNode.insertBefore(container, listEl);
+        }
+    }
+    if (!_currentSessionRuntime) {
+        container.style.display = 'none';
+        return;
+    }
+    const runtime = _currentSessionRuntime;
+    const mode = runtime.mode?.mode || 'execute';
+    const planItems = runtime.plan?.items || [];
+    const todoItems = runtime.todos?.items || [];
+    const planCaption = runtime.plan?.title ? `${runtime.plan.title} · ${runtime.plan.status || 'active'}` : '';
+    const hasBridge = Boolean(runtime.bridge);
+    container.style.display = 'block';
+    container.innerHTML = `
+        <div class="teambot-current-card-header">
+            <div class="teambot-current-card-title">${t('subagent_runtime_current')}</div>
+            <div class="teambot-current-card-caption">${_escapeAndFormatText(runtime.session_id || currentSessionId || 'current')} · ${_escapeAndFormatText(mode)}</div>
+        </div>
+        <div class="teambot-mode-row">${_modeActionButtons(runtime.session_id || currentSessionId || '', mode)}</div>
+        <div class="teambot-runtime-shell">
+            <div class="teambot-runtime-grid">
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_plan')}</div>
+                    ${planCaption ? `<div class="teambot-runtime-caption">${_escapeAndFormatText(planCaption)}</div>` : ''}
+                    ${_buildRuntimeItemList(planItems, 'subagent_runtime_no_plan')}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_todos')}</div>
+                    ${_buildRuntimeItemList(todoItems, 'subagent_runtime_no_todos')}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_verifications')}</div>
+                    ${_buildRuntimeVerificationList(runtime.verifications || [])}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_approvals')}</div>
+                    ${_buildRuntimeApprovalList({session_id: runtime.session_id || currentSessionId}, runtime)}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_runs')}</div>
+                    ${_buildRuntimeRunList(runtime.runs || [], runtime.session_id || currentSessionId, '')}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_inbox')}</div>
+                    ${_buildRuntimeInboxList(runtime.inbox || [], runtime.session_id || currentSessionId)}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_workspace')}</div>
+                    <div class="teambot-runtime-detail">${_escapeAndFormatText(runtime.workspace || '')}</div>
+                    ${runtime.mode?.reason ? `<div class="teambot-runtime-caption">${_escapeAndFormatText(runtime.mode.reason)}</div>` : ''}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_artifacts')}</div>
+                    ${_buildRuntimeArtifactList(runtime.artifacts || [])}
+                </div>
+                <div class="teambot-runtime-section">
+                    <div class="teambot-runtime-title">${t('subagent_runtime_relationships')}</div>
+                    ${_buildRuntimeRelationshipList(runtime, runtime)}
+                </div>
+                ${_buildExtendedSections(runtime, runtime)}
+            </div>
+        </div>
+    `;
+}
+
 function _buildSubagentRuntimeHtml(item) {
     const loading = !!_subagentRuntimeLoading[item.session_id];
     const runtime = _subagentRuntimeCache[item.session_id];
@@ -2421,11 +3053,21 @@ function _buildSubagentRuntimeHtml(item) {
     const workspace = runtime.workspace || item.workspace || '';
     const planItems = runtime.plan && Array.isArray(runtime.plan.items) ? runtime.plan.items : [];
     const todoItems = runtime.todos && Array.isArray(runtime.todos.items) ? runtime.todos.items : [];
+    const runtimeMode = runtime.mode || item.session_mode || {};
+    const modeLabel = runtimeMode.mode || item.session_mode?.mode || 'execute';
+    const modeReason = runtimeMode.reason ? `<div class="teambot-runtime-caption">${_escapeAndFormatText(runtimeMode.reason)}</div>` : '';
+    const remoteText = runtime.subagent && runtime.subagent.remote ? runtime.subagent.remote : (item.remote || '');
+    const modeActions = _modeActionButtons(item.session_id, modeLabel);
+    const extendedSections = _buildExtendedSections(runtime.subagent || {}, item);
     return `
         <div class="teambot-runtime-grid">
             <div class="teambot-runtime-section teambot-runtime-section-full">
                 <div class="teambot-runtime-title">${t('subagent_runtime_workspace')}</div>
+                <div class="teambot-runtime-caption">${t('subagent_runtime_mode')}: ${escapeHtml(modeLabel)}</div>
+                ${modeActions}
+                ${modeReason}
                 <div class="teambot-runtime-detail">${_escapeAndFormatText(workspace || t('subagent_runtime_unavailable'))}</div>
+                ${remoteText ? `<div class="teambot-runtime-detail">${t('subagent_runtime_remote')}: ${_escapeAndFormatText(remoteText)}</div>` : ''}
             </div>
             <div class="teambot-runtime-section">
                 <div class="teambot-runtime-title">${t('subagent_runtime_plan')}</div>
@@ -2442,8 +3084,25 @@ function _buildSubagentRuntimeHtml(item) {
             </div>
             <div class="teambot-runtime-section">
                 <div class="teambot-runtime-title">${t('subagent_runtime_approvals')}</div>
-                ${_buildRuntimeApprovalList(item)}
+                ${_buildRuntimeApprovalList(item, runtime)}
             </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_runs')}</div>
+                ${_buildRuntimeRunList(runtime.runs || [], item.session_id, item.agent_id || item.session_id)}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_inbox')}</div>
+                ${_buildRuntimeInboxList(runtime.inbox || [], item.session_id)}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_artifacts')}</div>
+                ${_buildRuntimeArtifactList(runtime.artifacts || [])}
+            </div>
+            <div class="teambot-runtime-section">
+                <div class="teambot-runtime-title">${t('subagent_runtime_relationships')}</div>
+                ${_buildRuntimeRelationshipList(runtime, item)}
+            </div>
+            ${extendedSections}
         </div>
     `;
 }
@@ -2523,6 +3182,7 @@ function renderSubagentPanel(subagents) {
         `;
     }).join('');
     _renderSubagentDetail();
+    _renderCurrentSessionCard();
 }
 
 function selectSubagentPanelItem(agentRef) {
@@ -2542,6 +3202,7 @@ async function refreshSubagentPanel() {
         const resp = await fetch('/proxy_teambot_subagents');
         const data = await resp.json();
         renderSubagentPanel(data.subagents || []);
+        await refreshCurrentSessionRuntime();
         const selected = _subagentPanelItems.find(item =>
             item.agent_id === _selectedSubagentRef || item.session_id === _selectedSubagentRef
         );
@@ -2571,6 +3232,7 @@ async function ensureSubagentRuntimeLoaded(agentRef, force = false) {
             throw new Error(data.detail || data.error || t('subagent_runtime_unavailable'));
         }
         _subagentRuntimeCache[item.session_id] = data;
+        _syncTeamBotBridgeSocket(item.session_id, data);
     } catch (e) {
         _subagentRuntimeCache[item.session_id] = {
             status: 'error',
@@ -2795,6 +3457,7 @@ async function openSessionSidebar() {
 }
 
 function closeSessionSidebar() {
+    _closeAllTeamBotBridgeSockets();
     document.getElementById('session-sidebar').style.display = 'none';
     const overlay = document.getElementById('session-overlay');
     if (overlay) overlay.style.display = 'none';

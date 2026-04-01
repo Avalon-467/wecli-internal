@@ -1,121 +1,38 @@
-# TeamClaw Backend Refactor Plan
+# Backend Refactor Plan (Current State)
 
 ## Goals
 
-- Keep all current API paths and features working.
-- Reduce risk by refactoring in small, testable phases.
-- Make backend architecture conversation-first and easier to evolve.
+- Keep existing API contracts, runtime behavior, and UI routes stable while the team refactors subsystems.
+- Move logic into layered services/repositories so upgrades (TeamBot runtime, bridge, voice) can happen without monolithic edits.
+- Keep the canonical TeamBot runtime DTO as the single source of truth across FastAPI, Flask/BFF, MCP tools, prompt context injection, and browser runtime panels.
 
-## Current Problems
+## What’s Done
 
-1. Entry files are overloaded.
-- `src/mainagent.py` mixes auth, chat protocol, settings, sessions, groups, and operational endpoints.
-- `src/front.py` acts as both frontend server and large BFF/business proxy.
-- `oasis/server.py` mixes discussion domain logic with system operations and OpenClaw utilities.
+- `mainagent.py` now focuses on auth bootstrapping, OpenAI-compatible chat endpoints, and router registration; shared helpers like `auth_utils.py`, `logging_utils.py`, and `agent_runtime_state.py` hold the reusable pieces that used to live inline.
+- `front.py` remains the UI shell but offloads proxy logic to dedicated routers (`front_group_routes.py`, `front_oasis_routes.py`, `front_session_routes.py`, `front_teambot_routes.py`). TeamBot runtime proxies now surface the full runtime DTO.
+- The TeamBot control plane is layered cleanly:
+  - `teambot_models.py` defines typed request objects.
+  - `teambot_service.py` serializes runtime views and enforces policies.
+  - `mcp_teambot.py` now focuses on MOS tasks (spawn, run leasing, ultrareview/ultraplan, inbox delivery, dream gating, bridge/voice/buddy tools) while the runtime store (`teambot_runtime_store.py`) keeps durable state.
+  - `teambot_context.py` and `teambot_policy.py` centralize compaction/budgeting and permission hooks.
+- The runtime store has already been widened beyond runs/inbox:
+  - `teambot_runtime_store.py` now persists memory state, bridge sessions, voice state, and buddy state alongside runs, approvals, plans, todos, and artifacts.
+  - `teambot_bridge.py`, `teambot_memory.py`, `teambot_voice.py`, and `teambot_buddy.py` carve product-parity responsibilities out of the older monolith.
+- Session, verification, plan, todo, and approval endpoints reside in `teambot_routes.py`/`teambot_service.py`; Flask proxies call them cleanly through the runtime DTO.
+- Browser-native parity is no longer speculative:
+  - current session runtime card is first-class in Studio
+  - bridge attach/detach + websocket transport are live
+  - voice, buddy, Kairos, dream, inbox delivery, and run interrupt all have API + BFF + UI entry points
+- Existing grids (Group, OASIS, Team Creator, TinyFish) remain extracted into their own service/route layers; TeamBot is the current focal refactor but the architectural discipline applies everywhere.
 
-2. Business domains are not isolated.
-- Chat, sessions, groups, OASIS, OpenClaw, and settings are coupled at route level.
+## Next Phases
 
-3. Persistence access is scattered.
-- `.env`, `users.json`, SQLite, and file storage are read/written directly across multiple handlers.
+1. **Modularize remaining hotspots** – split the still-large `mcp_teambot.py` and the TeamBot slice of `src/static/js/main.js` into smaller submodules without changing public contracts.
+2. **Deepen autonomous/runtime behavior** – Kairos/dream already persist and run on demand; the next step is a more durable proactive scheduler and richer remote viewer/editor behavior on top of the bridge socket.
+3. **Observability & recovery** – keep structured logging + request IDs (`logging_utils.py`) and extend tests for the runtime control plane (lease tracking, bridge transport, inbox delivery, ultrareview/ultraplan events, policy hooks, restart recovery).
 
-4. Cross-service contracts are implicit.
-- `front -> mainagent`, `front -> oasis`, `scheduler -> mainagent`, `agent -> mcp -> oasis` lack explicit client/service boundaries.
+## Runtime Areas to Watch
 
-## Target Architecture
-
-Use layered boundaries per service:
-
-- API layer: route + validation + response mapping only.
-- Service layer: business logic and orchestration.
-- Repository layer: storage access (`.env`, JSON, SQLite, filesystem).
-- Integration layer: MCP clients, external APIs, subprocess wrappers.
-
-## Migration Strategy
-
-### Phase 1 (safe extraction, no API changes)
-
-- Extract reusable auth utilities from `mainagent`.
-- Extract `.env` settings read/write/mask/filter logic from `mainagent`.
-- Keep route behavior and payload contracts unchanged.
-
-### Phase 2 (mainagent decomposition)
-
-- Split routes into modules: auth, chat, session, group, settings, system.
-- Introduce explicit services and repositories.
-
-### Phase 3 (front gateway slimming)
-
-- Keep `front.py` as Flask UI + auth session + proxy.
-- Move non-gateway business logic to `mainagent`/`oasis`.
-
-### Phase 4 (oasis decomposition)
-
-- Split `oasis/server.py` into topic/expert/workflow/openclaw modules.
-- Isolate subprocess and filesystem operations behind service/repository helpers.
-
-### Phase 5 (observability and hardening)
-
-- Add structured logging and request IDs.
-- Add integration tests for critical endpoints.
-- Add migration/rollback playbook for config and DB changes.
-
-## Acceptance Criteria
-
-- Existing frontend routes and behavior stay compatible.
-- No endpoint path changes in phases 1-2.
-- Refactored modules have clear ownership and low coupling.
-- Basic smoke tests pass for:
-  - login
-  - `/v1/chat/completions`
-  - sessions/history/status
-  - groups CRUD + messages
-  - settings read/write
-  - OASIS topics/workflows
-
-## Progress Snapshot
-
-- Phase 1 done:
-  - Auth helpers extracted to `src/user_auth.py`.
-  - `.env` settings logic extracted to `src/env_settings.py`.
-- Phase 2 done:
-  - Group chat endpoints and helpers extracted to `src/group_routes.py` and mounted via `app.include_router(...)`.
-  - Group domain split into route/service/model layers (`src/group_routes.py`, `src/group_service.py`, `src/group_models.py`).
-  - Group chat DB access moved to repository layer (`src/group_repository.py`), `group_service` now focuses on orchestration.
-  - OpenAI compatibility endpoints (`/v1/chat/completions`, `/v1/models`) extracted to `src/openai_routes.py`.
-  - OpenAI internals split into models/service layers (`src/openai_models.py`, `src/openai_service.py`), with `openai_routes.py` as thin adapter.
-  - OpenAI service orchestration split into focused internal methods (input parsing, non-stream runner, stream runner, cancel-repair).
-  - OpenAI runtime invocation context unified as `OpenAIExecutionContext`, reducing parameter fan-out between orchestrator and stream/non-stream executors.
-  - Session endpoints extracted to `src/session_routes.py` (`/sessions`, `/sessions_status`, `/session_history`, `/delete_session`, `/session_status`).
-  - Session domain split into route/service/model layers (`src/session_routes.py`, `src/session_service.py`, `src/session_models.py`).
-  - Checkpoint DB access began moving to repository layer (`src/checkpoint_repository.py`), currently used by session/group services.
-  - Shared bearer-token parsing extracted to `src/auth_utils.py`, reused by OpenAI/Group/Ops services to reduce duplicated auth branching.
-  - Session deletion flow no longer reaches into `agent` private state directly; it now uses explicit `TeamAgent.list_active_task_keys(...)`.
-  - Basic ops/auth endpoints extracted to `src/ops_routes.py` (`/tools`, `/login`, `/cancel`, `/tts`).
-  - Ops/auth domain split into route/service/model layers (`src/ops_routes.py`, `src/ops_service.py`, `src/ops_models.py`).
-  - Settings endpoints extracted to `src/settings_routes.py` (`/settings`, `/settings/full`, `/restart`).
-  - Settings domain split into route/service/model layers (`src/settings_routes.py`, `src/settings_service.py`, `src/settings_models.py`).
-  - System trigger endpoint extracted to `src/system_routes.py` (`/system_trigger`).
-  - System trigger domain split into route/service/model layers (`src/system_routes.py`, `src/system_service.py`, `src/system_models.py`).
-  - Session summary extraction logic unified in `src/session_summary.py` and reused by `mainagent` + group routes.
-  - Multimodal message construction extracted to `src/message_builder.py`.
-  - `src/mainagent.py` now focuses on app bootstrap, auth primitives, and router composition (177 lines, down from ~2000).
-  - Agent runtime state extracted to `src/agent_runtime_state.py` (task registry + thread state registry), reducing `TeamAgent` state-management coupling.
-  - OpenAI protocol conversion/encoding extracted to `src/openai_protocol.py`, with `openai_service` delegating message transform and response/chunk formatting.
-  - Shared logging bootstrap added in `src/logging_utils.py`, and main chain modules (`mainagent/group/system/user_auth`) switched from ad-hoc `print` to logger.
-- Phase 3 done:
-  - Frontend gateway route split: group proxy routes moved to `src/front_group_routes.py`, OASIS proxy routes moved to `src/front_oasis_routes.py`.
-  - Session proxy routes moved to `src/front_session_routes.py`, reducing `front.py` route density and keeping endpoint contracts unchanged.
-  - `front.py` kept as Flask UI + auth session + proxy with ~300 lines removed from route density.
-- Phase 4 done:
-  - OASIS OpenClaw CLI helpers extracted to `oasis/openclaw_cli.py` and reused by `oasis/server.py`.
-  - All OpenClaw routes (`/sessions/openclaw/*`, 14 endpoints) extracted to `oasis/openclaw_routes.py` using `APIRouter`.
-  - `oasis/server.py` reduced from 1803 to 876 lines, now focused on topic/expert/workflow domains.
-  - OpenClaw routes initialized via `init_openclaw_routes()` with explicit dependency injection.
-- Phase 5 done:
-  - Request ID propagation: `RequestIdMiddleware` in `mainagent.py` extracts/generates `X-Request-Id`, propagated via `contextvars` to all service-layer loggers.
-  - Log format updated to include `[req:%(request_id)s]` in every log line via `logging_utils.py` filter.
-  - Structured logging added to `openai_service`, `session_service`, `ops_service` (key operations: chat, login, cancel, session list/delete).
-  - Unit tests restored under `test/test_agent_runtime_state.py` and `test/test_openai_protocol.py`, and run through `pytest`.
-  - Repeatable integration coverage restored under `test/test_integration.py`, with browser smoke added under `test/browser/` for `/studio` tab switching and settings actions.
-  - Migration/rollback playbook: `docs/migration-playbook.md` with pre-checks, step-by-step migration, quick rollback, data recovery, and verification checklist.
+- TeamBot runtime store tables (`teambot_runtime.db`) must stay schema-compatible while we record new event/lease metadata, bridge sessions, memory state, and buddy/voice state.
+- `front/static/js` still contains a large TeamBot block; if it is split further, keep the current runtime DTO and `/proxy_teambot_*` routes stable.
+- `ports.md` and `docs/index.md` should reflect the new runtime proxies and TeamBot-specific endpoints so operators know where to look for the product parity flows.
