@@ -15,7 +15,7 @@ compatibility:
 argument-hint: "[RECOMMENDED] LLM_API_KEY, LLM_BASE_URL (auto-detected from OpenClaw/Antigravity, or configured via frontend wizard on first login). [MODEL] If LLM_MODEL is not provided, the frontend setup wizard will auto-detect available models. [OPTIONAL] TTS_MODEL/TTS_VOICE, STT_MODEL/WHISPER_MODEL, OPENCLAW_*, TINYFISH_*, TELEGRAM_BOT_TOKEN/QQ_APP_ID, PORT_*. [TUNNEL] Cloudflare Tunnel starts automatically with 'start' command for mobile access; PUBLIC_DOMAIN is set by tunnel.py."
 
 metadata:
-  version: "1.0.4"
+  version: "1.1.0"
   github: "https://github.com/BorisGuo6/TeamClaw"
   ports:
     agent: 51200
@@ -28,6 +28,7 @@ metadata:
     - "chatbot_whitelist"
   integrations:
     - "openclaw"
+    - "acpx"
     - "tinyfish"
     - "telegram"
     - "qq"
@@ -60,6 +61,7 @@ Read only the relevant docs:
 | Build or edit a Team | [docs/build_team.md](./docs/build_team.md) | [docs/example_team.md](./docs/example_team.md) |
 | Create or debug a workflow YAML | [docs/create_workflow.md](./docs/create_workflow.md) | [docs/example_team.md](./docs/example_team.md) |
 | Configure OpenClaw integration | [docs/openclaw-commands.md](./docs/openclaw-commands.md) | [docs/build_team.md](./docs/build_team.md) |
+| Configure or debug ACP / acpx (external agent communication) | [docs/runtime-reference.md](./docs/runtime-reference.md) | [docs/build_team.md](./docs/build_team.md), [docs/oasis-reference.md](./docs/oasis-reference.md) |
 | Configure TinyFish competitor monitoring | [docs/tinyfish-monitor.md](./docs/tinyfish-monitor.md) | [docs/runtime-reference.md](./docs/runtime-reference.md), [docs/repo-index.md](./docs/repo-index.md) |
 | Debug ports / service wiring / frontend proxy routes | [docs/ports.md](./docs/ports.md) | [docs/repo-index.md](./docs/repo-index.md) |
 | Refactor / deploy / rollback | [docs/migration-playbook.md](./docs/migration-playbook.md) | [docs/backend-refactor-plan.md](./docs/backend-refactor-plan.md), [docs/repo-index.md](./docs/repo-index.md) |
@@ -72,6 +74,7 @@ Before touching code, read [docs/repo-index.md](./docs/repo-index.md). It maps:
 - install and configuration scripts (`selfskill/scripts/run.*`, `configure.py`, `scripts/setup_apikey.*`)
 - frontend files (`src/static/js/main.js`, `src/static/css/style.css`, `src/templates/*.html`)
 - OASIS Town / GraphRAG files (`oasis/swarm_engine.py`, `oasis/graph_memory.py`, `oasis/forum.py`)
+- ACP exchange adapter (`src/acpx_adapter.py`, `src/group_service.py`)
 - Team / workflow data paths under `data/user_files/...`
 - OpenClaw, bots, tests, and verification commands
 
@@ -126,7 +129,7 @@ The simplest install — no questions asked, no manual config required:
 
 ```bash
 # Linux / macOS
-bash selfskill/scripts/run.sh setup
+bash selfskill/scripts/run.sh setup          # installs uv, venv, deps, and acpx (ACP plugin)
 bash selfskill/scripts/run.sh configure --init
 bash selfskill/scripts/run.sh start
 # → Open http://127.0.0.1:51209
@@ -136,11 +139,17 @@ bash selfskill/scripts/run.sh start
 
 ```powershell
 # Windows PowerShell
-powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup
+powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 setup   # installs uv, venv, deps, and acpx
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 configure --init
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 start
 # → Open http://127.0.0.1:51209
 ```
+
+The `setup` command automatically:
+1. Installs `uv` package manager if missing
+2. Creates a Python 3.11+ virtual environment
+3. Installs Python dependencies from `config/requirements.txt`
+4. **Installs `acpx` (ACP exchange plugin) via `npm install -g acpx@latest`** — used for group chat broadcasting and OASIS ExternalExpert communication with external AI agents (OpenClaw, Codex, Claude, Gemini, Aider)
 
 The `start` command automatically:
 1. Creates `config/.env` from template if missing

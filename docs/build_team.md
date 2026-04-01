@@ -61,6 +61,8 @@ Members (1):
 
 TeamClaw supports **3 types** of agents: Internal, OpenClaw, and External.
 
+External agents communicate via HTTP or the **Agent Client Protocol (ACP)** through the `acpx` CLI adapter. ACP supports tools like `openclaw`, `codex`, `claude`, `gemini`, and `aider`. `acpx` is automatically installed during `bash selfskill/scripts/run.sh setup`.
+
 ### 3.1 Internal Agent (Lightweight)
 
 > **关键概念区分**：

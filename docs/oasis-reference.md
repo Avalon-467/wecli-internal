@@ -71,7 +71,7 @@ This is why `GET /topics/{topic_id}` returns a living swarm payload rather than 
 | Direct LLM | `tag#temp#N` | No | local LLM | fast stateless expert rounds |
 | OASIS Session | `tag#oasis#id` | Yes | internal bot API | persistent expert memory across rounds |
 | Regular Agent Session | `Title#session_id` | Yes | internal bot API | reuse an existing agent session directly |
-| External API | `tag#ext#id` | Usually yes | external HTTP / OpenClaw | external runtimes and API-based experts |
+| External API | `tag#ext#id` | Usually yes | external HTTP / OpenClaw / ACP (acpx) | external runtimes and API-based experts |
 
 ### 1. Direct LLM
 
@@ -246,6 +246,16 @@ Important rules:
 - OpenClaw routing should keep `model` and `x-openclaw-session-key` aligned
 - if you are adding an OpenClaw agent to a Team, verify it exists first via `openclaw sessions`
 
+### ACP Exchange (acpx)
+
+External experts with tags like `openclaw`, `codex`, `claude`, `gemini`, or `aider` can communicate through the **Agent Client Protocol** via the `acpx` CLI adapter:
+
+- `src/acpx_adapter.py` provides a singleton `AcpxAdapter` class wrapping the `acpx` CLI binary
+- `oasis/experts.py` (`ExternalExpert`) uses ACP for pooled prompt communication with external agents
+- `src/group_service.py` uses ACP for broadcasting group chat messages to external AI agents
+- `acpx` is automatically installed during `bash selfskill/scripts/run.sh setup`
+- If `acpx` is not in PATH, the system falls back to HTTP-only communication for external experts
+
 Related docs:
 
 - [build_team.md](./build_team.md)
@@ -301,5 +311,6 @@ The current TeamClaw docs should treat this as the canonical Town entry, not the
 | Swarm graph never appears | verify `autogen_swarm=true`, then inspect `oasis/swarm_engine.py` and `oasis/graph_memory.py` |
 | ReportAgent answers look empty | verify the topic has graph memory, then inspect `/topics/{id}/report/ask` and GraphRAG provider config |
 | Expected Zep retrieval does not happen | check `ZEP_API_KEY`, `OASIS_GRAPHRAG_PROVIDER`, and fallback behavior in `config/.env.example` |
+| External expert ACP communication fails | verify `acpx` is installed (`which acpx`); if missing, run `npm install -g acpx@latest` or re-run `bash selfskill/scripts/run.sh setup` |
 
 For code-level debugging, inspect the OASIS files listed in [repo-index.md](./repo-index.md).

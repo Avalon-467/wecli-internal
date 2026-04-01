@@ -698,4 +698,4 @@ uv run scripts/cli.py -u Avalon_01 openclaw detail --name my_new_agent
 4. **匹配优先级**：按 `bindings` 数组顺序匹配，第一个匹配生效
 
 ---
-*文档版本：v2.5 | 更新时间：2026-03-26*
+*文档版本：v2.6 | 更新时间：2026-04-01*

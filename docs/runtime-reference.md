@@ -22,6 +22,7 @@ Persistence
     -> `data/user_files/{user_id}/` (profiles, policies, runtime artifacts, memory dirs, logs)
 Side systems
     -> `oasis/` (Town Mode, workflows, swarm engine)
+    -> `src/acpx_adapter.py` (ACP exchange with external AI agents via acpx CLI)
     -> TeamBot dream pipeline (`teambot_memory.py`) as the current browser-native autoDream layer
 ```
 

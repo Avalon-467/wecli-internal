@@ -143,7 +143,7 @@ Persona names follow a `tag#mode#identifier` convention.
 
 ### 4.2 External ACP Agents
 
-For external ACP agents (tag = `openclaw`, `codex`, etc.), additional fields are required:
+For external ACP agents (tag = `openclaw`, `codex`, `claude`, `gemini`, `aider`, etc.), additional fields are required:
 
 ```yaml
 - id: ext1
@@ -152,6 +152,8 @@ For external ACP agents (tag = `openclaw`, `codex`, etc.), additional fields are
   api_key: "****"
   model: "agent:my_agent"              # Supports session extension: agent:name or agent:name:session
 ```
+
+**ACP communication**: External agents with supported tags use the `acpx` CLI adapter (`src/acpx_adapter.py`) for Agent Client Protocol communication. `acpx` is auto-installed during `setup`. If `acpx` is not available, the system falls back to HTTP-only communication.
 
 **Key configuration requirements:**
 - **expert field**: Must use `tag#ext#id` format (tag can be openclaw, codex, etc.)

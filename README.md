@@ -157,6 +157,7 @@ It is designed for both:
 ## Why TeamClaw
 
 - **Team: unified multi-agent orchestration**: combine internal agents, OpenClaw agents, and external API agents into a single Team — with one-click import/export of complete Team configurations
+- **ACP-powered external agent communication**: use `acpx` (auto-installed during setup) to broadcast messages to external AI agents like OpenClaw, Codex, Claude, Gemini, and Aider through the Agent Client Protocol
 - **AI team builder built in**: use Team Creator to discover SOP pages, extract roles with TinyFish, and generate editable personas plus a DAG workflow
 - **OpenAI-compatible from day one**: expose a local `/v1/chat/completions` endpoint that works with standard clients and custom tools
 - **Claude-Code-style delegation inside TeamBot**: role-based subagents, persisted run/task state, plan/todo/verification primitives, approval-aware tool policy hooks, isolated/worktree child workspaces, stop/cancel support, and a frontend subagent plus policy panel
@@ -323,7 +324,7 @@ Clone https://github.com/BorisGuo6/TeamClaw.git，读取 SKILL.md，然后安装
 **Linux / macOS**
 
 ```bash
-bash selfskill/scripts/run.sh setup
+bash selfskill/scripts/run.sh setup          # 安装 uv、虚拟环境、依赖和 acpx（ACP 通信插件）
 bash selfskill/scripts/run.sh configure --init
 
 # 如果已经知道模型：
@@ -460,6 +461,7 @@ TeamClaw 把这些能力放进了同一个项目里：
 | **ReportAgent** | 追问“为什么这样预测”，返回带证据、watchouts 和置信度的解释 |
 | **Team 系统** | 公共 / 私有 Agent、人设、Workflow、Team 快照 |
 | **OpenClaw / 外部 Agent** | 接入外部运行时和 API 型 Agent |
+| **ACP 通信 (acpx)** | 通过 ACP 协议与外部 AI Agent（OpenClaw、Codex、Claude、Gemini、Aider）通信；`setup` 时自动安装 |
 | **多模态 I/O** | 图片、文件、语音输入、TTS、provider-aware 音频默认值 |
 | **Bot 集成** | Telegram / QQ |
 | **自动化** | 定时任务、长流程工作流执行 |

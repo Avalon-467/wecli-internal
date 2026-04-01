@@ -109,6 +109,7 @@ When the bug is "service does not start" or "route behaves unexpectedly", start 
 
 - `src/agent.py`
 - `src/agent_runtime_state.py`
+- `src/acpx_adapter.py`
 - `src/teambot_context.py`
 - `src/teambot_permission_context.py`
 - `src/teambot_policy.py`
@@ -177,6 +178,20 @@ For tool execution or tool exposure:
 - `src/mcp_teambot.py`
 - `src/mcp_telegram.py`
 - `src/mcp_llmapi.py`
+
+## ACP Exchange (acpx)
+
+For external AI agent communication via the Agent Client Protocol:
+
+| Path | Purpose |
+|---|---|
+| `src/acpx_adapter.py` | Singleton `AcpxAdapter` wrapping the `acpx` CLI; manages sessions and prompt execution |
+| `src/group_service.py` | Primary acpx consumer; `_send_to_acp_agent()` broadcasts group chat messages to ACP agents |
+| `oasis/experts.py` | `ExternalExpert` class uses ACP for pooled prompt communication with external agents |
+
+Known ACP tools (external AI agents): `openclaw`, `codex`, `claude`, `gemini`, `aider`.
+
+`acpx` is auto-installed during `bash selfskill/scripts/run.sh setup`. If missing, group chat ACP broadcasting and OASIS ExternalExpert ACP mode will be unavailable.
 
 ## Bot Integrations
 
