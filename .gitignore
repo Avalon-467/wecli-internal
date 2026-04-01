@@ -69,3 +69,4 @@ logs/
 .restart_flag
 
 .tunnel.pid
+/test-results
