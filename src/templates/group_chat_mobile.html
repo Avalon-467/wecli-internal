@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="/static/css/markdown-shared.css">
 <script src="/static/js/markdown-shared.js"></script>
 <script src="/static/js/tinyfish-live-shared.js"></script>
+<script src="/static/vendor/pretext.global.js?v=20260402-pretext"></script>
+<script src="/static/js/pretext_text_core.js?v=20260402-pretext"></script>
 <style>
   /* ── Reset & Variables ── */
   :root {
@@ -5931,8 +5933,17 @@ function showDiscussionOverview() {
   const barColors = ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16'];
   const evIconsMap = {start:'🚀',round:'📢',agent_call:'⏳',agent_done:'✅',conclude:'🏁',manual_post:'📝',if_branch:'🔀',post:'💬'};
 
-  const labelW = 110;
-  const chartW = 600;
+  const textLayout = (typeof window !== 'undefined' && window.TeamClawTextLayout) ? window.TeamClawTextLayout : null;
+  const overviewNames = rowKeys.map((key) => key === '__system__' ? t('oasis_system') : key);
+  const labelW = textLayout && typeof textLayout.measureLabelGutter === 'function'
+    ? textLayout.measureLabelGutter(overviewNames, {
+        font: '600 10px Arial',
+        lineHeight: 12,
+        minWidth: 108,
+        maxWidth: 176,
+        padding: 26,
+      })
+    : 110;
   const rowH = 42;
   const markerR = 7;
   const headerH = 30;
@@ -5942,6 +5953,8 @@ function showDiscussionOverview() {
   const niceStep = tickStep < 5 ? 5 : tickStep < 10 ? 10 : tickStep < 15 ? 15 : tickStep < 30 ? 30 : tickStep < 60 ? 60 : Math.ceil(tickStep/60)*60;
   const ticks = [];
   for (let tt = 0; tt <= maxTime + niceStep*0.5; tt += niceStep) ticks.push(tt);
+  const preferredViewportWidth = Math.max(520, Math.min(820, Math.round((window.innerWidth || 480) * 0.7)));
+  const chartW = Math.max(preferredViewportWidth, 360 + (allEvents.length * 16), ticks.length * 46);
 
   const tToX = (t) => (t / maxTime) * chartW;
 
