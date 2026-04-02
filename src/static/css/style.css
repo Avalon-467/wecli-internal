@@ -3338,6 +3338,50 @@ body.session-panel-resizing * {
 .file-preview-item .remove-btn { width: 16px; height: 16px; background: #ef4444; color: white; border: none; border-radius: 50%; font-size: 9px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; flex-shrink: 0; }
 .chat-file-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,0.15); font-size: 12px; margin-bottom: 4px; }
 /* Audio recording button */
+/* Main chat composer: narrow mobile — toolbar row + input row; desktop single row */
+.chat-composer-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+}
+.chat-composer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+.chat-composer-input-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.chat-composer-textarea-wrap {
+    flex: 1;
+    min-width: 0;
+}
+@media (min-width: 640px) {
+    .chat-composer-stack {
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 10px;
+    }
+    .chat-composer-toolbar {
+        flex-wrap: nowrap;
+        width: auto;
+        flex-shrink: 0;
+    }
+    .chat-composer-input-row {
+        flex: 1;
+        width: auto;
+        min-width: 0;
+    }
+}
+
 .workflow-add-btn { cursor: pointer; color: #5b21b6; transition: all 0.2s; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 4px; height: 42px; padding: 0 12px; border-radius: 10px; border: 2px solid #c4b5fd; background: linear-gradient(135deg, #f5f3ff, #ede9fe); font-size: 14px; line-height: 1; white-space: nowrap; }
 .workflow-add-btn .wf-icon { font-size: 18px; line-height: 1; }
 .workflow-add-btn .wf-label { font-size: 13px; font-weight: 700; color: #6d28d9; line-height: 1; }

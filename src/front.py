@@ -4,6 +4,7 @@ import hashlib
 import requests
 import os
 import json
+from urllib.parse import urljoin, urlparse
 from dotenv import load_dotenv
 from env_settings import read_env_all, write_env_settings
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
@@ -457,6 +458,17 @@ def _read_saved_openclaw_runtime_config():
         "api_url": (settings.get("OPENCLAW_API_URL") or os.getenv("OPENCLAW_API_URL") or "").strip(),
         "api_key": gateway_token or api_key,
     }
+
+
+def _normalize_openclaw_chat_url(api_url: str) -> str:
+    """Point OPENCLAW_API_URL at /v1/chat/completions when only the gateway root was set."""
+    u = (api_url or "").strip().rstrip("/")
+    if not u:
+        return ""
+    path = (urlparse(u).path or "").lower()
+    if "chat/completions" in path:
+        return u
+    return urljoin(u + "/", "v1/chat/completions").rstrip("/")
 
 
 def _resolve_teamclaw_llm_config(data: dict | None):
@@ -1791,11 +1803,10 @@ def proxy_openclaw_remove():
 
 @app.route("/proxy_openclaw_chat", methods=["POST", "OPTIONS"])
 def proxy_openclaw_chat():
-    """Proxy chat completions to OpenClaw gateway.
-    
-    Forwards OpenAI-compatible chat requests to the OpenClaw gateway,
-    allowing the frontend to chat directly with OpenClaw agents.
-    The model field should be 'agent:<agent_name>'.
+    """Proxy chat completions to OpenClaw gateway (HTTP OpenAI-compatible).
+
+    This path does not use acpx; it POSTs the same JSON body to OPENCLAW_API_URL.
+    The model field should be 'agent:<agent_name>' (see main.js isOpenClawChat).
     """
     if request.method == "OPTIONS":
         resp = Response("", status=204)
@@ -1805,20 +1816,24 @@ def proxy_openclaw_chat():
         return resp
 
     runtime_config = _read_saved_openclaw_runtime_config()
-    openclaw_api_url = runtime_config["api_url"]
+    openclaw_api_url = _normalize_openclaw_chat_url(runtime_config["api_url"])
     openclaw_api_key = runtime_config["api_key"]
 
     if not openclaw_api_url:
         return jsonify({"error": "OPENCLAW_API_URL not configured"}), 503
 
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid or empty JSON body"}), 400
+
     try:
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Accept": "text/event-stream, application/json"}
         if openclaw_api_key:
             headers["Authorization"] = f"Bearer {openclaw_api_key}"
 
         r = requests.post(
             openclaw_api_url,
-            json=request.get_json(silent=True),
+            json=body,
             headers=headers,
             stream=True,
             timeout=120,
