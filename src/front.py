@@ -4,6 +4,8 @@ import hashlib
 import requests
 import os
 import json
+from pathlib import Path
+from typing import Any
 from dotenv import load_dotenv
 from env_settings import read_env_all, write_env_settings
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
@@ -30,6 +32,7 @@ from team_creator_service import (
     build_team_zip,
     build_team_creator_download_name,
     create_job,
+    distill_colleague_skill_artifacts,
     get_job,
     import_colleague_skill,
     import_mentor_skill,
@@ -1011,6 +1014,76 @@ def team_creator_presets():
     return jsonify({"ok": True, "presets": presets, "count": len(presets)})
 
 
+def _resolve_team_creator_import_path(raw_path: str) -> Path:
+    value = str(raw_path or "").strip()
+    if not value:
+        raise ValueError("import path is required")
+    candidate = Path(os.path.expanduser(value))
+    if not candidate.is_absolute():
+        candidate = (Path(root_dir) / candidate).resolve()
+    else:
+        candidate = candidate.resolve()
+    return candidate
+
+
+def _read_team_creator_import_text(raw_path: str, label: str) -> str:
+    path = _resolve_team_creator_import_path(raw_path)
+    if not path.is_file():
+        raise ValueError(f"{label} not found: {raw_path}")
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _read_team_creator_import_json(raw_path: str, label: str) -> dict:
+    try:
+        parsed = json.loads(_read_team_creator_import_text(raw_path, label))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{label} is not valid JSON: {raw_path}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{label} must contain a JSON object: {raw_path}")
+    return parsed
+
+
+def _load_colleague_import_from_paths(
+    *,
+    colleague_dir_path: str = "",
+    meta_path: str = "",
+    persona_path: str = "",
+    work_path: str = "",
+) -> tuple[dict, str, str]:
+    base_dir: Path | None = None
+    if str(colleague_dir_path or "").strip():
+        base_dir = _resolve_team_creator_import_path(colleague_dir_path)
+        if not base_dir.is_dir():
+            raise ValueError(f"colleague directory not found: {colleague_dir_path}")
+
+    resolved_meta_path = meta_path or (str(base_dir / "meta.json") if base_dir else "")
+    resolved_persona_path = persona_path or (str(base_dir / "persona.md") if base_dir else "")
+    resolved_work_path = work_path or (str(base_dir / "work.md") if base_dir else "")
+
+    meta_json = _read_team_creator_import_json(resolved_meta_path, "meta.json")
+    persona_md = _read_team_creator_import_text(resolved_persona_path, "persona.md")
+    work_md = ""
+    if str(resolved_work_path or "").strip():
+        try:
+            work_md = _read_team_creator_import_text(resolved_work_path, "work.md")
+        except ValueError:
+            if not base_dir:
+                raise
+    return meta_json, persona_md, work_md
+
+
+def _load_mentor_import_from_paths(
+    *,
+    mentor_json_path: str = "",
+    skill_md_path: str = "",
+) -> tuple[dict, str]:
+    mentor_json = _read_team_creator_import_json(mentor_json_path, "mentor_json")
+    skill_md = ""
+    if str(skill_md_path or "").strip():
+        skill_md = _read_team_creator_import_text(skill_md_path, "skill_md")
+    return mentor_json, skill_md
+
+
 @app.route("/api/team-creator/import-colleague", methods=["POST"])
 def team_creator_import_colleague():
     """Import a colleague-skill output (meta.json + persona.md + work.md) into Team Creator.
@@ -1030,6 +1103,10 @@ def team_creator_import_colleague():
             meta_json = body.get("meta_json") or {}
             persona_md = str(body.get("persona_md") or "").strip()
             work_md = str(body.get("work_md") or "").strip()
+            colleague_dir_path = str(body.get("colleague_dir_path") or "").strip()
+            meta_path = str(body.get("meta_path") or "").strip()
+            persona_path = str(body.get("persona_path") or "").strip()
+            work_path = str(body.get("work_path") or "").strip()
             team_name = str(body.get("team_name") or "").strip()
             task_description = str(body.get("task_description") or "").strip()
         else:
@@ -1047,8 +1124,26 @@ def team_creator_import_colleague():
 
             persona_md = persona_file.read().decode("utf-8") if persona_file else request.form.get("persona_md", "")
             work_md = work_file.read().decode("utf-8") if work_file else request.form.get("work_md", "")
+            colleague_dir_path = request.form.get("colleague_dir_path", "")
+            meta_path = request.form.get("meta_path", "")
+            persona_path = request.form.get("persona_path", "")
+            work_path = request.form.get("work_path", "")
             team_name = request.form.get("team_name", "")
             task_description = request.form.get("task_description", "")
+
+        if colleague_dir_path or meta_path or persona_path or work_path:
+            loaded_meta_json, loaded_persona_md, loaded_work_md = _load_colleague_import_from_paths(
+                colleague_dir_path=colleague_dir_path,
+                meta_path=meta_path,
+                persona_path=persona_path,
+                work_path=work_path,
+            )
+            if not meta_json:
+                meta_json = loaded_meta_json
+            if not persona_md:
+                persona_md = loaded_persona_md
+            if not work_md:
+                work_md = loaded_work_md
 
         if not meta_json:
             return jsonify({"ok": False, "error": "meta_json is required"}), 400
@@ -1093,6 +1188,8 @@ def team_creator_import_mentor():
             body = request.get_json(silent=True) or {}
             mentor_json = body.get("mentor_json") or {}
             skill_md = str(body.get("skill_md") or "").strip()
+            mentor_json_path = str(body.get("mentor_json_path") or "").strip()
+            skill_md_path = str(body.get("skill_md_path") or "").strip()
             team_name = str(body.get("team_name") or "").strip()
             task_description = str(body.get("task_description") or "").strip()
         else:
@@ -1107,8 +1204,20 @@ def team_creator_import_mentor():
                 mentor_json = _json.loads(raw) if isinstance(raw, str) else raw
 
             skill_md = skill_file.read().decode("utf-8") if skill_file else request.form.get("skill_md", "")
+            mentor_json_path = request.form.get("mentor_json_path", "")
+            skill_md_path = request.form.get("skill_md_path", "")
             team_name = request.form.get("team_name", "")
             task_description = request.form.get("task_description", "")
+
+        if mentor_json_path or skill_md_path:
+            loaded_mentor_json, loaded_skill_md = _load_mentor_import_from_paths(
+                mentor_json_path=mentor_json_path,
+                skill_md_path=skill_md_path,
+            )
+            if not mentor_json:
+                mentor_json = loaded_mentor_json
+            if not skill_md:
+                skill_md = loaded_skill_md
 
         if not mentor_json:
             return jsonify({"ok": False, "error": "mentor_json is required"}), 400
@@ -1207,6 +1316,9 @@ def team_creator_feishu_collect():
       - personality_tags: list[str] (optional)
       - culture_tags: list[str] (optional)
       - impression: string (optional)
+      - auto_distill: bool (optional)
+      - auto_import: bool (optional; implies auto_distill)
+      - team_name / task_description: string (optional, used when auto_import=true)
     """
     from skill_import_tools import feishu_collect_user_messages, feishu_messages_to_colleague_meta
 
@@ -1221,6 +1333,8 @@ def team_creator_feishu_collect():
         return jsonify({"ok": False, "error": "target_name is required"}), 400
 
     msg_limit = min(int(body.get("msg_limit") or 500), 5000)
+    auto_import = bool(body.get("auto_import"))
+    auto_distill = bool(body.get("auto_distill")) or auto_import
 
     try:
         messages_text = feishu_collect_user_messages(
@@ -1243,13 +1357,55 @@ def team_creator_feishu_collect():
             impression=str(body.get("impression") or ""),
         )
 
-        return jsonify({
+        result: dict[str, Any] = {
             "ok": True,
             "meta_json": meta_json,
             "messages_text": messages_text,
             "messages_length": len(messages_text),
             "hint": "Use the returned meta_json + an LLM-generated persona.md with /api/team-creator/import-colleague",
-        })
+        }
+
+        if auto_distill:
+            distilled = distill_colleague_skill_artifacts(meta_json=meta_json, messages_text=messages_text)
+            tags = meta_json.setdefault("tags", {})
+            tags["personality"] = list(dict.fromkeys([
+                *(tags.get("personality") or []),
+                *(distilled.get("personality_tags") or []),
+            ]))
+            tags["culture"] = list(dict.fromkeys([
+                *(tags.get("culture") or []),
+                *(distilled.get("culture_tags") or []),
+            ]))
+            if not str(meta_json.get("impression") or "").strip():
+                meta_json["impression"] = distilled.get("impression") or ""
+
+            result["meta_json"] = meta_json
+            result["persona_md"] = distilled.get("persona_md") or ""
+            result["work_md"] = distilled.get("work_md") or ""
+            result["distillation"] = {
+                "personality_tags": tags.get("personality") or [],
+                "culture_tags": tags.get("culture") or [],
+                "impression": str(meta_json.get("impression") or ""),
+                "evidence_summary": str(distilled.get("evidence_summary") or ""),
+            }
+            result["hint"] = "persona.md / work.md generated and ready for import"
+
+        if auto_import:
+            team_name = str(body.get("team_name") or "").strip()
+            task_description = str(body.get("task_description") or "").strip()
+            team_config = import_colleague_skill(
+                meta_json=meta_json,
+                persona_md=str(result.get("persona_md") or ""),
+                work_md=str(result.get("work_md") or ""),
+                team_name=team_name,
+                task_description=task_description,
+            )
+            result["team_config"] = team_config
+            result["summary"] = team_config.get("summary")
+            result["auto_imported"] = True
+            result["hint"] = "Collected, distilled, and imported into Team Creator"
+
+        return jsonify(result)
 
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
