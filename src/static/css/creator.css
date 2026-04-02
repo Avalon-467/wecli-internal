@@ -1874,10 +1874,10 @@ a {
 .builder-dag-inner .fg-node .fg-name {
     font-weight: 700;
     color: var(--creator-text);
-    white-space: nowrap;
+    white-space: pre-line;
     overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 124px;
+    line-height: 1.18;
+    max-width: none;
 }
 
 .builder-dag-inner .fg-node .fg-tag {
@@ -1887,6 +1887,7 @@ a {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: none;
 }
 
 /* Port dots */

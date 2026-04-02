@@ -2957,10 +2957,32 @@
             support: '🛡️', testing: '🧪',
         };
 
+        function getCreatorTextLayout() {
+            if (typeof window === 'undefined') return null;
+            return window.TeamClawTextLayout || null;
+        }
+
+        function getDagNodeLabel(node) {
+            var fallback = String((node && (node.name || node.role_name || node.tag)) || 'Untitled');
+            return compactText(fallback) || 'Untitled';
+        }
+
+        function getDagNodeTagLabel(node) {
+            if (!node) return 'expert';
+            if (node.type === 'manual') {
+                if (node.author === 'begin') return 'begin boundary';
+                if (node.author === 'bend') return 'end boundary';
+                return String(node.author || 'manual');
+            }
+            return String(node.tag || 'expert');
+        }
+
         function buildFallbackGraphLayout(experts, roles) {
-            var NW = 150, NH = 54, HGAP = 70, VGAP = 26, PAD = 30;
+            var HGAP = 74, VGAP = 26, PAD = 30;
             var nameToIdx = {};
+            var metricsByIdx = {};
             experts.forEach(function (e, i) { nameToIdx[e.name] = i; });
+            experts.forEach(function (e, i) { metricsByIdx[i] = getDagNodeMetrics(e); });
             var adj = {};
             var inDeg = {};
             experts.forEach(function (_, i) { adj[i] = []; inDeg[i] = 0; });
@@ -3004,24 +3026,38 @@
 
             var nodes = [];
             var cx = PAD;
-            var maxBottom = PAD;
+            var maxBottom = PAD, widestCol = 0;
             columns.forEach(function (col) {
+                var colWidth = 0;
+                col.forEach(function (idx) {
+                    colWidth = Math.max(colWidth, (metricsByIdx[idx] && metricsByIdx[idx].w) || 150);
+                });
+                widestCol = Math.max(widestCol, colWidth);
                 var startY = PAD;
                 col.forEach(function (idx, rowIdx) {
                     var e = experts[idx];
-                    var ny = startY + rowIdx * (NH + VGAP);
+                    var metrics = metricsByIdx[idx] || getDagNodeMetrics(e);
+                    var ny = startY;
                     nodes.push({
-                        id: idx, x: cx, y: ny, w: NW, h: NH,
+                        id: idx,
+                        x: cx + Math.round((colWidth - metrics.w) / 2),
+                        y: ny,
+                        w: metrics.w,
+                        h: metrics.h,
                         name: e.name, tag: e.tag, persona: e.persona || '',
                         temperature: e.temperature, source: e.source || '',
                         matched_preset: e.matched_preset || '',
+                        displayNameText: metrics.displayNameText,
+                        displayTagText: metrics.displayTagText,
+                        infoWidth: metrics.infoWidth,
                     });
-                    maxBottom = Math.max(maxBottom, ny + NH);
+                    maxBottom = Math.max(maxBottom, ny + metrics.h);
+                    startY += metrics.h + VGAP;
                 });
-                cx += NW + HGAP;
+                cx += colWidth + HGAP;
             });
 
-            if (maxBottom > PAD + NH) {
+            if (maxBottom > PAD + 54) {
                 var centerY = (maxBottom + PAD) / 2;
                 var colMap = {};
                 nodes.forEach(function (n) { if (!colMap[n.x]) colMap[n.x] = []; colMap[n.x].push(n); });
@@ -3042,14 +3078,52 @@
 
             var totalW = PAD, totalH = PAD;
             nodes.forEach(function (n) { totalW = Math.max(totalW, n.x + n.w + PAD); totalH = Math.max(totalH, n.y + n.h + PAD); });
+            totalW = Math.max(totalW, PAD + widestCol + PAD);
             return { width: totalW, height: totalH, nodes: nodes, edges: edges, conditionalEdges: [], selectorEdges: [] };
         }
 
         function getDagNodeMetrics(node) {
-            if (node && node.type === 'manual') return { w: 146, h: 70 };
-            if (node && node.isSelector) return { w: 192, h: 92 };
-            if (node && node.tag === 'all') return { w: 184, h: 86 };
-            return { w: 174, h: 84 };
+            var textLayout = getCreatorTextLayout();
+            var label = getDagNodeLabel(node);
+            var tagLabel = getDagNodeTagLabel(node);
+            var typeConfig = node && node.type === 'manual'
+                ? { minW: 146, maxW: 182, minH: 70, nameWidth: 118, maxLines: 1 }
+                : node && node.isSelector
+                    ? { minW: 192, maxW: 248, minH: 92, nameWidth: 166, maxLines: 2 }
+                    : node && node.tag === 'all'
+                        ? { minW: 184, maxW: 232, minH: 86, nameWidth: 154, maxLines: 2 }
+                        : { minW: 174, maxW: 224, minH: 84, nameWidth: 148, maxLines: 2 };
+            if (!textLayout || typeof textLayout.measureDisplay !== 'function') {
+                return {
+                    w: typeConfig.minW,
+                    h: typeConfig.minH,
+                    displayNameText: label,
+                    displayTagText: tagLabel,
+                    infoWidth: typeConfig.nameWidth,
+                };
+            }
+            var nameMeasure = textLayout.measureDisplay(label, {
+                font: '700 13px Arial',
+                lineHeight: 16,
+                maxWidth: typeConfig.nameWidth,
+                maxLines: typeConfig.maxLines,
+                suffix: '…',
+            });
+            var tagMeasure = textLayout.fitSingleLine(tagLabel, typeConfig.nameWidth, {
+                font: '10px Menlo',
+                lineHeight: 12,
+                suffix: '…',
+            });
+            var contentWidth = Math.max(Math.ceil(nameMeasure.width), Math.ceil(tagMeasure.width));
+            var w = Math.max(typeConfig.minW, Math.min(typeConfig.maxW, contentWidth + 58));
+            var infoWidth = Math.max(94, w - 58);
+            return {
+                w: Math.round(w),
+                h: Math.round(Math.max(typeConfig.minH, 44 + Math.ceil(nameMeasure.height) + 12)),
+                displayNameText: (nameMeasure.lines || [nameMeasure.text || label]).join('\n'),
+                displayTagText: tagMeasure.text || tagLabel,
+                infoWidth: infoWidth,
+            };
         }
 
         function buildWorkflowLayout(config) {
@@ -3057,12 +3131,15 @@
             if (workflowLayout && Array.isArray(workflowLayout.nodes) && workflowLayout.nodes.length) {
                 var nodes = workflowLayout.nodes.map(function (node) {
                     var metrics = getDagNodeMetrics(node || {});
-                    var normalizedNode = {};
-                    Object.keys(node || {}).forEach(function (key) { normalizedNode[key] = node[key]; });
-                    normalizedNode.w = metrics.w;
-                    normalizedNode.h = metrics.h;
-                    return normalizedNode;
-                });
+                var normalizedNode = {};
+                Object.keys(node || {}).forEach(function (key) { normalizedNode[key] = node[key]; });
+                normalizedNode.w = metrics.w;
+                normalizedNode.h = metrics.h;
+                normalizedNode.displayNameText = metrics.displayNameText;
+                normalizedNode.displayTagText = metrics.displayTagText;
+                normalizedNode.infoWidth = metrics.infoWidth;
+                return normalizedNode;
+            });
 
                 var totalW = 40;
                 var totalH = 40;
@@ -3111,8 +3188,16 @@
         }
 
         function edgeLabelSvg(x, y, text, kind) {
-            var label = String(text || '');
-            var width = Math.max(34, label.length * 7 + 16);
+            var textLayout = getCreatorTextLayout();
+            var measurement = textLayout && typeof textLayout.fitSingleLine === 'function'
+                ? textLayout.fitSingleLine(text || '', 150, {
+                    font: '600 11px Arial',
+                    lineHeight: 14,
+                    suffix: '…',
+                })
+                : { text: String(text || ''), width: Math.max(18, String(text || '').length * 7) };
+            var label = String(measurement.text || text || '');
+            var width = Math.max(34, Math.ceil(measurement.width || 0) + 16);
             var left = Math.round(x - width / 2);
             var top = Math.round(y - 11);
             return '<g class="fg-edge-label fg-edge-label-' + kind + '" transform="translate(' + left + ',' + top + ')">' +
@@ -3203,6 +3288,9 @@
                 var tagLabel = isManual
                     ? (node.author === 'begin' ? 'begin boundary' : (node.author === 'bend' ? 'end boundary' : (node.author || 'manual')))
                     : (node.tag || 'expert');
+                var displayNameText = node.displayNameText || node.name;
+                var displayTagText = node.displayTagText || tagLabel;
+                var infoWidth = node.infoWidth || Math.max(94, node.w - 58);
                 var nodeClass = 'fg-node' +
                     (isManual ? ' fg-node-manual' : '') +
                     (isSelector ? ' fg-node-selector' : '') +
@@ -3216,7 +3304,7 @@
                     '<div class="' + nodeClass + '" style="left:' + node.x + 'px;top:' + node.y + 'px;width:' + node.w + 'px;height:' + node.h + 'px;">' +
                         '<div class="fg-port port-in"></div>' +
                         '<span class="fg-emoji">' + emoji + '</span>' +
-                        '<div class="fg-info"><div class="fg-name">' + escapeHtml(node.name) + '</div><div class="fg-tag">' + escapeHtml(tagLabel) + '</div></div>' +
+                        '<div class="fg-info" style="max-width:' + infoWidth + 'px;"><div class="fg-name" style="max-width:' + infoWidth + 'px;">' + escapeHtml(displayNameText) + '</div><div class="fg-tag" style="max-width:' + infoWidth + 'px;">' + escapeHtml(displayTagText) + '</div></div>' +
                         badgeHtml +
                         '<div class="fg-port port-out"></div>' +
                         '<div class="fg-tooltip">' +
@@ -3989,7 +4077,7 @@
             loadTinyfishStatus();
         }
 
-        return { init: init, refreshI18n: refreshI18n };
+        return { init: init, refreshI18n: refreshI18n, getDagNodeMetrics: getDagNodeMetrics };
     })();
 
     // ─── Bootstrap ───────────────────────────────────

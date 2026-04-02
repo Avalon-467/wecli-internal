@@ -7624,6 +7624,11 @@ function clampOasisSwarmNumber(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 
+function getTeamClawTextLayout() {
+    if (typeof window === 'undefined') return null;
+    return window.TeamClawTextLayout || null;
+}
+
 function oasisSwarmStableHash(value) {
     return Array.from(String(value || '')).reduce((acc, ch) => ((acc * 33) + ch.charCodeAt(0)) >>> 0, 5381);
 }
@@ -7669,19 +7674,39 @@ function buildOasisSwarmNodeMetrics(node) {
             : node.type === 'agent'
                 ? { radius: 13.4, maxUnits: 11.3, labelFontSize: 10.2, minLabelWidth: 50, maxLabelWidth: 120, labelGap: 13 }
                 : { radius: 12.4, maxUnits: 10.4, labelFontSize: 9.8, minLabelWidth: 46, maxLabelWidth: 112, labelGap: 12 };
-    const labelText = truncateOasisSwarmLabelText(node.label, typeConfig.maxUnits);
-    const labelUnits = measureOasisSwarmTextUnits(labelText);
-    const labelWidth = Math.round(clampOasisSwarmNumber(18 + (labelUnits * 7.1), typeConfig.minLabelWidth, typeConfig.maxLabelWidth));
-    const labelHeight = Math.round(typeConfig.labelFontSize + 10);
+    const textLayout = getTeamClawTextLayout();
+    const labelLineHeight = Math.round(typeConfig.labelFontSize + 4);
+    let labelLines = [truncateOasisSwarmLabelText(node.label, typeConfig.maxUnits)];
+    let labelText = labelLines[0];
+    let labelWidth = Math.round(clampOasisSwarmNumber(18 + (measureOasisSwarmTextUnits(labelText) * 7.1), typeConfig.minLabelWidth, typeConfig.maxLabelWidth));
+    let labelHeight = Math.round(typeConfig.labelFontSize + 10);
+    let labelLineCount = 1;
+    if (textLayout && typeof textLayout.measureDisplay === 'function') {
+        const measured = textLayout.measureDisplay(node.label || 'Untitled', {
+            font: `700 ${typeConfig.labelFontSize}px Arial`,
+            lineHeight: labelLineHeight,
+            maxWidth: Math.max(typeConfig.minLabelWidth, typeConfig.maxLabelWidth - 8),
+            maxLines: node.type === 'agent' ? 1 : 2,
+            suffix: '…',
+        });
+        labelLines = measured.lines && measured.lines.length ? measured.lines : [measured.text || 'Untitled'];
+        labelText = measured.text || 'Untitled';
+        labelWidth = Math.round(clampOasisSwarmNumber(Math.ceil(measured.width) + 18, typeConfig.minLabelWidth, typeConfig.maxLabelWidth));
+        labelHeight = Math.round(Math.max(labelLineHeight, Math.ceil(measured.height) + 4));
+        labelLineCount = Math.max(1, measured.lineCount || labelLines.length || 1);
+    }
     const boxWidth = Math.round((typeConfig.radius * 2) + typeConfig.labelGap + labelWidth + 28);
     const boxHeight = Math.round(Math.max((typeConfig.radius * 2) + 18, labelHeight + 14));
     const collisionRadius = Math.sqrt(((boxWidth / 2) ** 2) + ((boxHeight / 2) ** 2)) + 14;
     return {
         ...node,
         labelText,
-        labelUnits,
+        labelLines,
+        labelUnits: measureOasisSwarmTextUnits(labelText),
         labelWidth,
         labelHeight,
+        labelLineHeight,
+        labelLineCount,
         labelFontSize: typeConfig.labelFontSize,
         baseRadius: typeConfig.radius,
         labelGap: typeConfig.labelGap,
@@ -7990,9 +8015,14 @@ function buildOasisSwarmNodeSvg(node, selected, muted) {
     const opacity = muted ? 0.28 : 1;
     const shadowId = selected ? 'oasisSwarmGlow' : 'oasisSwarmShadow';
     const labelX = node.x + (node.labelOffsetX || (radius + 12));
-    const labelY = node.y + ((node.labelFontSize || 10) * 0.34);
+    const labelLineHeight = node.labelLineHeight || Math.round((node.labelFontSize || 10) + 4);
+    const labelY = node.y - (((node.labelHeight || labelLineHeight) - labelLineHeight) / 2) + ((node.labelFontSize || 10) * 0.34);
     const labelFill = selected ? '#fff6bf' : '#fff1e8';
     const labelStroke = selected ? 'rgba(92,68,10,0.92)' : 'rgba(8,12,26,0.9)';
+    const textLayout = getTeamClawTextLayout();
+    const labelMarkup = textLayout && typeof textLayout.renderSvgTspans === 'function'
+        ? textLayout.renderSvgTspans(node.labelLines || [node.labelText || node.label || ''], labelX, labelY, labelLineHeight, escapeHtml)
+        : escapeHtml(node.labelText || node.label || '');
     const badge = node.badgeValue
         ? `<g opacity="${opacity}">
             <circle cx="${node.x + (radius * 0.7)}" cy="${node.y - (radius * 0.74)}" r="${node.badgeRadius || 8.5}" fill="#111827" stroke="#fff1e8" stroke-width="1.4"></circle>
@@ -8008,7 +8038,7 @@ function buildOasisSwarmNodeSvg(node, selected, muted) {
             ${selectedHalo}
             <circle cx="${node.x}" cy="${node.y}" r="${radius + 1.4}" fill="rgba(255,255,255,0.04)" stroke="${outlineStroke}" stroke-width="${selected ? 2.4 : 1.4}"></circle>
             <circle cx="${node.x}" cy="${node.y}" r="${radius}" fill="${node.fill}" stroke="${node.stroke}" stroke-width="${selected ? 2.7 : 2.1}" filter="url(#${shadowId})"></circle>
-            <text x="${labelX}" y="${labelY}" text-anchor="start" font-size="${node.labelFontSize || 10}" font-weight="${selected ? 700 : 600}" fill="${labelFill}" stroke="${labelStroke}" stroke-width="2.6" paint-order="stroke fill" stroke-linejoin="round">${escapeHtml(node.labelText || node.label || '')}</text>
+            <text text-anchor="start" font-size="${node.labelFontSize || 10}" font-weight="${selected ? 700 : 600}" fill="${labelFill}" stroke="${labelStroke}" stroke-width="2.6" paint-order="stroke fill" stroke-linejoin="round">${labelMarkup}</text>
             ${badge}
         </g>
     `;
@@ -8026,12 +8056,16 @@ function buildOasisSwarmEdgeSvg(edge, graphState, muted, selected) {
     const labelY = ctrlY - 8;
     const stroke = selected ? '#f9c74f' : '#c2c3c7';
     const strokeWidth = selected ? (2.6 + (edge.weight || 0.5) * 2.4) : (1.2 + (edge.weight || 0.5) * 1.9);
+    const textLayout = getTeamClawTextLayout();
+    const edgeLabel = textLayout && typeof textLayout.fitSingleLine === 'function'
+        ? textLayout.fitSingleLine(edge.label || '', 118, { font: '600 8px Arial', lineHeight: 10, suffix: '…' }).text
+        : (edge.label || '').slice(0, 18);
     return `
         <g opacity="${opacity}">
             <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" marker-end="url(#oasisSwarmArrow)"></path>
             <path data-swarm-edge="${escapeHtml(edge.id)}" d="${path}" fill="none" stroke="transparent" stroke-width="18" onclick="selectOasisSwarmEdge('${escapeHtml(edge.id)}')"></path>
             ${oasisSwarmEdgeLabelsVisible
-                ? `<text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="8" fill="#fff1e8">${escapeHtml((edge.label || '').slice(0, 18))}</text>`
+                ? `<text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="8" fill="#fff1e8">${escapeHtml(edgeLabel)}</text>`
                 : ''}
         </g>
     `;
@@ -8516,9 +8550,17 @@ function showDiscussionOverview() {
     const barColors = ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16'];
     const evIcons = {start:'🚀',round:'📢',agent_call:'⏳',agent_done:'✅',conclude:'🏁',manual_post:'📝',if_branch:'🔀',post:'💬'};
 
-    // Layout constants
-    const labelW = 130;    // left label column width
-    const chartW = 700;    // timeline chart width (scrollable)
+    const textLayout = getTeamClawTextLayout();
+    const overviewNames = rowKeys.map((key) => key === '__system__' ? (currentLang === 'zh-CN' ? '系统' : 'System') : key);
+    const labelW = textLayout && typeof textLayout.measureLabelGutter === 'function'
+        ? textLayout.measureLabelGutter(overviewNames, {
+            font: '600 10px Arial',
+            lineHeight: 12,
+            minWidth: 118,
+            maxWidth: 196,
+            padding: 28,
+        })
+        : 130;
     const rowH = 42;       // row height
     const markerR = 7;     // event marker radius
     const headerH = 30;    // time axis header height
@@ -8529,6 +8571,8 @@ function showDiscussionOverview() {
     const niceStep = tickStep < 5 ? 5 : tickStep < 10 ? 10 : tickStep < 15 ? 15 : tickStep < 30 ? 30 : tickStep < 60 ? 60 : Math.ceil(tickStep/60)*60;
     const ticks = [];
     for (let t = 0; t <= maxTime + niceStep*0.5; t += niceStep) ticks.push(t);
+    const preferredViewportWidth = Math.max(620, Math.min(960, Math.round((window.innerWidth || 1280) * 0.58)));
+    const chartW = Math.max(preferredViewportWidth, 420 + (allEvents.length * 18), ticks.length * 52);
 
     const tToX = (t) => (t / maxTime) * chartW;
 

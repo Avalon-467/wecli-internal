@@ -185,3 +185,64 @@ test('team creator can collect Feishu data and auto-import a colleague', async (
   await expect(page.locator('#builder-status-text')).toContainText('张三');
   expect(pageErrors).toEqual([]);
 });
+
+test('team creator dag uses pretext-driven sizing for long mentor names', async ({ page }) => {
+  const calls = { arxiv: 0, feishu: 0, lastArxivPayload: null };
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await stubCreatorNetwork(page, calls, {
+    arxivResponse: {
+      ok: true,
+      papers_count: 2,
+      auto_imported: true,
+      summary: {
+        import_source: 'supervisor-mentor',
+        mentor_meta: { name: 'Professor Geoffrey Everest Hinton AlphaBetaGamma' },
+      },
+      team_config: {
+        team_name: '长名导师团队',
+        oasis_experts: [
+          {
+            name: 'Professor Geoffrey Everest Hinton AlphaBetaGamma',
+            tag: 'hinton-long',
+            persona: '# Mentor\n\nThink carefully and explain tradeoffs.',
+          },
+        ],
+      },
+    },
+  });
+
+  await page.addInitScript(() => {
+    window.alert = () => {};
+    window.confirm = () => true;
+    localStorage.setItem('lang', 'zh-CN');
+    localStorage.setItem('teamclaw_lang', 'zh');
+  });
+
+  await page.goto('/creator');
+  await page.locator('#builder-mode-import-mentor').click();
+  await page.locator('#mentor-arxiv-name').fill('Professor Geoffrey Everest Hinton AlphaBetaGamma');
+  await page.locator('#generate-mentor-btn').click();
+
+  await expect.poll(() => calls.arxiv).toBe(1);
+
+  const result = await page.evaluate(() => {
+    const metrics = window.__TeamCreatorBuilder && typeof window.__TeamCreatorBuilder.getDagNodeMetrics === 'function'
+      ? window.__TeamCreatorBuilder.getDagNodeMetrics({
+          name: 'Professor Geoffrey Everest Hinton AlphaBetaGamma',
+          tag: 'hinton-long',
+        })
+      : null;
+    return {
+      ready: Boolean(window.TeamClawTextLayout && typeof window.TeamClawTextLayout.measureDisplay === 'function'),
+      width: metrics ? metrics.w : 0,
+      nameText: metrics ? metrics.displayNameText : '',
+    };
+  });
+
+  expect(result.ready).toBeTruthy();
+  expect(result.width).toBeGreaterThan(174);
+  expect(result.nameText.length).toBeGreaterThan(10);
+  expect(pageErrors).toEqual([]);
+});
