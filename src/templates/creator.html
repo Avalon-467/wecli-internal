@@ -76,7 +76,57 @@
                         <div class="builder-mode-switch">
                             <button id="builder-mode-direct" class="creator-btn builder-mode-btn builder-mode-active" type="button" data-i18n="creator_mode_direct">✏️ 直接定义角色</button>
                             <button id="builder-mode-discover" class="creator-btn builder-mode-btn" type="button" data-i18n="creator_mode_discover">🔍 AI 智能发现</button>
+                            <button id="builder-mode-import-colleague" class="creator-btn builder-mode-btn" type="button" data-i18n="creator_mode_import_colleague">👥 从同事导入</button>
+                            <button id="builder-mode-import-mentor" class="creator-btn builder-mode-btn" type="button" data-i18n="creator_mode_import_mentor">🎓 从导师导入</button>
                         </div>
+                    </section>
+
+                    <!-- Step 2c: Import Colleague Skill -->
+                    <section class="creator-card builder-step builder-hidden" id="builder-step-import-colleague">
+                        <div class="creator-item-kicker">Step 2 · Import</div>
+                        <h3 class="creator-card-title" data-i18n="creator_import_colleague_title">导入同事 Skill</h3>
+                        <p class="creator-item-subtitle" data-i18n="creator_import_colleague_hint">需要先使用 colleague-skill 仓库生成同事的 Skill 文件，然后上传导入。</p>
+                        <div class="builder-import-guide">
+                            <a href="https://github.com/titanwings/colleague-skill" target="_blank" rel="noopener" class="builder-import-repo-link">
+                                <span data-i18n="creator_import_colleague_repo">📦 仓库地址</span>
+                                <code>github.com/titanwings/colleague-skill</code>
+                            </a>
+                            <p class="builder-import-steps" data-i18n="creator_import_colleague_steps">生成步骤：① 克隆仓库 → ② 在 Claude Code / Cursor 中运行 /create-colleague → ③ 按提示填写同事信息并提供原材料 → ④ 生成的文件在 colleagues/{slug}/ 目录下</p>
+                        </div>
+                        <div class="builder-import-form">
+                            <p class="builder-import-files-label" data-i18n="creator_import_colleague_files">上传以下文件（位于 colleagues/{slug}/ 目录中）：</p>
+                            <label class="builder-import-label" data-i18n="creator_import_meta_json">meta.json — 同事基础信息（必需）</label>
+                            <input type="file" id="import-colleague-meta" accept=".json" class="builder-import-file" />
+                            <label class="builder-import-label" data-i18n="creator_import_persona_md">persona.md — 5 层性格画像（必需）</label>
+                            <input type="file" id="import-colleague-persona" accept=".md,.txt" class="builder-import-file" />
+                            <label class="builder-import-label" data-i18n="creator_import_work_md">work.md — 工作能力（可选，推荐上传）</label>
+                            <input type="file" id="import-colleague-work" accept=".md,.txt" class="builder-import-file" />
+                            <button id="import-colleague-btn" class="creator-btn creator-btn-primary" type="button" data-i18n="creator_import_btn">📥 导入到 Team Creator</button>
+                        </div>
+                        <div id="import-colleague-status" class="builder-status-bar"></div>
+                    </section>
+
+                    <!-- Step 2d: Import Mentor Skill -->
+                    <section class="creator-card builder-step builder-hidden" id="builder-step-import-mentor">
+                        <div class="creator-item-kicker">Step 2 · Import</div>
+                        <h3 class="creator-card-title" data-i18n="creator_import_mentor_title">导入导师 Skill</h3>
+                        <p class="creator-item-subtitle" data-i18n="creator_import_mentor_hint">需要先使用 distill-mentor 仓库生成导师的 Skill 文件，然后上传导入。</p>
+                        <div class="builder-import-guide">
+                            <a href="https://github.com/ybq22/supervisor" target="_blank" rel="noopener" class="builder-import-repo-link">
+                                <span data-i18n="creator_import_mentor_repo">📦 仓库地址</span>
+                                <code>github.com/ybq22/supervisor</code>
+                            </a>
+                            <p class="builder-import-steps" data-i18n="creator_import_mentor_steps">生成步骤：① 克隆仓库 → ② 在 Claude Code / Cursor 中运行 /distill-mentor &lt;导师名&gt; → ③ 自动搜索 ArXiv 论文并分析风格 → ④ 生成的文件在 ~/.claude/mentors/ 和 ~/.claude/skills/ 下</p>
+                        </div>
+                        <div class="builder-import-form">
+                            <p class="builder-import-files-label" data-i18n="creator_import_mentor_files">上传以下文件：</p>
+                            <label class="builder-import-label" data-i18n="creator_import_mentor_json">{name}.json — 导师档案 JSON（必需）</label>
+                            <input type="file" id="import-mentor-json" accept=".json" class="builder-import-file" />
+                            <label class="builder-import-label" data-i18n="creator_import_skill_md">SKILL.md — 导师完整 Skill（可选，推荐上传）</label>
+                            <input type="file" id="import-mentor-skill" accept=".md,.txt" class="builder-import-file" />
+                            <button id="import-mentor-btn" class="creator-btn creator-btn-primary" type="button" data-i18n="creator_import_btn">📥 导入到 Team Creator</button>
+                        </div>
+                        <div id="import-mentor-status" class="builder-status-bar"></div>
                     </section>
 
                     <!-- Step 2a: Direct Role Editor -->

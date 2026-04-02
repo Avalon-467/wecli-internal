@@ -2396,3 +2396,274 @@ def build_from_roles(
 
     team_config = map_roles_to_team(roles, team_name, task_description)
     return team_config
+
+
+# ──────────────────────────────────────────────────────────────
+# External Skill Import — colleague-skill & supervisor (mentor)
+# ──────────────────────────────────────────────────────────────
+
+def import_colleague_skill(
+    meta_json: dict,
+    persona_md: str,
+    work_md: str = "",
+    team_name: str = "",
+    task_description: str = "",
+) -> dict[str, Any]:
+    """Import a colleague-skill output into TeamClaw's Team Creator.
+
+    Accepts the output files from https://github.com/titanwings/colleague-skill:
+      - meta.json   (parsed dict)
+      - persona.md  (raw markdown string — the 5-layer persona)
+      - work.md     (raw markdown string — optional work skill)
+
+    Returns a team_config dict identical to what build_from_roles() returns,
+    but with the *full* persona.md content used directly (not compressed by
+    _build_persona()).
+    """
+    if not meta_json or not isinstance(meta_json, dict):
+        raise ValueError("meta_json is required and must be a dict")
+
+    name = str(meta_json.get("name", "")).strip()
+    if not name:
+        raise ValueError("meta_json.name is required")
+
+    slug = str(meta_json.get("slug", "")).strip() or _slugify(name)
+    profile = meta_json.get("profile") or {}
+    tags = meta_json.get("tags") or {}
+
+    # Build personality traits from tags
+    personality_traits: list[str] = []
+    for tag_list in [tags.get("personality", []), tags.get("culture", [])]:
+        if isinstance(tag_list, list):
+            personality_traits.extend(str(t) for t in tag_list if t)
+
+    # Build responsibilities from work.md (extract section headers as duties)
+    responsibilities: list[str] = []
+    if work_md:
+        for line in work_md.splitlines():
+            line_stripped = line.strip()
+            if line_stripped.startswith("## ") and not line_stripped.startswith("## Correction"):
+                responsibilities.append(line_stripped.lstrip("# ").strip())
+            elif line_stripped.startswith("- ") and len(responsibilities) < 8:
+                item = line_stripped.lstrip("- ").strip()
+                if len(item) > 10 and len(item) < 200:
+                    responsibilities.append(item)
+
+    # Build identity string
+    identity_parts = []
+    if profile.get("company"):
+        identity_parts.append(str(profile["company"]))
+    if profile.get("level"):
+        identity_parts.append(str(profile["level"]))
+    if profile.get("role"):
+        identity_parts.append(str(profile["role"]))
+    identity = " ".join(identity_parts) if identity_parts else "同事"
+
+    # Create the ExtractedRole — this is the standard TeamClaw data model
+    role = ExtractedRole(
+        role_name=name,
+        personality_traits=personality_traits,
+        primary_responsibilities=responsibilities[:8],
+        depends_on=[],
+        tools_used=[],
+        source_url="colleague-skill",
+    )
+
+    # Build team config via map_roles_to_team, then **override** the persona
+    # with the full colleague-skill persona.md content (not the compressed version)
+    effective_team_name = team_name or f"{name} 团队"
+    effective_task = task_description or f"{name} 的工作能力与人物性格"
+
+    team_config = map_roles_to_team([role], effective_team_name, effective_task)
+
+    # Override persona: use full persona.md + work.md (the key design decision)
+    if team_config.get("oasis_experts") and persona_md:
+        full_persona_parts = []
+        if work_md:
+            full_persona_parts.append(f"## PART A：工作能力\n\n{work_md.strip()}")
+            full_persona_parts.append("---")
+        full_persona_parts.append(f"## PART B：人物性格\n\n{persona_md.strip()}")
+        full_persona_parts.append("---")
+        full_persona_parts.append(
+            "## 运行规则\n\n"
+            "1. 先由 PART B 判断：用什么态度接这个任务？\n"
+            "2. 再由 PART A 执行：用你的技术能力完成任务\n"
+            "3. 输出时始终保持 PART B 的表达风格\n"
+            "4. PART B Layer 0 的规则优先级最高，任何情况下不得违背"
+        )
+
+        team_config["oasis_experts"][0]["persona"] = "\n\n".join(full_persona_parts)
+        team_config["oasis_experts"][0]["source"] = "colleague-skill"
+        team_config["oasis_experts"][0]["name"] = name
+
+    # Enrich summary
+    if team_config.get("summary"):
+        team_config["summary"]["import_source"] = "colleague-skill"
+        team_config["summary"]["colleague_meta"] = {
+            "name": name,
+            "slug": slug,
+            "identity": identity,
+            "version": meta_json.get("version", "v1"),
+            "mbti": profile.get("mbti", ""),
+            "impression": str(meta_json.get("impression", "")),
+        }
+
+    return team_config
+
+
+def import_mentor_skill(
+    mentor_json: dict,
+    skill_md: str = "",
+    team_name: str = "",
+    task_description: str = "",
+) -> dict[str, Any]:
+    """Import a supervisor (mentor) skill output into TeamClaw's Team Creator.
+
+    Accepts the output files from https://github.com/ybq22/supervisor:
+      - {name}.json  (parsed dict — the mentor profile JSON)
+      - SKILL.md     (raw markdown string — the generated mentor skill)
+
+    Returns a team_config dict identical to what build_from_roles() returns,
+    but with the *full* SKILL.md / JSON-derived persona used directly.
+    """
+    if not mentor_json or not isinstance(mentor_json, dict):
+        raise ValueError("mentor_json is required and must be a dict")
+
+    # Extract profile info from the nested JSON structure
+    profile = mentor_json.get("profile") or {}
+    meta = mentor_json.get("meta") or {}
+    research = mentor_json.get("research") or {}
+    style = mentor_json.get("style") or {}
+    achievements = mentor_json.get("achievements") or {}
+
+    name = (
+        str(profile.get("name_zh", "")).strip()
+        or str(profile.get("name_en", "")).strip()
+        or str(meta.get("mentor_name", "")).strip()
+    )
+    if not name:
+        raise ValueError("Cannot determine mentor name from JSON")
+
+    name_en = str(profile.get("name_en", "")).strip()
+    institution = str(profile.get("institution") or meta.get("affiliation", "")).strip()
+    position = str(profile.get("position", "")).strip()
+
+    # Build personality traits from research style + academic values
+    personality_traits: list[str] = []
+    rs = style.get("research_style") or {}
+    if rs.get("type"):
+        personality_traits.append(str(rs["type"]))
+    if rs.get("keywords") and isinstance(rs["keywords"], list):
+        personality_traits.extend(str(k) for k in rs["keywords"][:5])
+    if style.get("academic_values") and isinstance(style["academic_values"], list):
+        personality_traits.extend(str(v) for v in style["academic_values"][:5])
+
+    # Build responsibilities from research fields
+    responsibilities: list[str] = []
+    for field in research.get("primary_fields", []):
+        responsibilities.append(f"研究方向：{field}")
+    for pub in (research.get("key_publications") or [])[:3]:
+        if isinstance(pub, dict) and pub.get("summary"):
+            responsibilities.append(str(pub["summary"])[:100])
+
+    # Create the ExtractedRole
+    role = ExtractedRole(
+        role_name=name,
+        personality_traits=personality_traits,
+        primary_responsibilities=responsibilities[:8],
+        depends_on=[],
+        tools_used=[],
+        source_url="supervisor-mentor",
+    )
+
+    effective_team_name = team_name or f"{name} 导师团队"
+    effective_task = task_description or f"{name} 的学术指导与研究风格"
+
+    team_config = map_roles_to_team([role], effective_team_name, effective_task)
+
+    # Override persona: use full SKILL.md or build rich persona from JSON
+    if team_config.get("oasis_experts"):
+        if skill_md:
+            # Use the full SKILL.md content as persona (it contains the system prompt)
+            # Strip the YAML frontmatter if present
+            persona_content = skill_md.strip()
+            fm_match = re.match(r"^---\s*\n[\s\S]*?\n---\s*\n", persona_content)
+            if fm_match:
+                persona_content = persona_content[fm_match.end():].strip()
+            team_config["oasis_experts"][0]["persona"] = persona_content
+        else:
+            # Build persona from JSON fields
+            persona_parts = [f"# {name} AI Mentor\n"]
+            persona_parts.append(f"你是 {name}")
+            if institution:
+                persona_parts[-1] += f"（{institution}"
+                if position:
+                    persona_parts[-1] += f" {position}"
+                persona_parts[-1] += "）"
+            persona_parts[-1] += "的 AI 助手，专注于提供与其研究风格和学术观点一致的指导。\n"
+
+            if research.get("research_summary"):
+                persona_parts.append(f"## 研究背景\n\n{research['research_summary']}\n")
+
+            if research.get("primary_fields"):
+                persona_parts.append("## 研究领域\n\n" + "、".join(research["primary_fields"]) + "\n")
+
+            if rs.get("description"):
+                persona_parts.append(f"## 研究风格\n\n{rs['description']}\n")
+
+            cs = style.get("communication_style") or {}
+            if cs.get("tone") or cs.get("characteristics"):
+                persona_parts.append("## 沟通风格\n")
+                if cs.get("tone"):
+                    persona_parts.append(f"- 语气：{cs['tone']}")
+                if cs.get("characteristics"):
+                    persona_parts.append(f"- 特点：{cs['characteristics']}")
+                persona_parts.append("")
+
+            if style.get("academic_values"):
+                persona_parts.append("## 学术价值观\n\n" + "\n".join(
+                    f"- {v}" for v in style["academic_values"]
+                ) + "\n")
+
+            pubs = research.get("key_publications") or []
+            if pubs:
+                persona_parts.append("## 代表性贡献\n")
+                for i, pub in enumerate(pubs[:5], 1):
+                    if isinstance(pub, dict):
+                        title = pub.get("title", "")
+                        venue = pub.get("venue", "")
+                        year = pub.get("year", "")
+                        summary = pub.get("summary", "")
+                        persona_parts.append(f"{i}. **{title}** ({venue} {year})")
+                        if summary:
+                            persona_parts.append(f"   - {summary}")
+                persona_parts.append("")
+
+            persona_parts.append(
+                "## 约束条件\n\n"
+                "- 不编造导师未发表的观点\n"
+                "- 超出专业领域时明确说明\n"
+                "- 保持学术严谨性\n"
+                "- 优先引用导师的真实研究"
+            )
+
+            team_config["oasis_experts"][0]["persona"] = "\n".join(persona_parts)
+
+        team_config["oasis_experts"][0]["source"] = "supervisor-mentor"
+        team_config["oasis_experts"][0]["name"] = name
+        if name_en:
+            team_config["oasis_experts"][0]["name_en"] = name_en
+
+    # Enrich summary
+    if team_config.get("summary"):
+        team_config["summary"]["import_source"] = "supervisor-mentor"
+        team_config["summary"]["mentor_meta"] = {
+            "name": name,
+            "name_en": name_en,
+            "institution": institution,
+            "position": position,
+            "primary_fields": research.get("primary_fields", []),
+            "papers_count": len(research.get("key_publications", [])),
+        }
+
+    return team_config

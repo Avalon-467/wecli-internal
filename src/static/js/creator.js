@@ -84,6 +84,28 @@
             creator_example_btn: '💡 使用示例指令',
             creator_mode_direct: '✏️ 直接定义角色',
             creator_mode_discover: '🔍 AI 智能发现',
+            creator_mode_import_colleague: '👥 从同事导入',
+            creator_mode_import_mentor: '🎓 从导师导入',
+            creator_import_colleague_title: '导入同事 Skill',
+            creator_import_colleague_hint: '需要先使用 colleague-skill 仓库生成同事的 Skill 文件，然后上传导入。',
+            creator_import_colleague_repo: '📦 仓库地址',
+            creator_import_colleague_repo_url: 'https://github.com/titanwings/colleague-skill',
+            creator_import_colleague_steps: '生成步骤：① 克隆仓库 → ② 在 Claude Code / Cursor 中运行 /create-colleague → ③ 按提示填写同事信息并提供原材料 → ④ 生成的文件在 colleagues/{slug}/ 目录下',
+            creator_import_colleague_files: '上传以下文件（位于 colleagues/{slug}/ 目录中）：',
+            creator_import_mentor_title: '导入导师 Skill',
+            creator_import_mentor_hint: '需要先使用 distill-mentor 仓库生成导师的 Skill 文件，然后上传导入。',
+            creator_import_mentor_repo: '📦 仓库地址',
+            creator_import_mentor_repo_url: 'https://github.com/ybq22/supervisor',
+            creator_import_mentor_steps: '生成步骤：① 克隆仓库 → ② 在 Claude Code / Cursor 中运行 /distill-mentor <导师名> → ③ 自动搜索 ArXiv 论文并分析风格 → ④ 生成的文件在 ~/.claude/mentors/ 和 ~/.claude/skills/ 下',
+            creator_import_mentor_files: '上传以下文件：',
+            creator_import_meta_json: 'meta.json — 同事基础信息（必需）',
+            creator_import_persona_md: 'persona.md — 5 层性格画像（必需）',
+            creator_import_work_md: 'work.md — 工作能力（可选，推荐上传）',
+            creator_import_mentor_json: '{name}.json — 导师档案 JSON（必需）',
+            creator_import_skill_md: 'SKILL.md — 导师完整 Skill（可选，推荐上传）',
+            creator_import_btn: '📥 导入到 Team Creator',
+            creator_import_success: '导入成功！',
+            creator_import_error: '导入失败',
             creator_step2_manual_kicker: 'Step 2 · 手动定义',
             creator_step2_manual_title: '定义团队角色',
             creator_roles_hint: '添加你的团队角色。每个角色包含名称、职责和依赖关系。',
@@ -230,6 +252,28 @@
             creator_example_btn: '💡 Use Example Prompt',
             creator_mode_direct: '✏️ Define Roles Directly',
             creator_mode_discover: '🔍 AI Discovery',
+            creator_mode_import_colleague: '👥 Import Colleague',
+            creator_mode_import_mentor: '🎓 Import Mentor',
+            creator_import_colleague_title: 'Import Colleague Skill',
+            creator_import_colleague_hint: 'First generate the colleague Skill files using the colleague-skill repo, then upload them here.',
+            creator_import_colleague_repo: '📦 Repository',
+            creator_import_colleague_repo_url: 'https://github.com/titanwings/colleague-skill',
+            creator_import_colleague_steps: 'Steps: ① Clone the repo → ② Run /create-colleague in Claude Code / Cursor → ③ Fill in colleague info & provide source materials → ④ Generated files are in colleagues/{slug}/',
+            creator_import_colleague_files: 'Upload the following files (from colleagues/{slug}/ directory):',
+            creator_import_mentor_title: 'Import Mentor Skill',
+            creator_import_mentor_hint: 'First generate the mentor Skill files using the distill-mentor repo, then upload them here.',
+            creator_import_mentor_repo: '📦 Repository',
+            creator_import_mentor_repo_url: 'https://github.com/ybq22/supervisor',
+            creator_import_mentor_steps: 'Steps: ① Clone the repo → ② Run /distill-mentor <name> in Claude Code / Cursor → ③ Auto-searches ArXiv papers & analyzes style → ④ Generated files are in ~/.claude/mentors/ and ~/.claude/skills/',
+            creator_import_mentor_files: 'Upload the following files:',
+            creator_import_meta_json: 'meta.json — colleague profile (required)',
+            creator_import_persona_md: 'persona.md — 5-layer personality (required)',
+            creator_import_work_md: 'work.md — work capabilities (optional, recommended)',
+            creator_import_mentor_json: '{name}.json — mentor profile JSON (required)',
+            creator_import_skill_md: 'SKILL.md — full mentor skill (optional, recommended)',
+            creator_import_btn: '📥 Import to Team Creator',
+            creator_import_success: 'Import successful!',
+            creator_import_error: 'Import failed',
             creator_step2_manual_kicker: 'Step 2 · Manual Setup',
             creator_step2_manual_title: 'Define Team Roles',
             creator_roles_hint: 'Add the roles in your team. Each role includes a name, responsibilities, and dependencies.',
@@ -1588,12 +1632,20 @@
             state.mode = mode;
             var directBtn = $('builder-mode-direct');
             var discoverBtn = $('builder-mode-discover');
+            var importColleagueBtn = $('builder-mode-import-colleague');
+            var importMentorBtn = $('builder-mode-import-mentor');
             var rolesStep = $('builder-step-roles');
             var discoverStep = $('builder-step-discover');
+            var importColleagueStep = $('builder-step-import-colleague');
+            var importMentorStep = $('builder-step-import-mentor');
             if (directBtn) directBtn.classList.toggle('builder-mode-active', mode === 'direct');
             if (discoverBtn) discoverBtn.classList.toggle('builder-mode-active', mode === 'discover');
+            if (importColleagueBtn) importColleagueBtn.classList.toggle('builder-mode-active', mode === 'import-colleague');
+            if (importMentorBtn) importMentorBtn.classList.toggle('builder-mode-active', mode === 'import-mentor');
             if (rolesStep) rolesStep.classList.toggle('builder-hidden', mode !== 'direct');
             if (discoverStep) discoverStep.classList.toggle('builder-hidden', mode !== 'discover');
+            if (importColleagueStep) importColleagueStep.classList.toggle('builder-hidden', mode !== 'import-colleague');
+            if (importMentorStep) importMentorStep.classList.toggle('builder-hidden', mode !== 'import-mentor');
             schedulePersistBuilderState();
         }
 
@@ -3529,11 +3581,148 @@
             }
         }
 
+        // ── Import Colleague Skill ──
+        async function handleImportColleague() {
+            var metaInput = $('import-colleague-meta');
+            var personaInput = $('import-colleague-persona');
+            var workInput = $('import-colleague-work');
+            var statusEl = $('import-colleague-status');
+
+            if (!metaInput || !metaInput.files || !metaInput.files.length) {
+                if (statusEl) statusEl.textContent = 'meta.json is required';
+                return;
+            }
+            if (!personaInput || !personaInput.files || !personaInput.files.length) {
+                if (statusEl) statusEl.textContent = 'persona.md is required';
+                return;
+            }
+
+            if (statusEl) statusEl.textContent = '正在导入...';
+            try {
+                var metaText = await metaInput.files[0].text();
+                var metaJson = JSON.parse(metaText);
+                var personaMd = await personaInput.files[0].text();
+                var workMd = (workInput && workInput.files && workInput.files.length) ? await workInput.files[0].text() : '';
+
+                var teamName = (($('builder-team-name') || {}).value || '').trim();
+                var taskDesc = (($('builder-task-desc') || {}).value || '').trim();
+
+                var resp = await fetch('/api/team-creator/import-colleague', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        meta_json: metaJson,
+                        persona_md: personaMd,
+                        work_md: workMd,
+                        team_name: teamName,
+                        task_description: taskDesc,
+                    }),
+                });
+                var data = await resp.json();
+                if (!resp.ok || !data.ok) throw new Error(data.error || t('creator_import_error'));
+
+                state.teamConfig = data.team_config;
+                if (statusEl) statusEl.textContent = t('creator_import_success');
+                setBuilderPill(t('creator_import_success'), 'success');
+                setBuilderStatus(t('creator_import_success') + ' — ' + (metaJson.name || '同事') + ' 已导入为团队角色', 'success');
+
+                // Switch to preview mode
+                if (data.team_config && data.team_config.oasis_experts) {
+                    state.roles = data.team_config.oasis_experts.map(function (expert) {
+                        return {
+                            role_name: expert.name || '',
+                            personality_traits: [],
+                            primary_responsibilities: [],
+                            depends_on: [],
+                            tools_used: [],
+                            _expert_tag: expert.tag || '',
+                            _full_persona: expert.persona || '',
+                        };
+                    });
+                    setMode('direct');
+                    renderRoles();
+                }
+                renderPreview(data.team_config);
+            } catch (err) {
+                if (statusEl) statusEl.textContent = t('creator_import_error') + ': ' + err.message;
+                setBuilderStatus(t('creator_import_error') + ': ' + err.message, 'error');
+            }
+        }
+
+        // ── Import Mentor Skill ──
+        async function handleImportMentor() {
+            var mentorInput = $('import-mentor-json');
+            var skillInput = $('import-mentor-skill');
+            var statusEl = $('import-mentor-status');
+
+            if (!mentorInput || !mentorInput.files || !mentorInput.files.length) {
+                if (statusEl) statusEl.textContent = '{name}.json is required';
+                return;
+            }
+
+            if (statusEl) statusEl.textContent = '正在导入...';
+            try {
+                var mentorText = await mentorInput.files[0].text();
+                var mentorJson = JSON.parse(mentorText);
+                var skillMd = (skillInput && skillInput.files && skillInput.files.length) ? await skillInput.files[0].text() : '';
+
+                var teamName = (($('builder-team-name') || {}).value || '').trim();
+                var taskDesc = (($('builder-task-desc') || {}).value || '').trim();
+
+                var resp = await fetch('/api/team-creator/import-mentor', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        mentor_json: mentorJson,
+                        skill_md: skillMd,
+                        team_name: teamName,
+                        task_description: taskDesc,
+                    }),
+                });
+                var data = await resp.json();
+                if (!resp.ok || !data.ok) throw new Error(data.error || t('creator_import_error'));
+
+                state.teamConfig = data.team_config;
+                if (statusEl) statusEl.textContent = t('creator_import_success');
+                var mentorName = (mentorJson.profile && (mentorJson.profile.name_zh || mentorJson.profile.name_en)) || (mentorJson.meta && mentorJson.meta.mentor_name) || '导师';
+                setBuilderPill(t('creator_import_success'), 'success');
+                setBuilderStatus(t('creator_import_success') + ' — ' + mentorName + ' 已导入为导师角色', 'success');
+
+                // Switch to preview mode
+                if (data.team_config && data.team_config.oasis_experts) {
+                    state.roles = data.team_config.oasis_experts.map(function (expert) {
+                        return {
+                            role_name: expert.name || '',
+                            personality_traits: [],
+                            primary_responsibilities: [],
+                            depends_on: [],
+                            tools_used: [],
+                            _expert_tag: expert.tag || '',
+                            _full_persona: expert.persona || '',
+                        };
+                    });
+                    setMode('direct');
+                    renderRoles();
+                }
+                renderPreview(data.team_config);
+            } catch (err) {
+                if (statusEl) statusEl.textContent = t('creator_import_error') + ': ' + err.message;
+                setBuilderStatus(t('creator_import_error') + ': ' + err.message, 'error');
+            }
+        }
+
         // ── Init ──
         function init() {
             // Mode switch
             $('builder-mode-direct').addEventListener('click', function () { setMode('direct'); });
             $('builder-mode-discover').addEventListener('click', function () { setMode('discover'); });
+            $('builder-mode-import-colleague').addEventListener('click', function () { setMode('import-colleague'); });
+            $('builder-mode-import-mentor').addEventListener('click', function () { setMode('import-mentor'); });
+
+            // Import colleague handler
+            $('import-colleague-btn').addEventListener('click', handleImportColleague);
+            // Import mentor handler
+            $('import-mentor-btn').addEventListener('click', handleImportMentor);
 
             // Example instruction
             $('builder-example-btn').addEventListener('click', function () {

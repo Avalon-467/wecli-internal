@@ -31,6 +31,8 @@ from team_creator_service import (
     build_team_creator_download_name,
     create_job,
     get_job,
+    import_colleague_skill,
+    import_mentor_skill,
     list_jobs,
     map_roles_to_team,
     parse_extracted_roles,
@@ -1007,6 +1009,250 @@ def team_creator_presets():
         for v in PRESET_POOL.values()
     ]
     return jsonify({"ok": True, "presets": presets, "count": len(presets)})
+
+
+@app.route("/api/team-creator/import-colleague", methods=["POST"])
+def team_creator_import_colleague():
+    """Import a colleague-skill output (meta.json + persona.md + work.md) into Team Creator.
+
+    Accepts JSON body:
+      - meta_json: dict (parsed meta.json content)
+      - persona_md: string (raw persona.md content)
+      - work_md: string (raw work.md content, optional)
+      - team_name: string (optional)
+      - task_description: string (optional)
+
+    Or multipart form upload with files: meta_json, persona_md, work_md
+    """
+    try:
+        if request.is_json:
+            body = request.get_json(silent=True) or {}
+            meta_json = body.get("meta_json") or {}
+            persona_md = str(body.get("persona_md") or "").strip()
+            work_md = str(body.get("work_md") or "").strip()
+            team_name = str(body.get("team_name") or "").strip()
+            task_description = str(body.get("task_description") or "").strip()
+        else:
+            # Multipart form upload
+            import json as _json
+            meta_file = request.files.get("meta_json")
+            persona_file = request.files.get("persona_md")
+            work_file = request.files.get("work_md")
+
+            if meta_file:
+                meta_json = _json.loads(meta_file.read().decode("utf-8"))
+            else:
+                raw = request.form.get("meta_json", "{}")
+                meta_json = _json.loads(raw) if isinstance(raw, str) else raw
+
+            persona_md = persona_file.read().decode("utf-8") if persona_file else request.form.get("persona_md", "")
+            work_md = work_file.read().decode("utf-8") if work_file else request.form.get("work_md", "")
+            team_name = request.form.get("team_name", "")
+            task_description = request.form.get("task_description", "")
+
+        if not meta_json:
+            return jsonify({"ok": False, "error": "meta_json is required"}), 400
+        if not persona_md:
+            return jsonify({"ok": False, "error": "persona_md is required"}), 400
+
+        team_config = import_colleague_skill(
+            meta_json=meta_json,
+            persona_md=persona_md,
+            work_md=work_md,
+            team_name=team_name,
+            task_description=task_description,
+        )
+
+        return jsonify({
+            "ok": True,
+            "team_config": team_config,
+            "summary": team_config.get("summary"),
+            "import_source": "colleague-skill",
+        })
+
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/import-mentor", methods=["POST"])
+def team_creator_import_mentor():
+    """Import a supervisor/mentor skill output ({name}.json + SKILL.md) into Team Creator.
+
+    Accepts JSON body:
+      - mentor_json: dict (parsed {name}.json content)
+      - skill_md: string (raw SKILL.md content, optional)
+      - team_name: string (optional)
+      - task_description: string (optional)
+
+    Or multipart form upload with files: mentor_json, skill_md
+    """
+    try:
+        if request.is_json:
+            body = request.get_json(silent=True) or {}
+            mentor_json = body.get("mentor_json") or {}
+            skill_md = str(body.get("skill_md") or "").strip()
+            team_name = str(body.get("team_name") or "").strip()
+            task_description = str(body.get("task_description") or "").strip()
+        else:
+            import json as _json
+            mentor_file = request.files.get("mentor_json")
+            skill_file = request.files.get("skill_md")
+
+            if mentor_file:
+                mentor_json = _json.loads(mentor_file.read().decode("utf-8"))
+            else:
+                raw = request.form.get("mentor_json", "{}")
+                mentor_json = _json.loads(raw) if isinstance(raw, str) else raw
+
+            skill_md = skill_file.read().decode("utf-8") if skill_file else request.form.get("skill_md", "")
+            team_name = request.form.get("team_name", "")
+            task_description = request.form.get("task_description", "")
+
+        if not mentor_json:
+            return jsonify({"ok": False, "error": "mentor_json is required"}), 400
+
+        team_config = import_mentor_skill(
+            mentor_json=mentor_json,
+            skill_md=skill_md,
+            team_name=team_name,
+            task_description=task_description,
+        )
+
+        return jsonify({
+            "ok": True,
+            "team_config": team_config,
+            "summary": team_config.get("summary"),
+            "import_source": "supervisor-mentor",
+        })
+
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/arxiv-search", methods=["POST"])
+def team_creator_arxiv_search():
+    """Search ArXiv for papers by author and return a ready-to-import mentor JSON.
+
+    Phase 3: Python-native ArXiv search, no Node.js required.
+
+    Body:
+      - author_name: string (required)
+      - affiliation: string (optional)
+      - max_results: int (optional, default 20)
+      - auto_import: bool (optional, default false — if true, also runs import_mentor_skill)
+    """
+    from skill_import_tools import search_arxiv, arxiv_papers_to_mentor_json
+
+    body = request.get_json(silent=True) or {}
+    author_name = str(body.get("author_name") or body.get("name") or "").strip()
+    if not author_name:
+        return jsonify({"ok": False, "error": "author_name is required"}), 400
+
+    affiliation = str(body.get("affiliation") or "").strip()
+    max_results = min(int(body.get("max_results") or 20), 100)
+    auto_import = bool(body.get("auto_import"))
+
+    try:
+        papers = search_arxiv(author_name, max_results=max_results)
+        if not papers:
+            return jsonify({"ok": True, "papers": [], "mentor_json": None,
+                            "message": f"No papers found for '{author_name}' on ArXiv"})
+
+        mentor_json = arxiv_papers_to_mentor_json(papers, author_name, affiliation)
+
+        result: dict[str, Any] = {
+            "ok": True,
+            "papers_count": len(papers),
+            "papers": [
+                {"title": p.title, "year": p.year, "authors": p.authors[:3], "arxiv_id": p.arxiv_id}
+                for p in papers[:10]
+            ],
+            "mentor_json": mentor_json,
+        }
+
+        if auto_import:
+            team_name = str(body.get("team_name") or "").strip()
+            task_description = str(body.get("task_description") or "").strip()
+            team_config = import_mentor_skill(
+                mentor_json=mentor_json,
+                team_name=team_name,
+                task_description=task_description,
+            )
+            result["team_config"] = team_config
+            result["summary"] = team_config.get("summary")
+            result["auto_imported"] = True
+
+        return jsonify(result)
+
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/team-creator/feishu-collect", methods=["POST"])
+def team_creator_feishu_collect():
+    """Collect Feishu messages for a colleague and return colleague-compatible data.
+
+    Phase 3: Python-native Feishu API, no external tools required.
+
+    Body:
+      - app_id: string (Feishu App ID)
+      - app_secret: string (Feishu App Secret)
+      - target_name: string (colleague name to filter messages)
+      - msg_limit: int (optional, default 500)
+      - company/role/level/gender/mbti: string (optional profile info)
+      - personality_tags: list[str] (optional)
+      - culture_tags: list[str] (optional)
+      - impression: string (optional)
+    """
+    from skill_import_tools import feishu_collect_user_messages, feishu_messages_to_colleague_meta
+
+    body = request.get_json(silent=True) or {}
+    app_id = str(body.get("app_id") or "").strip()
+    app_secret = str(body.get("app_secret") or "").strip()
+    target_name = str(body.get("target_name") or body.get("name") or "").strip()
+
+    if not app_id or not app_secret:
+        return jsonify({"ok": False, "error": "app_id and app_secret are required"}), 400
+    if not target_name:
+        return jsonify({"ok": False, "error": "target_name is required"}), 400
+
+    msg_limit = min(int(body.get("msg_limit") or 500), 5000)
+
+    try:
+        messages_text = feishu_collect_user_messages(
+            app_id=app_id,
+            app_secret=app_secret,
+            target_name=target_name,
+            msg_limit=msg_limit,
+        )
+
+        meta_json = feishu_messages_to_colleague_meta(
+            target_name=target_name,
+            messages_text=messages_text,
+            company=str(body.get("company") or ""),
+            role=str(body.get("role") or ""),
+            level=str(body.get("level") or ""),
+            gender=str(body.get("gender") or ""),
+            mbti=str(body.get("mbti") or ""),
+            personality_tags=body.get("personality_tags"),
+            culture_tags=body.get("culture_tags"),
+            impression=str(body.get("impression") or ""),
+        )
+
+        return jsonify({
+            "ok": True,
+            "meta_json": meta_json,
+            "messages_text": messages_text,
+            "messages_length": len(messages_text),
+            "hint": "Use the returned meta_json + an LLM-generated persona.md with /api/team-creator/import-colleague",
+        })
+
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 
 @app.route("/api/team-creator/jobs")
