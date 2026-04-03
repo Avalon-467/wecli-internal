@@ -1511,6 +1511,37 @@ class ExternalExpert:
             data = resp.json()
             return data["choices"][0]["message"]["content"]
         except Exception as api_err:
+            # OpenClaw: prefer HTTP first, then fallback to ACP.
+            if self._tag_lower == "openclaw" and self._http_global_name and bool(shutil.which("acpx")):
+                try:
+                    cli_message = ""
+                    for msg in reversed(messages):
+                        if msg.get("role") == "user":
+                            cli_message = msg.get("content", "")
+                            break
+                    if not cli_message:
+                        cli_message = messages[-1].get("content", "") if messages else ""
+                    adapter = get_acpx_adapter(cwd=os.path.dirname(os.path.dirname(__file__)))
+                    acp_session = f"agent:{self._http_global_name}:{self._session_suffix}"
+                    acpx_session = adapter.to_acpx_session_name(tool="openclaw", session_key=acp_session)
+                    await adapter.ensure_session(
+                        tool="openclaw",
+                        session_key=acp_session,
+                        acpx_session=acpx_session,
+                    )
+                    reply = await adapter.prompt(
+                        tool="openclaw",
+                        session_key=acp_session,
+                        prompt_text=cli_message,
+                        timeout_sec=180,
+                        reset_session=False,
+                    )
+                    print(f"  [OASIS] ⚠️ HTTP failed for {self.name}, fallback to ACP succeeded")
+                    return reply
+                except Exception as acp_err:
+                    raise RuntimeError(
+                        f"API call failed for {self.name}: {api_err}; ACP fallback failed: {acp_err}"
+                    ) from acp_err
             raise RuntimeError(f"API call failed for {self.name}: {api_err}")
 
     def _inject_oasis_reply_instruction(self, messages: list[dict]) -> None:

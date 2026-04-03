@@ -499,6 +499,7 @@ class GroupService:
                 agent_info.get("tag", ""),
             )
             return
+        tag_lower = str(agent_info.get("tag", "")).lower()
         if transport == "acp":
             reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
             if not reply:
@@ -509,6 +510,12 @@ class GroupService:
                 reply = await self._send_to_http_agent(agent_info, message, attachments=attachments)
         else:
             reply = await self._send_to_http_agent(agent_info, message, attachments=attachments)
+            if not reply and tag_lower == "openclaw":
+                logger.info(
+                    "HTTP failed/no reply for openclaw %s, fallback to ACP",
+                    agent_name,
+                )
+                reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
         if not reply:
             logger.info("External agent %s did not reply", agent_name)
             return
