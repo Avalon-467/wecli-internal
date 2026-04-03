@@ -121,13 +121,75 @@ def mask_secret(value):
     return value[:4] + "****" + value[-4:]
 
 
+def _read_teamclaw_env_kvs():
+    """Read TeamClaw config/.env using this module's ENV_PATH (tests patch ENV_PATH).
+
+    When configure.read_env is imported, it reads configure.ENV_PATH instead; path
+    resolution for OpenClaw must follow configure_openclaw.ENV_PATH.
+    """
+    if not os.path.isfile(ENV_PATH):
+        return {}
+    kvs = {}
+    try:
+        with open(ENV_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if s and not s.startswith("#") and "=" in s:
+                    k, v = s.split("=", 1)
+                    kvs[k.strip()] = v.strip()
+    except Exception:
+        return {}
+    return kvs
+
+
+def _infer_openclaw_home_from_sessions_file(sessions_file):
+    """Infer OpenClaw home from OPENCLAW_SESSIONS_FILE when path shape matches."""
+    raw = (sessions_file or "").strip()
+    if not raw:
+        return None
+    p = os.path.abspath(os.path.expanduser(raw))
+    # expected: <home>/agents/main/sessions/sessions.json
+    if os.path.basename(p) != "sessions.json":
+        return None
+    sessions_dir = os.path.dirname(p)
+    if os.path.basename(sessions_dir) != "sessions":
+        return None
+    main_dir = os.path.dirname(sessions_dir)
+    if os.path.basename(main_dir) != "main":
+        return None
+    agents_dir = os.path.dirname(main_dir)
+    if os.path.basename(agents_dir) != "agents":
+        return None
+    return os.path.dirname(agents_dir) or None
+
+
+def _resolve_openclaw_paths():
+    """Resolve openclaw.json/models.json paths, preferring OPENCLAW_SESSIONS_FILE inference."""
+    config_path = OPENCLAW_CONFIG_PATH
+    models_path = OPENCLAW_AGENT_MODELS_PATH
+    try:
+        kvs = _read_teamclaw_env_kvs()
+        inferred_home = _infer_openclaw_home_from_sessions_file(
+            (kvs.get("OPENCLAW_SESSIONS_FILE") or "").strip()
+        )
+        if inferred_home:
+            config_path = os.path.join(inferred_home, "openclaw.json")
+            models_path = os.path.join(
+                inferred_home, "agents", "main", "agent", "models.json"
+            )
+    except Exception:
+        pass
+    return config_path, models_path
+
+
 def load_openclaw_config():
     """读取 ~/.openclaw/openclaw.json。"""
-    if not os.path.isfile(OPENCLAW_CONFIG_PATH):
+    config_path, _ = _resolve_openclaw_paths()
+    if not os.path.isfile(config_path):
         return {}
 
     try:
-        with open(OPENCLAW_CONFIG_PATH, "r", encoding="utf-8") as f:
+        with open(config_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except Exception:
@@ -136,10 +198,11 @@ def load_openclaw_config():
 
 def load_openclaw_agent_models():
     """读取 ~/.openclaw/agents/main/agent/models.json。"""
-    if not os.path.isfile(OPENCLAW_AGENT_MODELS_PATH):
+    _, models_path = _resolve_openclaw_paths()
+    if not os.path.isfile(models_path):
         return {}
     try:
-        with open(OPENCLAW_AGENT_MODELS_PATH, "r", encoding="utf-8") as f:
+        with open(models_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except Exception:
