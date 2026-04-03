@@ -37,19 +37,12 @@ from group_models import Attachment, GroupCreateRequest, GroupAddMemberRequest, 
 from logging_utils import get_logger
 from session_summary import first_human_title
 from acpx_adapter import AcpxError, get_acpx_adapter
+from acpx_cli_tools import acpx_agent_tags_with_legacy
 
 logger = get_logger("group_service")
 
-# Known ACP-compatible tool binaries (must match CLI status platforms list)
-_ACP_KNOWN_TOOLS: frozenset = frozenset({
-    "openclaw", "codex", "claude", "gemini", "aider",
-    "claude-code", "gemini-cli",
-})
-_ACP_AGENT_TAGS: frozenset = frozenset({
-    "codex", "claude", "gemini", "aider",
-    "claude-code", "gemini-cli",
-})
-_HTTP_AGENT_TAGS: frozenset = frozenset({"openclaw"})
+# Subcommands accepted by `acpx <tag> ...` (from `acpx --help` + legacy aliases)
+_ACP_TOOL_NAMES: frozenset[str] = acpx_agent_tags_with_legacy()
 _DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
 _AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
 
@@ -69,15 +62,18 @@ def _acp_group_trace(event: str, **fields: Any) -> None:
     return
 
 
-def _select_external_transport(tag: str) -> Literal["acp", "http", "drop"]:
+def _select_external_transport(tag: str, platform: str = "") -> Literal["acp", "http", "drop"]:
+    pl = (platform or "").strip().lower()
+    if pl in ("acp", "acpx", "local"):
+        return "acp"
+    if pl in ("http", "openai", "openai_http"):
+        return "http"
     tag_lower = (tag or "").lower()
-    # OpenClaw defaults to HTTP path in TeamClaw.
+    # OpenClaw defaults to HTTP path in TeamClaw (gateway); optional platform=acp overrides.
     if tag_lower == "openclaw":
         return "http"
-    if tag_lower in _ACP_AGENT_TAGS:
+    if tag_lower in _ACP_TOOL_NAMES and tag_lower != "openclaw":
         return "acp"
-    if tag_lower in _HTTP_AGENT_TAGS:
-        return "http"
     return "drop"
 
 
@@ -205,6 +201,7 @@ def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
                 "member_type": "ext",
                 "tag": a.get("tag", ""),
                 "global_name": a.get("global_name", ""),
+                "platform": str(ext_config.get("platform", "") or "").strip(),
                 "api_url": ext_config.get("api_url", ""),
                 "api_key": ext_config.get("api_key", ""),
                 "model": ext_config.get("model", ""),
@@ -305,7 +302,7 @@ class GroupService:
         if not global_name:
             logger.warning("No global_name for external agent %s", agent_info.get("name"))
             return None
-        if tag not in _ACP_KNOWN_TOOLS:
+        if tag not in _ACP_TOOL_NAMES:
             logger.warning("Unsupported ACP tool '%s' for %s", tag, global_name)
             return None
 
@@ -491,7 +488,10 @@ class GroupService:
         Agent should use CLI tool `groups send` to send messages if needed.
         """
         # Select transport explicitly by tag.
-        transport = _select_external_transport(str(agent_info.get("tag", "")))
+        transport = _select_external_transport(
+            str(agent_info.get("tag", "")),
+            str(agent_info.get("platform", "") or ""),
+        )
         if transport == "drop":
             logger.warning(
                 "Drop external agent %s due to unknown tag '%s'",

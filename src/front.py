@@ -4,7 +4,11 @@ import hashlib
 import requests
 import os
 import json
+import re
+import subprocess
 from pathlib import Path
+
+from acpx_cli_tools import acpx_agent_command_names
 from typing import Any
 from urllib.parse import urljoin, urlparse
 from dotenv import load_dotenv
@@ -2323,16 +2327,57 @@ def _acpx_prompt_from_openai_messages(messages: list) -> str:
     return "\n\n".join(blocks).strip()
 
 
+def _list_acpx_tools() -> list[str]:
+    """Agent subcommands from `acpx --help` (cached)."""
+    return sorted(acpx_agent_command_names())
+
+
 def _normalize_acpx_tool(body: dict) -> str | None:
+    supported = acpx_agent_command_names()
     raw = (body.get("tool") or "").strip().lower()
-    if raw in ("codex", "claude", "gemini"):
+    if raw in supported:
         return raw
     model = str(body.get("model") or "").strip().lower()
     if model.startswith("acp:"):
         t = model[4:].strip()
-        if t in ("codex", "claude", "gemini"):
+        if t in supported:
             return t
     return None
+
+
+def _sanitize_acpx_session_slug(name: Any) -> str:
+    """Safe segment for acpx session key (letters, digits, ._-)."""
+    s = str(name or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"[^a-zA-Z0-9_.-]+", "_", s)
+    s = s.strip("._-")[:80]
+    return s
+
+
+def _acpx_main_session_key(*, tool: str, body: dict) -> str:
+    """Session key for main-page ACP.
+
+    Priority:
+      1. acp_session_pick — exact ``name`` from ``acpx <tool> sessions list`` (reuse existing)
+      2. acp_session_name / aliases — builds main:<tool>:<slug>
+      3. session_id / chat_session_id — main:<tool>:<sid>
+    """
+    if "acp_session_pick" in body:
+        s = str(body.get("acp_session_pick") or "").strip()
+        if s:
+            if len(s) > 512 or not re.fullmatch(r"[A-Za-z0-9_.:\-]+", s):
+                raise ValueError("invalid acp_session_pick")
+            return s
+    for key in ("acp_session_name", "acp_session", "session_name"):
+        raw = body.get(key)
+        if raw is None:
+            continue
+        slug = _sanitize_acpx_session_slug(raw)
+        if slug:
+            return f"main:{tool}:{slug}"
+    sid = str(body.get("session_id") or body.get("chat_session_id") or "").strip() or "default"
+    return f"main:{tool}:{sid}"
 
 
 @app.route("/proxy_acpx_status", methods=["GET"])
@@ -2340,7 +2385,39 @@ def proxy_acpx_status():
     """Return whether the acpx CLI is on PATH (main chat ACP modes)."""
     import shutil
 
-    return jsonify({"available": bool(shutil.which("acpx"))})
+    available = bool(shutil.which("acpx"))
+    return jsonify({"available": available, "tools": _list_acpx_tools() if available else []})
+
+
+@app.route("/proxy_acpx_sessions", methods=["GET"])
+def proxy_acpx_sessions():
+    """List existing acpx sessions for a tool (``acpx <tool> sessions list`` JSON), slim rows."""
+    import asyncio
+    import shutil
+
+    if not shutil.which("acpx"):
+        return jsonify({"ok": False, "error": "acpx not found in PATH", "sessions": []}), 503
+
+    tool = (request.args.get("tool") or "").strip().lower()
+    if tool not in acpx_agent_command_names():
+        return jsonify({"ok": False, "error": "unsupported tool", "sessions": []}), 400
+
+    try:
+        from acpx_adapter import AcpxError, get_acpx_adapter
+    except ImportError as e:
+        return jsonify({"ok": False, "error": str(e), "sessions": []}), 500
+
+    adapter = get_acpx_adapter(cwd=root_dir)
+
+    async def _list() -> list[dict]:
+        return await adapter.list_sessions(tool=tool)
+
+    try:
+        sessions = asyncio.run(_list())
+    except AcpxError as e:
+        return jsonify({"ok": False, "error": str(e), "sessions": []}), 502
+
+    return jsonify({"ok": True, "tool": tool, "sessions": sessions})
 
 
 @app.route("/proxy_acpx_chat", methods=["POST", "OPTIONS"])
@@ -2348,10 +2425,13 @@ def proxy_acpx_chat():
     """Main-page chat via local acpx (Codex / Claude / Gemini CLI), OpenAI-style SSE out.
 
     Request JSON:
-      - tool: codex | claude | gemini  (or model: acp:codex, etc.)
+      - tool: any acpx-supported agent command (or model: acp:<tool>)
       - messages: OpenAI-format list
       - stream: bool (default true)
-      - session_id: optional TeamClaw chat session id for acpx session scoping
+      - session_id: optional TeamClaw chat session id (used when no custom name)
+      - acp_session_name: optional stable name for this ACP session (same name = same CLI context)
+        Aliases: acp_session, session_name
+      - acp_session_pick: optional exact session ``name`` from GET /proxy_acpx_sessions (reuse existing; overrides acp_session_name)
     """
     if request.method == "OPTIONS":
         resp = Response("", status=204)
@@ -2372,7 +2452,7 @@ def proxy_acpx_chat():
 
     tool = _normalize_acpx_tool(body)
     if not tool:
-        return jsonify({"error": "tool must be codex, claude, or gemini (or model acp:<tool>)"}), 400
+        return jsonify({"error": "unsupported tool (or invalid model acp:<tool>)"}), 400
 
     messages = body.get("messages")
     if not isinstance(messages, list) or not messages:
@@ -2382,8 +2462,10 @@ def proxy_acpx_chat():
     if not prompt_text:
         return jsonify({"error": "No usable text in messages"}), 400
 
-    sid = str(body.get("session_id") or body.get("chat_session_id") or "").strip() or "default"
-    session_key = f"main:{tool}:{sid}"
+    try:
+        session_key = _acpx_main_session_key(tool=tool, body=body)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
     stream = body.get("stream", True)
 
@@ -2452,8 +2534,68 @@ def proxy_acpx_chat():
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
+            "X-Acpx-Session-Key": session_key,
         },
     )
+
+
+@app.route("/proxy_acpx_session_ensure", methods=["POST", "OPTIONS"])
+def proxy_acpx_session_ensure():
+    """Warm / create named main-page ACP session without sending a prompt.
+
+    Request JSON:
+      - tool: any acpx-supported agent command
+      - acp_session_pick: optional exact name from /proxy_acpx_sessions (reuse existing)
+      - acp_session_name: optional (aliases acp_session, session_name)
+      - session_id: fallback when name omitted (TeamClaw chat session id)
+    Response: { ok, tool, session_key }
+    """
+    if request.method == "OPTIONS":
+        resp = Response("", status=204)
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        return resp
+
+    import asyncio
+    import shutil
+
+    if not shutil.which("acpx"):
+        return jsonify({"ok": False, "error": "acpx not found in PATH"}), 503
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "Invalid JSON"}), 400
+
+    tool = _normalize_acpx_tool(body)
+    if not tool:
+        return jsonify({"ok": False, "error": "unsupported tool"}), 400
+
+    try:
+        session_key = _acpx_main_session_key(tool=tool, body=body)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+
+    try:
+        from acpx_adapter import AcpxError, get_acpx_adapter
+    except ImportError as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+    adapter = get_acpx_adapter(cwd=root_dir)
+
+    async def _ensure() -> None:
+        await adapter.ensure_session(
+            tool=tool,
+            session_key=session_key,
+            acpx_session=adapter.to_acpx_session_name(tool=tool, session_key=session_key),
+        )
+
+    try:
+        asyncio.run(_ensure())
+    except AcpxError as e:
+        return jsonify({"ok": False, "error": str(e), "session_key": session_key}), 502
+
+    return jsonify({"ok": True, "tool": tool, "session_key": session_key})
 
 
 # ------------------------------------------------------------------
@@ -3838,6 +3980,7 @@ def add_external_member(team_name):
     api_key = body.get("api_key", "")
     model = body.get("model", "")
     headers = body.get("headers", {})
+    platform = str(body.get("platform", "") or "").strip()
     
     if not name or not global_name:
         return jsonify({"error": "name and global_name are required"}), 400
@@ -3863,6 +4006,7 @@ def add_external_member(team_name):
             "tag": tag,
             "global_name": global_name,
             "meta": {
+                "platform": platform,
                 "api_url": api_url,
                 "api_key": api_key,
                 "model": model,
@@ -4000,6 +4144,8 @@ def update_external_member(team_name):
             meta["model"] = body["model"]
         if "headers" in body:
             meta["headers"] = body["headers"]
+        if "platform" in body:
+            meta["platform"] = str(body["platform"] or "").strip()
         if meta:
             found["meta"] = meta
 
