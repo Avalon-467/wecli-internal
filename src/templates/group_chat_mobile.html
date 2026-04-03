@@ -371,6 +371,7 @@
     overflow-wrap: break-word;
     overflow: hidden;
     position: relative;
+    min-width: 0;
   }
   /* Markdown 渲染内容样式 */
   .msg-bubble.markdown-body {
@@ -382,6 +383,8 @@
     background: #1e1e1e; color: #d4d4d4; border-radius: 6px;
     padding: 8px 10px; overflow-x: auto; font-size: 13px; margin: 6px 0;
     max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
   }
   .msg-bubble.markdown-body code {
     background: rgba(0,0,0,0.06); padding: 1px 4px; border-radius: 3px;
@@ -400,10 +403,13 @@
   }
   .msg-bubble.markdown-body table {
     border-collapse: collapse; margin: 6px 0; font-size: 13px;
-    max-width: 100%; display: block; overflow-x: auto;
+    display: table; width: max-content; max-width: none;
   }
   .msg-bubble.markdown-body th, .msg-bubble.markdown-body td {
     border: 1px solid #ddd; padding: 4px 8px;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    vertical-align: top;
   }
   .msg-bubble.markdown-body th { background: #f5f5f5; font-weight: 600; }
   .msg-bubble.markdown-body h1, .msg-bubble.markdown-body h2,
@@ -413,6 +419,11 @@
   .msg-bubble.markdown-body h1 { font-size: 1.2em; }
   .msg-bubble.markdown-body h2 { font-size: 1.1em; }
   .msg-bubble.markdown-body h3 { font-size: 1.05em; }
+  .msg-bubble.markdown-body.tc-markdown {
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+  }
   .msg-bubble:not(.markdown-body) { white-space: pre-wrap; }
   .msg-row:not(.self) .msg-bubble { background: var(--msg-other); }
   .msg-row.self .msg-bubble { background: var(--msg-self); }
@@ -4774,12 +4785,12 @@ function renderOneMsgHTML(m) {
   const colorClass = isSelf ? 'self' : '';
 
   if (isSystem) {
-    const content = esc(m.content || '');
+    const content = esc(tcNormalizeEscapedText(m.content || ''));
     return `<div class="msg-row system"><span class="msg-system-text">${content}</span></div>`;
   }
 
   // 非自己的消息使用 markdown 渲染，自己的消息纯文本
-  const rawContent = m.content || '';
+  const rawContent = tcNormalizeEscapedText(m.content || '');
   let contentHTML;
   let bubbleClass = 'msg-bubble';
   if (!isSelf) {
@@ -6901,6 +6912,20 @@ async function removeMemberFromGroup(globalId, name) {
 function getCurrentUser() {
   // Inferred from cookie/session — the Flask proxy handles auth
   return window.__currentUser || '';
+}
+
+/** 与 markdown-shared 一致：把字面量 \\n 转成真换行（系统消息 / 自己发的纯文本也会用到） */
+function tcNormalizeEscapedText(s) {
+  if (typeof window.TeamClawMarkdown !== 'undefined' && TeamClawMarkdown.normalizeEscapedNewlines) {
+    return TeamClawMarkdown.normalizeEscapedNewlines(s);
+  }
+  const str = s == null ? '' : String(s);
+  if (str.indexOf('\\') === -1) return str;
+  return str
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
+    .replace(/\\t/g, '\t');
 }
 
 function esc(s) {

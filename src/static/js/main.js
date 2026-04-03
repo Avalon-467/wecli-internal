@@ -1581,7 +1581,11 @@ function applyTranslations() {
 
 function renderMarkdown(content) {
     if (window.TeamClawMarkdown) return window.TeamClawMarkdown.render(content);
-    return (typeof marked !== 'undefined' && content) ? marked.parse(content) : '';
+    let raw = content == null ? '' : String(content);
+    if (raw.indexOf('\\') !== -1) {
+        raw = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\r/g, '\n').replace(/\\t/g, '\t');
+    }
+    return (typeof marked !== 'undefined' && raw) ? marked.parse(raw) : '';
 }
 
 function highlightMarkdownIn(root) {
