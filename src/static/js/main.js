@@ -3783,9 +3783,10 @@ async function deleteAllSessions() {
     }
 }
 
-async function switchToSession(sessionId, force = false) {
+async function switchToSession(sessionId, force = false, options = {}) {
+    const quiet = options.quiet === true;
     if (!force && sessionId === currentSessionId) { closeSessionSidebar(); return; }
-    showPageLoading();
+    if (!quiet) showPageLoading();
     hideNewMsgBanner();
     // 切换前先重置按钮到 idle 状态（避免旧 session 的 streaming/busy 状态残留）
     setStreamingUI(false);
@@ -3894,7 +3895,7 @@ async function switchToSession(sessionId, force = false) {
             setSystemBusyUI(false);
         }
     } catch(e) {} finally {
-        hidePageLoading();
+        if (!quiet) hidePageLoading();
     }
 }
 
@@ -5420,13 +5421,54 @@ function checkRedirectAfterLogin() {
     return false;
 }
 
+/** Normalize FastAPI/OpenAPI error fields (detail may be string | object | array) for UI strings. */
+function formatApiErrorField(value) {
+    if (value == null || value === '') return '';
+    if (typeof value === 'string') return value.trim();
+    if (Array.isArray(value)) {
+        const parts = value.map(function (item) {
+            if (typeof item === 'string') return item;
+            if (item && typeof item === 'object') {
+                if (typeof item.msg === 'string') return item.msg;
+                if (typeof item.message === 'string') return item.message;
+                if (Array.isArray(item.loc) && typeof item.msg === 'string') {
+                    return item.loc.join('.') + ': ' + item.msg;
+                }
+            }
+            try {
+                return JSON.stringify(item);
+            } catch (e) {
+                return String(item);
+            }
+        }).filter(Boolean);
+        return parts.join('; ');
+    }
+    if (typeof value === 'object') {
+        if (typeof value.msg === 'string') return value.msg;
+        if (typeof value.message === 'string') return value.message;
+        try {
+            return JSON.stringify(value);
+        } catch (e) {
+            return String(value);
+        }
+    }
+    return String(value);
+}
+
 async function extractErrorMessageFromResponse(response, fallback = 'Agent error') {
     try {
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
             const data = await response.json();
             if (data && typeof data === 'object') {
-                return data.error || data.detail || data.message || `${fallback} (${response.status})`;
+                const fromErr = formatApiErrorField(data.error);
+                const fromDetail = formatApiErrorField(data.detail);
+                const fromMsg = formatApiErrorField(data.message);
+                const msg = fromErr || fromDetail || fromMsg;
+                if (msg) {
+                    return msg.length > 500 ? msg.slice(0, 500) + '…' : msg;
+                }
+                return `${fallback} (${response.status})`;
             }
         }
         const text = (await response.text()).trim();
@@ -6408,7 +6450,18 @@ async function handleSend() {
                 appendMessage(t('thinking_stopped'), false);
             }
         } else {
-            appendMessage(t('agent_error') + ': ' + error.message, false);
+            let errText = '';
+            if (error instanceof Error && error.message && error.message !== '[object Object]') {
+                errText = error.message;
+            } else if (error != null) {
+                errText = formatApiErrorField(error);
+            }
+            if (!errText || errText === '[object Object]') {
+                errText = (typeof currentLang !== 'undefined' && currentLang === 'zh-CN')
+                    ? '请求失败，请在开发者工具 Network 中查看接口返回内容'
+                    : 'Request failed; inspect the Network tab for the API response';
+            }
+            appendMessage(t('agent_error') + ': ' + errText, false);
         }
     } finally {
         currentAbortController = null;
@@ -6583,6 +6636,8 @@ var _ocChatMode = 'internal';       // 'internal' | 'openclaw'
 var _ocSelectedAgent = null;        // { name: string } — currently selected OpenClaw agent
 var _ocAgentsCache = [];            // cached list of OpenClaw agents from /proxy_openclaw_sessions
 var _ocAvailable = false;           // whether OpenClaw is available (detected at init)
+/** Per–OpenClaw-agent chat HTML while switching away from OpenClaw tab (TeamBot uses server history). */
+var _ocTranscriptByAgent = Object.create(null);
 
 function getLocalizedExpertName(expert) {
     if (!expert) return '';
@@ -12085,10 +12140,78 @@ async function ocLoadAgents() {
     }
 }
 
+function ocSaveOpenClawTranscript() {
+    const agent = _ocSelectedAgent && _ocSelectedAgent.name;
+    const chatBox = document.getElementById('chat-box');
+    if (!agent || !chatBox) return;
+    _ocTranscriptByAgent[agent] = chatBox.innerHTML;
+}
+
+function ocRefreshTtsButtonsIn(chatBox) {
+    if (!chatBox) return;
+    chatBox.querySelectorAll('.message-agent .tts-btn').forEach((btn) => btn.remove());
+    chatBox.querySelectorAll('.message-agent.tc-markdown').forEach((div) => {
+        const text = extractTtsTextFromElement(div);
+        if (text && String(text).trim()) {
+            div.appendChild(createTtsButton(() => extractTtsTextFromElement(div)));
+        }
+    });
+    highlightMarkdownIn(chatBox);
+}
+
+function ocRenderOpenClawWelcomeForAgent(name) {
+    const chatBox = document.getElementById('chat-box');
+    if (!chatBox) return;
+    const safe = escapeHtml(name);
+    chatBox.innerHTML =
+        '<div class="flex justify-start">' +
+        '<div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700">' +
+        t('oc_chatting_with', { name: safe }) +
+        '<br><span style="font-size:0.85em;color:#6b7280;">OpenClaw Agent — ' +
+        safe +
+        '</span></div></div>';
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function ocRenderOpenClawSelectPrompt() {
+    const chatBox = document.getElementById('chat-box');
+    if (!chatBox) return;
+    chatBox.innerHTML =
+        '<div class="flex justify-start">' +
+        '<div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700">' +
+        escapeHtml(t('oc_select_agent_hint')) +
+        '<br><span style="font-size:0.85em;color:#6b7280;">OpenClaw</span></div></div>';
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function ocPaintOpenClawChatFromCache() {
+    const chatBox = document.getElementById('chat-box');
+    if (!chatBox) return;
+    const agent = _ocSelectedAgent && _ocSelectedAgent.name;
+    if (agent) {
+        if (_ocTranscriptByAgent[agent]) {
+            chatBox.innerHTML = _ocTranscriptByAgent[agent];
+            ocRefreshTtsButtonsIn(chatBox);
+        } else {
+            ocRenderOpenClawWelcomeForAgent(agent);
+        }
+    } else {
+        ocRenderOpenClawSelectPrompt();
+    }
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
 /**
  * Switch between 'internal' (TeamBot) and 'openclaw' chat modes.
+ * TeamBot history comes from the server; OpenClaw uses per-agent in-memory transcripts so the two do not mix.
  */
-function ocSwitchTo(mode) {
+async function ocSwitchTo(mode) {
+    if (mode === _ocChatMode) return;
+
+    if (_ocChatMode === 'openclaw' && mode === 'internal') {
+        ocSaveOpenClawTranscript();
+    }
+
     _ocChatMode = mode;
 
     const tabInternal = document.getElementById('oc-tab-internal');
@@ -12100,17 +12223,18 @@ function ocSwitchTo(mode) {
 
     if (mode === 'openclaw') {
         if (agentSelector) agentSelector.style.display = 'flex';
-        // Load agents if cache is empty
         if (_ocAgentsCache.length === 0) {
-            ocLoadAgents();
+            await ocLoadAgents();
         }
+        const select = document.getElementById('oc-agent-select');
+        if (select && select.value) {
+            _ocSelectedAgent = { name: select.value };
+        }
+        ocPaintOpenClawChatFromCache();
     } else {
         if (agentSelector) agentSelector.style.display = 'none';
-        _ocSelectedAgent = null;
+        await switchToSession(currentSessionId, true, { quiet: true });
     }
-
-    // Update chat box hint
-    ocUpdateChatHint();
 }
 
 /**
@@ -12120,30 +12244,28 @@ function ocOnAgentChange() {
     const select = document.getElementById('oc-agent-select');
     if (!select) return;
 
+    const prevName = _ocSelectedAgent && _ocSelectedAgent.name;
+    const chatBox = document.getElementById('chat-box');
+    if (_ocChatMode === 'openclaw' && prevName && chatBox) {
+        _ocTranscriptByAgent[prevName] = chatBox.innerHTML;
+    }
+
     const agentName = select.value;
     if (agentName) {
         _ocSelectedAgent = { name: agentName };
+        if (_ocChatMode === 'openclaw' && chatBox) {
+            if (_ocTranscriptByAgent[agentName]) {
+                chatBox.innerHTML = _ocTranscriptByAgent[agentName];
+                ocRefreshTtsButtonsIn(chatBox);
+            } else {
+                ocRenderOpenClawWelcomeForAgent(agentName);
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
     } else {
         _ocSelectedAgent = null;
-    }
-
-    ocUpdateChatHint();
-}
-
-/**
- * Update the welcome/hint message in chat box based on current OpenClaw state.
- */
-function ocUpdateChatHint() {
-    const chatBox = document.getElementById('chat-box');
-    if (!chatBox) return;
-
-    // Only show hint when switching modes (don't clear ongoing conversations)
-    if (_ocChatMode === 'openclaw' && _ocSelectedAgent) {
-        // If chat box only has the welcome message, update it
-        const firstMsg = chatBox.querySelector('.message-agent');
-        if (firstMsg && chatBox.children.length <= 1) {
-            firstMsg.innerHTML = t('oc_chatting_with', { name: _ocSelectedAgent.name }) +
-                '<br><span style="font-size:0.85em;color:#6b7280;">OpenClaw Agent — ' + escapeHtml(_ocSelectedAgent.name) + '</span>';
+        if (_ocChatMode === 'openclaw') {
+            ocRenderOpenClawSelectPrompt();
         }
     }
 }

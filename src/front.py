@@ -2203,12 +2203,27 @@ def proxy_openclaw_remove():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+def _openclaw_session_key_from_model(model_val: Any) -> str | None:
+    """Build x-openclaw-session-key: agent:<name>:teamclawchat (aligned with group/OASIS default suffix)."""
+    model_str = str(model_val or "").strip()
+    if not model_str.startswith("agent:"):
+        return None
+    rest = model_str[6:].strip()
+    if not rest:
+        return None
+    agent_name = rest.split(":", 1)[0].strip()
+    if not agent_name:
+        return None
+    return f"agent:{agent_name}:teamclawchat"
+
+
 @app.route("/proxy_openclaw_chat", methods=["POST", "OPTIONS"])
 def proxy_openclaw_chat():
     """Proxy chat completions to OpenClaw gateway (HTTP OpenAI-compatible).
 
     This path does not use acpx; it POSTs the same JSON body to OPENCLAW_API_URL.
     The model field should be 'agent:<agent_name>' (see main.js isOpenClawChat).
+    Sets x-openclaw-session-key to agent:<name>:teamclawchat for gateway session routing.
     """
     if request.method == "OPTIONS":
         resp = Response("", status=204)
@@ -2232,6 +2247,9 @@ def proxy_openclaw_chat():
         headers = {"Content-Type": "application/json", "Accept": "text/event-stream, application/json"}
         if openclaw_api_key:
             headers["Authorization"] = f"Bearer {openclaw_api_key}"
+        oc_session = _openclaw_session_key_from_model(body.get("model"))
+        if oc_session:
+            headers["x-openclaw-session-key"] = oc_session
 
         r = requests.post(
             openclaw_api_url,
