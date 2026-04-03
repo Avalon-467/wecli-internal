@@ -1145,7 +1145,7 @@ class SessionExpert:
 #   name = "title#ext#id"
 #   Does NOT go through local TeamBot agent.
 #   Calls external api_url directly using httpx + OpenAI chat format.
-#   ACP agent support: tag (openclaw/codex) determines the ACP binary.
+#   ACP agent support: tag (codex/claude/gemini/aider) determines ACP binary.
 # ======================================================================
 
 # ── ACP long-lived connection helpers (inline from acptest4.py) ──
@@ -1174,7 +1174,7 @@ class ExternalExpert:
     ``agent:<agent_name>`` or ``agent:<agent_name>:<session>``, ACP
     long-lived subprocess connections are preferred. If ACP is unavailable
     (binary not found or start failed), falls back to HTTP API when
-    ``api_url`` is configured. The ``tag`` field (e.g. "openclaw", "codex")
+    ``api_url`` is configured. The ``tag`` field (e.g. "codex", "claude")
     determines which CLI binary is used for the ACP subprocess. Session
     suffix defaults to ``teamclawchat`` if not specified in the model string (same as group/ops ACP).
 
@@ -1445,7 +1445,7 @@ class ExternalExpert:
     async def _call_api(self, messages: list[dict], timeout_override: float | None = ...) -> str:
         """Send messages to external API and return the assistant response text.
 
-        For ACP agent-type externals (model="agent:<name>" with tag openclaw/codex/etc):
+        For ACP agent-type externals (model="agent:<name>" with tag codex/claude/gemini/aider):
           - Prefers ACP persistent connection when available.
           - Falls back to HTTP API if ACP not started and api_url is configured.
           - Raises RuntimeError only when neither ACP nor HTTP is available.

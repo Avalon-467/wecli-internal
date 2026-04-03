@@ -46,10 +46,10 @@ _ACP_KNOWN_TOOLS: frozenset = frozenset({
     "claude-code", "gemini-cli",
 })
 _ACP_AGENT_TAGS: frozenset = frozenset({
-    "openclaw", "codex", "claude", "gemini", "aider",
+    "codex", "claude", "gemini", "aider",
     "claude-code", "gemini-cli",
 })
-_HTTP_AGENT_TAGS: frozenset = frozenset()
+_HTTP_AGENT_TAGS: frozenset = frozenset({"openclaw"})
 _DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
 _AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
 
