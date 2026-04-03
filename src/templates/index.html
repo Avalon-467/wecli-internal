@@ -290,6 +290,11 @@
                             <button class="oc-switcher-tab" id="oc-tab-openclaw" onclick="ocSwitchTo('openclaw')" data-i18n="oc_tab_openclaw">
                                 🦞 OpenClaw
                             </button>
+                            <span id="oc-acp-tabs" class="oc-acp-tabs" style="display:none;">
+                                <button type="button" class="oc-switcher-tab" id="oc-tab-codex" onclick="ocSwitchTo('acp','codex')" data-i18n="oc_tab_codex">Codex</button>
+                                <button type="button" class="oc-switcher-tab" id="oc-tab-claude" onclick="ocSwitchTo('acp','claude')" data-i18n="oc_tab_claude">Claude</button>
+                                <button type="button" class="oc-switcher-tab" id="oc-tab-gemini" onclick="ocSwitchTo('acp','gemini')" data-i18n="oc_tab_gemini">Gemini</button>
+                            </span>
                         </div>
                         <div id="oc-agent-selector" class="oc-agent-selector" style="display:none;">
                             <select id="oc-agent-select" class="oc-agent-select" onchange="ocOnAgentChange()">

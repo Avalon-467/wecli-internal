@@ -2283,6 +2283,179 @@ def proxy_openclaw_chat():
         return jsonify({"error": str(e)}), 500
 
 
+def _flatten_openai_message_content(content: Any) -> str:
+    """Turn OpenAI chat message content (string or multimodal parts) into plain text for acpx."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for p in content:
+            if not isinstance(p, dict):
+                continue
+            typ = (p.get("type") or "").lower()
+            if typ == "text":
+                parts.append(str(p.get("text") or ""))
+            elif typ == "image_url":
+                parts.append("[image]")
+            elif typ == "input_audio":
+                parts.append("[audio]")
+            elif typ == "file":
+                parts.append(f"[file:{p.get('file', {}).get('filename', 'attachment')}]")
+        return "\n".join(parts)
+    return str(content)
+
+
+def _acpx_prompt_from_openai_messages(messages: list) -> str:
+    """Build one text prompt from chat messages (system/user/assistant), in order."""
+    blocks: list[str] = []
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        role = (m.get("role") or "").strip().lower()
+        if role not in ("system", "user", "assistant"):
+            continue
+        text = _flatten_openai_message_content(m.get("content")).strip()
+        if not text:
+            continue
+        blocks.append(f"[{role}]\n{text}")
+    return "\n\n".join(blocks).strip()
+
+
+def _normalize_acpx_tool(body: dict) -> str | None:
+    raw = (body.get("tool") or "").strip().lower()
+    if raw in ("codex", "claude", "gemini"):
+        return raw
+    model = str(body.get("model") or "").strip().lower()
+    if model.startswith("acp:"):
+        t = model[4:].strip()
+        if t in ("codex", "claude", "gemini"):
+            return t
+    return None
+
+
+@app.route("/proxy_acpx_status", methods=["GET"])
+def proxy_acpx_status():
+    """Return whether the acpx CLI is on PATH (main chat ACP modes)."""
+    import shutil
+
+    return jsonify({"available": bool(shutil.which("acpx"))})
+
+
+@app.route("/proxy_acpx_chat", methods=["POST", "OPTIONS"])
+def proxy_acpx_chat():
+    """Main-page chat via local acpx (Codex / Claude / Gemini CLI), OpenAI-style SSE out.
+
+    Request JSON:
+      - tool: codex | claude | gemini  (or model: acp:codex, etc.)
+      - messages: OpenAI-format list
+      - stream: bool (default true)
+      - session_id: optional TeamClaw chat session id for acpx session scoping
+    """
+    if request.method == "OPTIONS":
+        resp = Response("", status=204)
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        return resp
+
+    import asyncio
+    import shutil
+
+    if not shutil.which("acpx"):
+        return jsonify({"error": "acpx not found in PATH"}), 503
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid or empty JSON body"}), 400
+
+    tool = _normalize_acpx_tool(body)
+    if not tool:
+        return jsonify({"error": "tool must be codex, claude, or gemini (or model acp:<tool>)"}), 400
+
+    messages = body.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return jsonify({"error": "messages required"}), 400
+
+    prompt_text = _acpx_prompt_from_openai_messages(messages)
+    if not prompt_text:
+        return jsonify({"error": "No usable text in messages"}), 400
+
+    sid = str(body.get("session_id") or body.get("chat_session_id") or "").strip() or "default"
+    session_key = f"main:{tool}:{sid}"
+
+    stream = body.get("stream", True)
+
+    try:
+        from acpx_adapter import AcpxError, get_acpx_adapter
+    except ImportError as e:
+        return jsonify({"error": f"acpx adapter unavailable: {e}"}), 500
+
+    adapter = get_acpx_adapter(cwd=root_dir)
+
+    async def _run_prompt() -> str:
+        return await adapter.prompt(
+            tool=tool,
+            session_key=session_key,
+            prompt_text=prompt_text,
+            timeout_sec=int(body.get("timeout_sec") or 600),
+            reset_session=False,
+            attachments=None,
+        )
+
+    try:
+        reply = asyncio.run(_run_prompt())
+    except AcpxError as e:
+        return jsonify({"error": str(e)}), 502
+    except RuntimeError as e:
+        # asyncio.run from nested loop (unlikely in Flask sync)
+        return jsonify({"error": str(e)}), 500
+
+    if not stream:
+        return jsonify(
+            {
+                "id": "acpx-chatcmpl",
+                "object": "chat.completion",
+                "model": f"acp:{tool}",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": reply},
+                        "finish_reason": "stop",
+                    }
+                ],
+            }
+        )
+
+    def _sse():
+        chunk = {
+            "id": "acpx-chatcmpl",
+            "object": "chat.completion.chunk",
+            "model": f"acp:{tool}",
+            "choices": [{"index": 0, "delta": {"content": reply}, "finish_reason": None}],
+        }
+        yield f"data: {json.dumps(chunk)}\n\n"
+        done = {
+            "id": "acpx-chatcmpl",
+            "object": "chat.completion.chunk",
+            "model": f"acp:{tool}",
+            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+        }
+        yield f"data: {json.dumps(done)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return Response(
+        _sse(),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 # ------------------------------------------------------------------
 # Team OpenClaw Snapshot — export/restore agent configs in team folder
 # ------------------------------------------------------------------

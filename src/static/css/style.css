@@ -3798,6 +3798,14 @@ body.session-panel-resizing * {
     border-radius: 8px;
     padding: 2px;
     flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.oc-acp-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    align-items: center;
 }
 .oc-switcher-tab {
     padding: 5px 14px;
