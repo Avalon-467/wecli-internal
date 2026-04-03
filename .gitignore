@@ -66,3 +66,4 @@ logs/
 # 运行时数据（保留 data/team_presets 等可版本化资产）
 data/*.db
 data/user_files/
+data/oasis_discussions/

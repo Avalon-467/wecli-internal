@@ -224,6 +224,10 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 18px; color: #fff; font-weight: 700;
     flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   /* ── Grid avatar (group chat, 4-cell) ── */
   .group-avatar-grid {
@@ -240,6 +244,10 @@
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-weight: 700; font-size: 11px;
     overflow: hidden;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .group-info { flex: 1; margin-left: 12px; overflow: hidden; }
   .group-name-row {
@@ -347,6 +355,10 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 15px; font-weight: 700; color: #fff;
     flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .msg-row.self .msg-avatar { background: #07c160; }
 
@@ -676,6 +688,10 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 700; color: #fff;
     flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .mention-item-avatar.oasis { background: #409eff; }
   .mention-item-avatar.ext   { background: #e6a23c; }
@@ -823,6 +839,10 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 700; color: #fff;
     flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .member-avatar.oasis { background: #409eff; }
   .member-avatar.ext   { background: #e6a23c; }
@@ -975,6 +995,10 @@
     justify-content: center;
     font-size: 20px;
     flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .side-panel-tag-info {
     min-width: 0;
@@ -1485,6 +1509,10 @@
     width: 24px; height: 24px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     font-size: 12px; color: #fff; flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .oasis-post-avatar.creative { background: linear-gradient(135deg, #f59e0b, #f97316); }
   .oasis-post-avatar.critical { background: linear-gradient(135deg, #ef4444, #dc2626); }
@@ -1761,6 +1789,10 @@
     width: 40px; height: 40px; border-radius: 4px;
     display: flex; align-items: center; justify-content: center;
     font-size: 15px; font-weight: 700; color: #fff; flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .contact-avatar.oasis { background: #409eff; }
   .contact-avatar.ext { background: #e6a23c; }
@@ -1861,6 +1893,10 @@
     background: #07c160;
     display: flex; align-items: center; justify-content: center;
     font-size: 28px; color: #fff; font-weight: 700; flex-shrink: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+      "Noto Color Emoji", sans-serif;
+    line-height: 1;
   }
   .profile-info { margin-left: 16px; flex: 1; }
   .profile-name { font-size: 20px; font-weight: 600; }
@@ -4206,7 +4242,6 @@ function renderGroupList(list) {
   container.innerHTML = sorted.map(g => {
     const gid = g.group_id || g.id || '';
     const rawName = g.name || gid;
-    const isPrivate = (g.custom_name || '').startsWith('private_');
     const name = rawName;
     const members = g.member_count || 0;
     const msgs = g.message_count || 0;
@@ -4220,7 +4255,7 @@ function renderGroupList(list) {
       const cells = [];
       for (let i = 0; i < 4; i++) {
         const n = memberNames[i] || '';
-        const initial = n ? (n[0] || '?').toUpperCase() : '';
+        const initial = n ? avatarLabelFromDisplayName(n) : '';
         const bg = n ? stringToColor(n) : '#ccc';
         if (initial) {
           cells.push(`<div class="grid-cell" style="background:${bg}">${esc(initial)}</div>`);
@@ -4230,13 +4265,12 @@ function renderGroupList(list) {
       }
       avatarHtml = `<div class="group-avatar-grid">${cells.join('')}</div>`;
     } else {
-      const otherName = memberNames.length > 0 ? memberNames[0] : name;
-      const initial = (otherName[0] || '?').toUpperCase();
-      const bg = stringToColor(otherName);
+      const otherName = groupListAvatarPeerName(g, memberNames, rawName);
+      const initial = avatarLabelFromDisplayName(otherName);
+      const bg = stringToColor(otherName || rawName);
       avatarHtml = `<div class="group-avatar" style="background:${bg}">${esc(initial)}</div>`;
     }
 
-    const displayName = isPrivate ? `🤖 ${name}` : name;
     const isMutedGroup = mutedGroupIds.has(gid);
     const unreadCount = getUnreadCount(gid);
     const escapedGid = gid.replace(/'/g, "\\'");
@@ -4248,11 +4282,11 @@ function renderGroupList(list) {
           ${avatarHtml}
           <div class="group-info">
             <div class="group-name-row">
-              <div class="group-name">${esc(displayName)}</div>
+              <div class="group-name">${esc(name)}</div>
               ${timeStr ? `<span class="group-time">${timeStr}</span>` : ''}
             </div>
             <div class="group-meta-row">
-              <div class="group-meta">${isPrivate ? '💬 ' + t('private_chat_label') + ' · ' : ''}${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
+              <div class="group-meta">${members} ${t('members')} · ${msgs} ${t('messages_count')}</div>
               ${isMutedGroup ? '<span class="group-mute-icon">🔇</span>' : ''}
               <span class="group-badge${unreadCount ? '' : ' hidden'}">${unreadCount > 99 ? '99+' : unreadCount || ''}</span>
             </div>
@@ -5362,7 +5396,7 @@ function renderOneMsgHTML(m) {
 
   return `
     <div class="msg-row ${colorClass}">
-      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetailBySender('${sender.replace(/'/g, "\\'")}')" title="${t('tip_view_detail')}"`}>${initial}</div>
+      <div class="msg-avatar ${isSelf ? '' : 'clickable'}" style="background:${stringToColor(sender)}"${isSelf ? '' : ` onclick="showAgentDetailBySender('${sender.replace(/'/g, "\\'")}')" title="${t('tip_view_detail')}"`}>${esc(initial)}</div>
       <div class="msg-body">
         <div class="msg-sender">${esc(displayName)}</div>
         <div class="${bubbleClass}">${contentHTML}${attachHTML}</div>
@@ -6813,7 +6847,7 @@ function renderMembers(members) {
 
     return `
       <div class="member-item" onclick="insertMention('${globalId}', '${name.replace(/'/g, "\\'")}')">
-        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail({name:'${name.replace(/'/g, "\\\\'")}',type:'${type}',global_id:'${globalId.replace(/'/g, "\\\\'")}',tag:'${(tag||'').replace(/'/g, "\\\\'")}',short_name:'${shortName.replace(/'/g, "\\\\'")}'})" title="${t('tip_view_detail')}"` : ''}>${initial}</div>
+        <div class="member-avatar ${type} ${isAgent ? 'clickable' : ''}"${isAgent ? ` onclick="event.stopPropagation();showAgentDetail({name:'${name.replace(/'/g, "\\\\'")}',type:'${type}',global_id:'${globalId.replace(/'/g, "\\\\'")}',tag:'${(tag||'').replace(/'/g, "\\\\'")}',short_name:'${shortName.replace(/'/g, "\\\\'")}'})" title="${t('tip_view_detail')}"` : ''}>${esc(initial)}</div>
         <div class="member-info" style="flex:1;">
           <div class="member-name">${esc(name)}</div>
           <div class="member-tag">${typeLabel} · ${tag ? esc(tag) + ' · ' : ''}${esc(globalId)}</div>
@@ -6899,7 +6933,7 @@ function renderMentionPopup(members) {
     const selectedClass = idx === mentionState.selectedIndex ? 'selected' : '';
     return `
       <div class="mention-item ${selectedClass}" data-idx="${idx}" onclick="selectMentionByClick(${idx})" ontouchstart="this.classList.add('selected')" ontouchend="this.classList.remove('selected')">
-        <div class="mention-item-avatar ${type}">${initial}</div>
+        <div class="mention-item-avatar ${type}">${esc(initial)}</div>
         <div class="mention-item-info">
           <div class="mention-item-name">${esc(name)}</div>
           <div class="mention-item-tag">${typeLabel} · ${esc(uid)}#${esc(sid)}</div>
@@ -7601,11 +7635,11 @@ async function loadAddAgentMembers() {
       html += internalAgents.map(a => {
         const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
-        const initial = (a.short_name[0] || '?').toUpperCase();
+        const initial = avatarLabelFromDisplayName(a.short_name);
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
             <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
-            <div class="contact-avatar oasis">${initial}</div>
+            <div class="contact-avatar oasis">${esc(initial)}</div>
             <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </label>`;
@@ -7617,11 +7651,11 @@ async function loadAddAgentMembers() {
       html += externalAgents.map(a => {
         const key = a.global_id;
         const checked = addAgentSelected.has(key) ? 'checked' : '';
-        const initial = (a.short_name[0] || '?').toUpperCase();
+        const initial = avatarLabelFromDisplayName(a.short_name);
         return `
           <label class="contact-item" style="cursor:pointer;display:flex;align-items:center;">
             <input type="checkbox" value="${esc(key)}" data-short="${esc(a.short_name)}" data-type="${esc(a.type)}" data-tag="${esc(a.tag)}" onchange="toggleAddAgentSelect('${esc(key)}')" ${checked} style="width:18px;height:18px;margin-right:10px;accent-color:#07c160;">
-            <div class="contact-avatar ext">${initial}</div>
+            <div class="contact-avatar ext">${esc(initial)}</div>
             <div class="contact-name">${esc(a.short_name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </label>`;
@@ -7819,12 +7853,61 @@ function esc(s) {
   return d.innerHTML;
 }
 
+/** First user-perceived character (emoji / ZWJ sequences) for avatar labels */
+function firstGraphemeCluster(s) {
+  if (s == null || s === '') return '';
+  const t = String(s).trim();
+  if (!t) return '';
+  try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      for (const { segment } of seg.segment(t)) {
+        if (segment.trim()) return segment;
+      }
+      return '';
+    }
+  } catch (_) { /* ignore */ }
+  const arr = [...t];
+  return arr[0] || '';
+}
+
+function avatarLabelFromDisplayName(displayName) {
+  const ch = firstGraphemeCluster(displayName);
+  if (!ch) return '?';
+  if (ch.length === 1 && /[a-z]/.test(ch)) return ch.toUpperCase();
+  return ch;
+}
+
+/** 会话列表单头像：私聊用对方 agent short_name */
+function groupListAvatarPeerName(g, memberNames, rawName) {
+  const mc = g.member_count || 0;
+  const names = memberNames || [];
+  if (mc === 2) {
+    const owner = String(g.owner || '');
+    if (names.length >= 2 && owner && names[0] === owner) {
+      return names[1] || names[0] || rawName;
+    }
+    if (names.length >= 1) return names[0] || rawName;
+    const head = rawStrHeadBeforeHash(rawName);
+    if (head) return head;
+    return rawName || '';
+  }
+  if (names.length > 0) return names[0];
+  return rawName || '';
+}
+
+function rawStrHeadBeforeHash(rawName) {
+  const s = String(rawName || '');
+  const i = s.indexOf('#');
+  if (i <= 0) return '';
+  return s.slice(0, i).trim() || '';
+}
+
 function getInitial(name) {
   if (!name) return '?';
-  // For "user#session" format, use the part after #
   const parts = name.split('#');
-  const n = parts.length > 1 ? parts[1] : parts[0];
-  return (n[0] || '?').toUpperCase();
+  const n = (parts.length > 1 ? parts[1] : parts[0]).trim();
+  return avatarLabelFromDisplayName(n);
 }
 
 function stringToColor(str) {
@@ -8285,11 +8368,11 @@ async function filterContactsList() {
     html += '<div class="contact-section-title">🤖 ' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
     internalAgents.forEach(a => {
       const name = a.name || t('unnamed');
-      const initial = (name[0] || '?').toUpperCase();
+      const initial = avatarLabelFromDisplayName(name);
       const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || '', team: a.team || ''}).replace(/"/g, '&quot;');
       const teamLabel = a.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(a.team)}]</span>` : '';
       html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
-        <div class="contact-avatar oasis">${initial}</div>
+        <div class="contact-avatar oasis">${esc(initial)}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
         ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
       </div>`;
@@ -8300,11 +8383,11 @@ async function filterContactsList() {
     html += '<div class="contact-section-title">🦞 ' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
     externalAgents.forEach(a => {
       const name = a.name || t('unnamed');
-      const initial = (name[0] || '?').toUpperCase();
+      const initial = avatarLabelFromDisplayName(name);
       const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || '', team: a.team || ''}).replace(/"/g, '&quot;');
       const teamLabel = a.team ? `<span style="font-size:11px;color:var(--text-hint);margin-left:4px;">[${esc(a.team)}]</span>` : '';
       html += `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
-        <div class="contact-avatar ext">${initial}</div>
+        <div class="contact-avatar ext">${esc(initial)}</div>
         <div class="contact-name">${esc(name)}${teamLabel}</div>
         ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
       </div>`;
@@ -8432,9 +8515,9 @@ async function loadContactsForTeam() {
         }
         document.getElementById('int-agents-list').innerHTML = agents.map(a => {
           const name = a.name || a.global_name || t('unnamed');
-          const initial = (name[0] || '?').toUpperCase();
+          const initial = avatarLabelFromDisplayName(name);
           const info = JSON.stringify({name: a.name, type: a.type, global_id: a.session || a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
-          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar oasis">${initial}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
+          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar oasis">${esc(initial)}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
         }).join('');
       };
 
@@ -8456,7 +8539,7 @@ async function loadContactsForTeam() {
 
         const renderOne = (a) => {
           const name = a.name || a.global_name || t('unnamed');
-          const initial = (name[0] || '?').toUpperCase();
+          const initial = avatarLabelFromDisplayName(name);
           const info = JSON.stringify({
             name: a.name,
             type: 'ext',
@@ -8464,7 +8547,7 @@ async function loadContactsForTeam() {
             short_name: a.name || '',
             tag: a.tag || ''
           }).replace(/"/g, '&quot;');
-          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar ext">${initial}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
+          return `<div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}"><div class="contact-avatar ext">${esc(initial)}</div><div class="contact-name">${esc(name)}</div>${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}</div>`;
         };
 
         const escId = (s) => String(s || '').replace(/[^a-zA-Z0-9]/g, '_');
@@ -8614,11 +8697,11 @@ async function loadContactsForTeam() {
       html += '<div class="contact-section-title">🤖 ' + t('internal_agent') + ' (' + internalAgents.length + ')</div>';
       html += internalAgents.map(a => {
         const name = a.name || a.global_name || t('unnamed');
-        const initial = (name[0] || '?').toUpperCase();
+        const initial = avatarLabelFromDisplayName(name);
         const info = JSON.stringify({name: a.name, type: a.type, global_id: a.session || a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
           <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
-            <div class="contact-avatar oasis">${initial}</div>
+            <div class="contact-avatar oasis">${esc(initial)}</div>
             <div class="contact-name">${esc(name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </div>`;
@@ -8630,11 +8713,11 @@ async function loadContactsForTeam() {
       html += '<div class="contact-section-title">🦞 ' + t('external_agent') + ' (' + externalAgents.length + ')</div>';
       html += externalAgents.map(a => {
         const name = a.name || a.global_name || t('unnamed');
-        const initial = (name[0] || '?').toUpperCase();
+        const initial = avatarLabelFromDisplayName(name);
         const info = JSON.stringify({name: a.name, type: a.type, global_id: a.global_name || '', short_name: a.name || '', tag: a.tag || ''}).replace(/"/g, '&quot;');
         return `
           <div class="contact-item" onclick="showAgentDetail(JSON.parse(this.dataset.info))" data-info="${info}">
-            <div class="contact-avatar ext">${initial}</div>
+            <div class="contact-avatar ext">${esc(initial)}</div>
             <div class="contact-name">${esc(name)}</div>
             ${a.tag ? `<span class="contact-tag">${esc(a.tag)}</span>` : ''}
           </div>`;
@@ -8890,7 +8973,7 @@ async function loadProfile() {
   profileLoaded = true;
   const container = document.getElementById('profile-area');
   const userId = window.__currentUser || t('not_logged_in');
-  const initial = (userId[0] || '?').toUpperCase();
+  const initial = avatarLabelFromDisplayName(userId);
 
   // Try to load user profile
   userProfileText = '';
@@ -8904,7 +8987,7 @@ async function loadProfile() {
 
   container.innerHTML = `
     <div class="profile-card">
-      <div class="profile-avatar-large">${initial}</div>
+      <div class="profile-avatar-large">${esc(initial)}</div>
       <div class="profile-info">
         <div class="profile-name">${esc(userId)}</div>
         <div class="profile-id">ID: ${esc(userId)}</div>
