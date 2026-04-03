@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, jsonify, session, Response, redirect, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 import hashlib
+import base64
 import requests
 import os
 import json
@@ -110,7 +111,6 @@ import time
 import secrets
 import hmac
 import hashlib
-import base64
 from logging_utils import get_logger
 from openclaw_restore_naming import (
     openclaw_entries_ordered,
@@ -2287,44 +2287,147 @@ def proxy_openclaw_chat():
         return jsonify({"error": str(e)}), 500
 
 
-def _flatten_openai_message_content(content: Any) -> str:
-    """Turn OpenAI chat message content (string or multimodal parts) into plain text for acpx."""
-    if content is None:
-        return ""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts: list[str] = []
-        for p in content:
-            if not isinstance(p, dict):
-                continue
-            typ = (p.get("type") or "").lower()
-            if typ == "text":
-                parts.append(str(p.get("text") or ""))
-            elif typ == "image_url":
-                parts.append("[image]")
-            elif typ == "input_audio":
-                parts.append("[audio]")
-            elif typ == "file":
-                parts.append(f"[file:{p.get('file', {}).get('filename', 'attachment')}]")
-        return "\n".join(parts)
-    return str(content)
+def _parse_openai_data_uri(s: str) -> tuple[str | None, str | None]:
+    """Parse ``data:[mime];base64,<payload>`` → (mime, raw_base64)."""
+    if not isinstance(s, str) or not s.startswith("data:"):
+        return None, None
+    try:
+        header, b64 = s.split(",", 1)
+    except ValueError:
+        return None, None
+    meta = header[5:]
+    mime: str | None
+    if ";" in meta:
+        mime = (meta.split(";", 1)[0].strip() or None)
+    else:
+        mime = meta.strip() or None
+    return mime, b64
 
 
-def _acpx_prompt_from_openai_messages(messages: list) -> str:
-    """Build one text prompt from chat messages (system/user/assistant), in order."""
+_ACPX_TEXT_MIME_PREFIXES = ("text/",)
+_ACPX_TEXT_MIME_EXACT = {
+    "application/json",
+    "application/xml",
+    "application/javascript",
+    "application/typescript",
+    "application/x-yaml",
+    "application/yaml",
+    "application/csv",
+    "application/x-csv",
+}
+
+
+def _acpx_is_text_mime(mime_type: str) -> bool:
+    mime = mime_type.lower().strip()
+    if any(mime.startswith(p) for p in _ACPX_TEXT_MIME_PREFIXES):
+        return True
+    if mime in _ACPX_TEXT_MIME_EXACT:
+        return True
+    if mime.endswith("+json") or mime.endswith("+xml"):
+        return True
+    return False
+
+
+def _acpx_decode_b64_utf8(b64: str, *, max_chars: int = 100_000) -> str | None:
+    try:
+        raw = base64.b64decode(b64)
+        return raw.decode("utf-8")[:max_chars]
+    except Exception:
+        return None
+
+
+def _acpx_prompt_and_attachments_from_openai_messages(messages: list) -> tuple[str, list[dict[str, Any]]]:
+    """Build acpx prompt text + adapter attachments from OpenAI-style ``messages`` (align with group ACP)."""
+    attachments: list[dict[str, Any]] = []
     blocks: list[str] = []
+
     for m in messages:
         if not isinstance(m, dict):
             continue
         role = (m.get("role") or "").strip().lower()
         if role not in ("system", "user", "assistant"):
             continue
-        text = _flatten_openai_message_content(m.get("content")).strip()
-        if not text:
+        content = m.get("content")
+        if isinstance(content, str):
+            t = content.strip()
+            if t:
+                blocks.append(f"[{role}]\n{t}")
             continue
-        blocks.append(f"[{role}]\n{text}")
-    return "\n\n".join(blocks).strip()
+
+        if isinstance(content, list):
+            text_bits: list[str] = []
+            for p in content:
+                if not isinstance(p, dict):
+                    continue
+                typ = (p.get("type") or "").lower()
+                if typ == "text":
+                    text_bits.append(str(p.get("text") or ""))
+                elif typ == "image_url":
+                    iu = p.get("image_url") if isinstance(p.get("image_url"), dict) else {}
+                    url = iu.get("url") if isinstance(iu, dict) else None
+                    if isinstance(url, str) and url.startswith("data:"):
+                        mime, b64 = _parse_openai_data_uri(url)
+                        if b64:
+                            attachments.append(
+                                {
+                                    "type": "image",
+                                    "mime_type": mime or "image/png",
+                                    "data": b64,
+                                    "name": "image",
+                                }
+                            )
+                            text_bits.append("[附件: 图片已随多模态附件发送]")
+                    elif isinstance(url, str) and url.strip():
+                        text_bits.append("[附件: 图片 URL 非内嵌格式，已跳过（请使用本地上传）]")
+                elif typ == "input_audio":
+                    ia = p.get("input_audio") if isinstance(p.get("input_audio"), dict) else {}
+                    data = ia.get("data") if isinstance(ia, dict) else None
+                    fmt = str((ia.get("format") if isinstance(ia, dict) else "") or "wav").lower()
+                    mime = fmt if "/" in fmt else f"audio/{fmt}"
+                    if isinstance(data, str):
+                        if data.startswith("data:"):
+                            _, data = _parse_openai_data_uri(data)
+                        if data:
+                            attachments.append(
+                                {
+                                    "type": "audio",
+                                    "mime_type": mime,
+                                    "data": data,
+                                    "name": "audio",
+                                }
+                            )
+                            text_bits.append("[附件: 音频已随多模态附件发送]")
+                elif typ == "file":
+                    fd = p.get("file") if isinstance(p.get("file"), dict) else {}
+                    name = str(fd.get("filename") or "file")
+                    raw_fd = fd.get("file_data")
+                    if not isinstance(raw_fd, str):
+                        continue
+                    mime: str | None
+                    b64: str | None
+                    if raw_fd.startswith("data:"):
+                        mime, b64 = _parse_openai_data_uri(raw_fd)
+                    else:
+                        mime, b64 = "application/octet-stream", raw_fd
+                    if b64 and mime and _acpx_is_text_mime(mime):
+                        decoded = _acpx_decode_b64_utf8(b64)
+                        if decoded is not None:
+                            text_bits.append(f"\n📄 附件「{name}」内容:\n```\n{decoded}\n```")
+                        else:
+                            text_bits.append(f"[附件: {name} ({mime}), 解码失败]")
+                    elif b64:
+                        text_bits.append(f"[附件: {name} ({mime or 'unknown'}), 二进制文件无法随 ACP 发送]")
+            merged = "\n".join(x for x in text_bits if x).strip()
+            if merged:
+                blocks.append(f"[{role}]\n{merged}")
+            continue
+
+        t = str(content).strip()
+        if t:
+            blocks.append(f"[{role}]\n{t}")
+
+    prompt = "\n\n".join(blocks).strip()
+    return prompt, attachments
 
 
 def _list_acpx_tools() -> list[str]:
@@ -2458,9 +2561,9 @@ def proxy_acpx_chat():
     if not isinstance(messages, list) or not messages:
         return jsonify({"error": "messages required"}), 400
 
-    prompt_text = _acpx_prompt_from_openai_messages(messages)
-    if not prompt_text:
-        return jsonify({"error": "No usable text in messages"}), 400
+    prompt_text, acpx_attachments = _acpx_prompt_and_attachments_from_openai_messages(messages)
+    if not prompt_text and not acpx_attachments:
+        return jsonify({"error": "No usable text or attachments in messages"}), 400
 
     try:
         session_key = _acpx_main_session_key(tool=tool, body=body)
@@ -2483,7 +2586,7 @@ def proxy_acpx_chat():
             prompt_text=prompt_text,
             timeout_sec=int(body.get("timeout_sec") or 600),
             reset_session=False,
-            attachments=None,
+            attachments=acpx_attachments or None,
         )
 
     try:
