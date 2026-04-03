@@ -2591,9 +2591,36 @@ function _modeActionButtons(sessionId, currentMode) {
         .join('')}</div>`;
 }
 
+function _buildWorkflowPresetSection(runtime, item) {
+    const sessionId = runtime?.session_id || item?.session_id || currentSessionId || '';
+    const presets = Array.isArray(runtime?.workflow_presets) ? runtime.workflow_presets : [];
+    const active = runtime?.active_workflow || runtime?.plan?.metadata?.workflow || null;
+    const activeMeta = active && typeof active === 'object' ? active : null;
+    const activeHtml = activeMeta
+        ? `
+            <div class="teambot-runtime-caption">${_escapeAndFormatText(`${activeMeta.name || activeMeta.preset_id || 'workflow'} · ${activeMeta.mode || ''}`)}</div>
+            <div class="teambot-runtime-detail">${_escapeAndFormatText(activeMeta.description || '')}</div>
+        `
+        : `<div class="teambot-runtime-empty">No active workflow preset</div>`;
+    const buttonHtml = presets.slice(0, 4).map((preset) => `
+        <button class="teambot-subagent-btn${activeMeta && activeMeta.preset_id === preset.preset_id ? ' is-active' : ''}"
+                type="button"
+                title="${escapeHtml(preset.description || '')}"
+                onclick="applyTeamBotWorkflowPreset('${encodeURIComponent(sessionId)}', '${encodeURIComponent(preset.preset_id || '')}')">${escapeHtml(preset.name || preset.preset_id || 'preset')}</button>
+    `).join('');
+    return `
+        <div class="teambot-runtime-section">
+            <div class="teambot-runtime-title">Workflow</div>
+            ${activeHtml}
+            ${buttonHtml ? `<div class="teambot-runtime-actions">${buttonHtml}</div>` : ''}
+        </div>
+    `;
+}
+
 function _buildExtendedSections(runtime, item) {
     const sessionId = runtime?.session_id || item?.session_id || currentSessionId || '';
     const sections = [];
+    sections.push(_buildWorkflowPresetSection(runtime, item));
     if (runtime?.bridge) {
         const bridge = runtime.bridge || {};
         const primary = bridge.primary || (Array.isArray(bridge.sessions) ? bridge.sessions[0] : {}) || {};
@@ -2737,6 +2764,24 @@ async function toggleTeamBotVoice(sessionId, enabled) {
         await refreshSubagentPanel();
     } catch (e) {
         _setTeamBotPolicyStatus(String(e.message || 'Voice update failed'), 'error');
+    }
+}
+
+async function applyTeamBotWorkflowPreset(sessionId, presetId) {
+    if (!sessionId || !presetId) return;
+    try {
+        const resp = await fetch('/proxy_teambot_workflow_apply', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: sessionId, preset_id: presetId}),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            throw new Error(data.detail || data.error || 'Workflow preset apply failed');
+        }
+        await refreshSubagentPanel();
+    } catch (e) {
+        _setTeamBotPolicyStatus(String(e.message || 'Workflow preset apply failed'), 'error');
     }
 }
 
@@ -2947,6 +2992,7 @@ function _buildRuntimeRunList(items, sessionId = '', agentRef = '') {
             run.attempt_count != null ? `attempts=${run.attempt_count}` : '',
         ].filter(Boolean);
         const canInterrupt = !!sessionId && ['queued', 'running', 'cancelling'].includes(String(run.status || '').toLowerCase());
+        const recovery = run.recovery || {};
         return `
             <div class="teambot-runtime-block">
                 <div class="teambot-runtime-row">
@@ -2956,6 +3002,8 @@ function _buildRuntimeRunList(items, sessionId = '', agentRef = '') {
                 <div class="teambot-runtime-caption">${escapeHtml(metaParts.join(' · '))}</div>
                 ${run.last_error ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(run.last_error)}</div>` : ''}
                 ${run.last_result ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(run.last_result)}</div>` : ''}
+                ${recovery.summary ? `<div class="teambot-runtime-caption">Recovery · ${_escapeAndFormatText(recovery.summary)}</div>` : ''}
+                ${recovery.suggestion ? `<div class="teambot-runtime-detail">${_escapeAndFormatText(recovery.suggestion)}</div>` : ''}
                 ${canInterrupt ? `<div class="teambot-runtime-actions"><button class="teambot-subagent-btn danger" type="button" onclick="interruptTeamBotRun('${encodeURIComponent(sessionId)}', '${encodeURIComponent(run.run_id || '')}', '${encodeURIComponent(agentRef || '')}')">Interrupt</button></div>` : ''}
                 ${eventHtml}
             </div>
@@ -10546,6 +10594,108 @@ function closeHubImportModal() {
     if (modal) modal.style.display = 'none';
     const input = document.getElementById('hub-curl-input');
     if (input) input.value = '';
+}
+
+let _builtinTeamPresets = [];
+
+function closeBuiltinPresetModal() {
+    const modal = document.getElementById('builtin-preset-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+function _renderBuiltinPresetCards() {
+    const listEl = document.getElementById('builtin-preset-list');
+    if (!listEl) return;
+    if (!_builtinTeamPresets.length) {
+        listEl.innerHTML = '<div style="font-size:12px;color:#9ca3af;">暂无可用预设</div>';
+        return;
+    }
+    listEl.innerHTML = _builtinTeamPresets.map((preset) => {
+        const presetId = encodeURIComponent(String(preset.preset_id || ''));
+        const defaultTeam = String(preset.default_team_name || preset.name || preset.preset_id || '');
+        const meta = [
+            preset.role_count ? `${preset.role_count} roles` : '',
+            Array.isArray(preset.tags) ? preset.tags.slice(0, 3).join(' · ') : '',
+        ].filter(Boolean).join(' · ');
+        return `
+            <div style="border:1px solid #e5e7eb;border-radius:10px;padding:12px;background:#fff;">
+                <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;">
+                    <div style="min-width:0;flex:1;">
+                        <div style="font-size:14px;font-weight:700;color:#111827;">${escapeHtml(preset.name || preset.preset_id || 'preset')}</div>
+                        <div style="margin-top:4px;font-size:12px;line-height:1.55;color:#6b7280;">${escapeHtml(preset.description || '')}</div>
+                        ${meta ? `<div style="margin-top:6px;font-size:11px;color:#9ca3af;">${escapeHtml(meta)}</div>` : ''}
+                    </div>
+                    <button class="teambot-subagent-btn" type="button" onclick="installBuiltinTeamPreset(decodeURIComponent('${presetId}'), '${escapeHtml(defaultTeam)}')">安装</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function loadBuiltinTeamPresets() {
+    const statusEl = document.getElementById('builtin-preset-status');
+    const listEl = document.getElementById('builtin-preset-list');
+    if (statusEl) statusEl.textContent = '正在加载预设...';
+    if (listEl) listEl.innerHTML = '<div style="font-size:12px;color:#9ca3af;">加载中...</div>';
+    try {
+        const resp = await fetch('/api/team-presets');
+        const data = await resp.json();
+        if (!resp.ok || data.ok === false) {
+            throw new Error(data.error || '加载失败');
+        }
+        _builtinTeamPresets = Array.isArray(data.presets) ? data.presets : [];
+        _renderBuiltinPresetCards();
+        if (statusEl) statusEl.textContent = `已加载 ${_builtinTeamPresets.length} 个内置制度团队预设`;
+    } catch (e) {
+        _builtinTeamPresets = [];
+        if (listEl) listEl.innerHTML = '';
+        if (statusEl) statusEl.textContent = `加载失败: ${e.message}`;
+    }
+}
+
+async function showBuiltinPresetModal() {
+    const modal = document.getElementById('builtin-preset-modal');
+    const input = document.getElementById('builtin-preset-team-name');
+    if (modal) modal.style.display = 'flex';
+    if (input && !input.value) {
+        input.value = currentGroupId || '';
+    }
+    await loadBuiltinTeamPresets();
+}
+
+async function installBuiltinTeamPreset(presetId, suggestedTeamName = '') {
+    const input = document.getElementById('builtin-preset-team-name');
+    const statusEl = document.getElementById('builtin-preset-status');
+    const teamName = String((input && input.value) || suggestedTeamName || '').trim();
+    if (!presetId) {
+        if (statusEl) statusEl.textContent = '缺少 preset_id';
+        return;
+    }
+    if (!teamName) {
+        if (statusEl) statusEl.textContent = '请先输入团队名称';
+        if (input) input.focus();
+        return;
+    }
+    if (statusEl) statusEl.textContent = `正在安装 ${presetId} 到团队 "${teamName}"...`;
+    try {
+        const resp = await fetch('/api/team-presets/install', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ preset_id: presetId, team: teamName }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.ok === false) {
+            throw new Error(data.error || '安装失败');
+        }
+        if (statusEl) statusEl.textContent = `✅ 已安装 ${data.preset?.name || presetId}`;
+        closeBuiltinPresetModal();
+        await loadGroupList();
+        if (typeof openGroup === 'function') {
+            await openGroup(teamName);
+        }
+    } catch (e) {
+        if (statusEl) statusEl.textContent = `❌ ${e.message}`;
+    }
 }
 
 // Parse curl command or URL to extract download link and team name
