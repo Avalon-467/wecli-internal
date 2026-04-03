@@ -12,26 +12,6 @@ class AcpxError(RuntimeError):
     pass
 
 
-def _acpx_global_permission_flags() -> list[str]:
-    """Flags so headless acpx can complete tool/exec turns without a TTY.
-
-    acpx exposes e.g. --approve-all and --non-interactive-permissions; without them,
-    permission prompts block or default-deny in automation.
-
-    Env:
-      ACPX_APPROVE_ALL: default "1" — pass --approve-all when truthy.
-      ACPX_NON_INTERACTIVE_PERMISSIONS: optional, e.g. values per `acpx -h` (deny|fail).
-    """
-    out: list[str] = []
-    approve = (os.getenv("ACPX_APPROVE_ALL", "1") or "").strip().lower()
-    if approve not in ("0", "false", "no", "off"):
-        out.extend(["--approve-all"])
-    nip = (os.getenv("ACPX_NON_INTERACTIVE_PERMISSIONS", "") or "").strip()
-    if nip:
-        out.extend(["--non-interactive-permissions", nip])
-    return out
-
-
 class AcpxAdapter:
     """Minimal async wrapper around acpx CLI sessions/prompt."""
 
@@ -165,18 +145,34 @@ class AcpxAdapter:
 
     async def _run_json(self, args: list[str], *, timeout_sec: int, allow_nonzero: bool) -> str:
         assert self._acpx_bin is not None
-        cmd = [
+        # Headless subprocess: no TTY for permission prompts — default --approve-all so tool/exec turns can finish.
+        # Opt out: ACPX_APPROVE_ALL=0|false|no|off. Optional: ACPX_NON_INTERACTIVE_PERMISSIONS=<policy>.
+        approve_all = (os.getenv("ACPX_APPROVE_ALL", "1") or "").strip().lower() not in (
+            "0",
+            "false",
+            "no",
+            "off",
+        )
+        nip = (os.getenv("ACPX_NON_INTERACTIVE_PERMISSIONS", "") or "").strip()
+        cmd: list[str] = [
             self._acpx_bin,
             "--cwd",
             self._cwd,
             "--ttl",
             "86400",
-            *_acpx_global_permission_flags(),
-            "--format",
-            "json",
-            "--json-strict",
-            *args,
         ]
+        if approve_all:
+            cmd.append("--approve-all")
+        if nip:
+            cmd.extend(["--non-interactive-permissions", nip])
+        cmd.extend(
+            [
+                "--format",
+                "json",
+                "--json-strict",
+                *args,
+            ]
+        )
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
