@@ -811,6 +811,29 @@ def detect_llm_config_from_openclaw():
                 if base_url:
                     result["LLM_BASE_URL"] = _strip_openclaw_base_url_suffix(base_url)
 
+            # No agent models.json (or empty): still emit model/provider from
+            # agents.defaults.model.primary + openclaw.json models.providers.
+            if model_id and not result.get("LLM_MODEL"):
+                mid = model_id
+                models_list = provider_cfg_legacy.get("models")
+                if isinstance(models_list, list) and models_list:
+                    matched = False
+                    for m in models_list:
+                        if isinstance(m, dict) and str(m.get("id") or "").strip() == mid:
+                            matched = True
+                            break
+                    if not matched:
+                        for m in models_list:
+                            if isinstance(m, dict) and str(m.get("name") or "").strip() == mid:
+                                resolved = str(m.get("id") or "").strip()
+                                if resolved:
+                                    mid = resolved
+                                break
+                result["LLM_MODEL"] = mid
+
+            if not result.get("LLM_PROVIDER"):
+                result["LLM_PROVIDER"] = provider_id
+
     return result
 
 

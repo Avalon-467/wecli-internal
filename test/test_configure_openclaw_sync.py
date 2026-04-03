@@ -30,10 +30,15 @@ class ConfigureOpenClawSyncTests(unittest.TestCase):
         self.original_env_path = co.ENV_PATH
         self.original_openclaw_home = co.OPENCLAW_HOME
         self.original_config_path = co.OPENCLAW_CONFIG_PATH
+        self.original_agent_models_path = co.OPENCLAW_AGENT_MODELS_PATH
 
         co.ENV_PATH = str(self.env_path)
         co.OPENCLAW_HOME = str(self.openclaw_home)
         co.OPENCLAW_CONFIG_PATH = str(self.config_path)
+        # Must track OPENCLAW_HOME: module-level path otherwise still points at real ~/.openclaw.
+        co.OPENCLAW_AGENT_MODELS_PATH = str(
+            self.openclaw_home / "agents" / "main" / "agent" / "models.json"
+        )
 
         self.addCleanup(self._restore_paths)
 
@@ -45,6 +50,7 @@ class ConfigureOpenClawSyncTests(unittest.TestCase):
         co.ENV_PATH = self.original_env_path
         co.OPENCLAW_HOME = self.original_openclaw_home
         co.OPENCLAW_CONFIG_PATH = self.original_config_path
+        co.OPENCLAW_AGENT_MODELS_PATH = self.original_agent_models_path
 
     def _write_openclaw_config(self, data):
         self.config_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
