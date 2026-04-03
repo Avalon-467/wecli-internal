@@ -4262,6 +4262,100 @@ def update_external_member(team_name):
 
 
 # ------------------------------------------------------------------
+# User-level external_agents.json  (data/user_files/<user>/external_agents.json)
+# Same entry shape as team external_agents.json; used for non-team Ext + fast contacts.
+# ------------------------------------------------------------------
+
+def _public_external_agents_user_path(user_id: str) -> str:
+    return os.path.join(root_dir, "data", "user_files", user_id, "external_agents.json")
+
+
+def _public_agents_load_raw(user_id: str) -> list:
+    p = _public_external_agents_user_path(user_id)
+    if not os.path.isfile(p):
+        return []
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _public_agents_save_raw(user_id: str, agents: list) -> None:
+    p = _public_external_agents_user_path(user_id)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(agents, f, ensure_ascii=False, indent=2)
+
+
+@app.route("/public_external_agents", methods=["GET", "POST", "DELETE"])
+def public_external_agents():
+    """User-level external_agents.json: list (GET), add (POST), remove (DELETE)."""
+    user_id = session.get("user_id", "")
+    if not user_id:
+        return jsonify({"error": "not logged in"}), 401
+
+    if request.method == "GET":
+        return jsonify({"agents": _public_agents_load_raw(user_id)})
+
+    if request.method == "POST":
+        body = request.get_json(force=True)
+        name = body.get("name", "")
+        tag = body.get("tag", "")
+        global_name = body.get("global_name", "")
+        api_url = body.get("api_url", "")
+        api_key = body.get("api_key", "")
+        model = body.get("model", "")
+        headers = body.get("headers", {})
+        platform = str(body.get("platform", "") or "").strip()
+        if not name or not global_name:
+            return jsonify({"error": "name and global_name are required"}), 400
+        try:
+            agents = _public_agents_load_raw(user_id)
+            if any(a.get("global_name") == global_name for a in agents if isinstance(a, dict)):
+                return jsonify({"error": "Global name already exists"}), 409
+            new_agent = {
+                "name": name,
+                "tag": tag,
+                "global_name": global_name,
+                "meta": {
+                    "platform": platform,
+                    "api_url": api_url,
+                    "api_key": api_key,
+                    "model": model,
+                    "headers": headers,
+                },
+            }
+            agents.append(new_agent)
+            _public_agents_save_raw(user_id, agents)
+            return jsonify({"status": "success", "agent": new_agent})
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    # DELETE
+    body = request.get_json(force=True)
+    global_name = body.get("global_name", "")
+    if not global_name:
+        return jsonify({"error": "global_name is required"}), 400
+    try:
+        agents = _public_agents_load_raw(user_id)
+        deleted = None
+        new_agents = []
+        for a in agents:
+            if isinstance(a, dict) and a.get("global_name") == global_name:
+                deleted = a
+            else:
+                new_agents.append(a)
+        if not deleted:
+            return jsonify({"error": "Global name not found"}), 404
+        _public_agents_save_raw(user_id, new_agents)
+        return jsonify({"status": "success", "deleted": deleted})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ------------------------------------------------------------------
 # Team-specific expert CRUD  (stored in {team_dir}/oasis_experts.json)
 # ------------------------------------------------------------------
 
