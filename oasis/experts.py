@@ -1151,9 +1151,15 @@ class SessionExpert:
 # ── ACP long-lived connection helpers (inline from acptest4.py) ──
 
 # ACP-capable CLI tags (keep in sync with src/group_service._ACP_KNOWN_TOOLS)
-_OASIS_ACP_KNOWN_TOOLS: frozenset[str] = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
-_OASIS_ACP_AGENT_TAGS: frozenset[str] = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
-_OASIS_HTTP_AGENT_TAGS: frozenset[str] = frozenset()
+_OASIS_ACP_KNOWN_TOOLS: frozenset[str] = frozenset({
+    "openclaw", "codex", "claude", "gemini", "aider",
+    "claude-code", "gemini-cli",
+})
+_OASIS_ACP_AGENT_TAGS: frozenset[str] = frozenset({
+    "codex", "claude", "gemini", "aider",
+    "claude-code", "gemini-cli",
+})
+_OASIS_HTTP_AGENT_TAGS: frozenset[str] = frozenset({"openclaw"})
 
 
 class ExternalExpert:
@@ -1465,20 +1471,35 @@ class ExternalExpert:
                 cli_message = messages[-1].get("content", "") if messages else ""
 
             if self._acp_available:
-                reply = await self._acp_pooled_prompt(cli_message)
-                print(f"  [OASIS] 🔌 ACP send success for {self.name} ({len(reply)} chars)")
-                self._acp_started = True
-                return reply
-            raise RuntimeError(
-                f"ACP unavailable for agent {self.name} "
-                f"(agent={self._oc_agent_name}, tool={self._acp_tool_name})"
-            )
+                try:
+                    reply = await self._acp_pooled_prompt(cli_message)
+                    print(f"  [OASIS] 🔌 ACP send success for {self.name} ({len(reply)} chars)")
+                    self._acp_started = True
+                    return reply
+                except Exception as acp_err:
+                    if self._api_url:
+                        print(f"  [OASIS] ⚠️ ACP failed for {self.name}, fallback to HTTP: {acp_err}")
+                    else:
+                        raise RuntimeError(
+                            f"ACP failed for agent {self.name} "
+                            f"(agent={self._oc_agent_name}, tool={self._acp_tool_name}): {acp_err}"
+                        ) from acp_err
+            elif not self._api_url:
+                raise RuntimeError(
+                    f"ACP unavailable for agent {self.name} "
+                    f"(agent={self._oc_agent_name}, tool={self._acp_tool_name})"
+                )
 
         # ── HTTP API call (non-ACP route) ──
         if not self._api_url:
             raise RuntimeError(f"No api_url configured for external expert {self.name}")
+        req_model = self.model
+        if self._tag_lower == "openclaw" and self._http_global_name:
+            model_str = str(req_model or "").strip()
+            if not model_str.startswith("agent:"):
+                req_model = f"agent:{self._http_global_name}"
         body = {
-            "model": self.model,
+            "model": req_model,
             "messages": messages,
             "stream": False,
         }

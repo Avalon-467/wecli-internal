@@ -149,6 +149,8 @@ class AcpxAdapter:
             self._acpx_bin,
             "--cwd",
             self._cwd,
+            "--ttl",
+            "86400",
             "--format",
             "json",
             "--json-strict",
@@ -175,6 +177,11 @@ class AcpxAdapter:
 
     @staticmethod
     def _command_prefix(*, tool: str, session_key: str) -> list[str]:
+        aliases = {
+            "claude-code": "claude",
+            "gemini-cli": "gemini",
+        }
+        tool = aliases.get((tool or "").strip().lower(), (tool or "").strip().lower())
         # openclaw must use raw --agent command in this environment.
         if tool == "openclaw":
             raw = f"openclaw acp --session {shlex.quote(session_key)}"

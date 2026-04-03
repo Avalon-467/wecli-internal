@@ -10651,8 +10651,8 @@ function showAddTeamMemberModal() {
                             <select id="add-ext-tag-select" onchange="document.getElementById('add-ext-tag-custom').value=this.value" style="flex:1;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;background:white;">
                                 <option value="">(无标签)</option>
                                 <option value="codex">codex</option>
-                                <option value="claude-code">claude-code</option>
-                                <option value="gemini-cli">gemini-cli</option>
+                                <option value="claude">claude</option>
+                                <option value="gemini">gemini</option>
                                 <option value="aider">aider</option>
                                 <option value="custom">自定义...</option>
                             </select>

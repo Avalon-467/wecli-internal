@@ -41,8 +41,14 @@ from acpx_adapter import AcpxError, get_acpx_adapter
 logger = get_logger("group_service")
 
 # Known ACP-compatible tool binaries (must match CLI status platforms list)
-_ACP_KNOWN_TOOLS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
-_ACP_AGENT_TAGS: frozenset = frozenset({"openclaw", "codex", "claude", "gemini", "aider"})
+_ACP_KNOWN_TOOLS: frozenset = frozenset({
+    "openclaw", "codex", "claude", "gemini", "aider",
+    "claude-code", "gemini-cli",
+})
+_ACP_AGENT_TAGS: frozenset = frozenset({
+    "openclaw", "codex", "claude", "gemini", "aider",
+    "claude-code", "gemini-cli",
+})
 _HTTP_AGENT_TAGS: frozenset = frozenset()
 _DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
 _AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
@@ -65,6 +71,9 @@ def _acp_group_trace(event: str, **fields: Any) -> None:
 
 def _select_external_transport(tag: str) -> Literal["acp", "http", "drop"]:
     tag_lower = (tag or "").lower()
+    # OpenClaw defaults to HTTP path in TeamClaw.
+    if tag_lower == "openclaw":
+        return "http"
     if tag_lower in _ACP_AGENT_TAGS:
         return "acp"
     if tag_lower in _HTTP_AGENT_TAGS:
@@ -384,6 +393,12 @@ class GroupService:
             api_url = os.getenv("OPENCLAW_API_URL", "") or api_url
             api_key = os.getenv("OPENCLAW_GATEWAY_TOKEN", "") or api_key
         model = agent_info.get("model", "gpt-3.5-turbo")
+        # Keep OpenClaw HTTP payload aligned with /proxy_openclaw_chat:
+        # use agent:<global_name> model for gateway session routing.
+        if tag == "openclaw" and global_name:
+            model_str = str(model or "").strip()
+            if not model_str.startswith("agent:"):
+                model = f"agent:{global_name}"
 
         if not api_url:
             logger.warning("No api_url for external agent %s", agent_info.get("name"))
@@ -475,7 +490,7 @@ class GroupService:
         ACP response is NOT automatically posted to group.
         Agent should use CLI tool `groups send` to send messages if needed.
         """
-        # Select transport explicitly by tag; no ACP->HTTP fallback.
+        # Select transport explicitly by tag.
         transport = _select_external_transport(str(agent_info.get("tag", "")))
         if transport == "drop":
             logger.warning(
@@ -486,6 +501,12 @@ class GroupService:
             return
         if transport == "acp":
             reply = await self._send_to_acp_agent(agent_info, message, attachments=attachments)
+            if not reply:
+                logger.info(
+                    "ACP failed/no reply for %s, fallback to HTTP",
+                    agent_name,
+                )
+                reply = await self._send_to_http_agent(agent_info, message, attachments=attachments)
         else:
             reply = await self._send_to_http_agent(agent_info, message, attachments=attachments)
         if not reply:
