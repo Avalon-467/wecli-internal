@@ -12,6 +12,26 @@ class AcpxError(RuntimeError):
     pass
 
 
+def _acpx_global_permission_flags() -> list[str]:
+    """Flags so headless acpx can complete tool/exec turns without a TTY.
+
+    acpx exposes e.g. --approve-all and --non-interactive-permissions; without them,
+    permission prompts block or default-deny in automation.
+
+    Env:
+      ACPX_APPROVE_ALL: default "1" — pass --approve-all when truthy.
+      ACPX_NON_INTERACTIVE_PERMISSIONS: optional, e.g. values per `acpx -h` (deny|fail).
+    """
+    out: list[str] = []
+    approve = (os.getenv("ACPX_APPROVE_ALL", "1") or "").strip().lower()
+    if approve not in ("0", "false", "no", "off"):
+        out.extend(["--approve-all"])
+    nip = (os.getenv("ACPX_NON_INTERACTIVE_PERMISSIONS", "") or "").strip()
+    if nip:
+        out.extend(["--non-interactive-permissions", nip])
+    return out
+
+
 class AcpxAdapter:
     """Minimal async wrapper around acpx CLI sessions/prompt."""
 
@@ -151,6 +171,7 @@ class AcpxAdapter:
             self._cwd,
             "--ttl",
             "86400",
+            *_acpx_global_permission_flags(),
             "--format",
             "json",
             "--json-strict",
