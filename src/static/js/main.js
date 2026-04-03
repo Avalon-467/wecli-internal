@@ -4406,16 +4406,16 @@ function _renderLlmGroup(settings) {
     html += `<input class="settings-input" data-key="LLM_BASE_URL" id="settings-llm-url" type="text" value="${escapeHtml(curUrl)}" placeholder="https://api.deepseek.com" autocomplete="off" />`;
     html += `</div>`;
 
-    // Model — dropdown + detect button
+    // Model — datalist (manual input) + detect button
     html += `<div class="settings-field">`;
     html += `<label class="settings-label">LLM_MODEL</label>`;
     html += `<div style="display:flex;gap:8px;align-items:center;">`;
-    html += `<select class="settings-input" data-key="LLM_MODEL" id="settings-llm-model" style="flex:1;">`;
+    html += `<input class="settings-input" data-key="LLM_MODEL" id="settings-llm-model" type="text" list="settings-llm-model-list" style="flex:1;" value="${escapeHtml(curModel)}" placeholder="（点击&quot;检测模型&quot;获取列表，或手动输入）" autocomplete="off" />`;
+    html += `<datalist id="settings-llm-model-list">`;
     if (curModel) {
-        html += `<option value="${escapeHtml(curModel)}" selected>${escapeHtml(curModel)}</option>`;
+        html += `<option value="${escapeHtml(curModel)}"></option>`;
     }
-    html += `<option value="">（点击"检测模型"获取列表）</option>`;
-    html += `</select>`;
+    html += `</datalist>`;
     html += `<button id="settings-detect-models-btn" onclick="settingsDetectModels()" style="padding:7px 14px;border-radius:7px;border:none;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">🔍 检测模型</button>`;
     html += `</div>`;
     html += `<div id="settings-detect-status" style="margin-top:4px;font-size:11px;color:#6b7280;"></div>`;
@@ -4633,7 +4633,8 @@ function _applySettingsImportedLlmConfig(data) {
     const providerSel = document.getElementById('settings-llm-provider');
     const keyInput = document.getElementById('settings-llm-key');
     const urlInput = document.getElementById('settings-llm-url');
-    const modelSel = document.getElementById('settings-llm-model');
+    const modelInput = document.getElementById('settings-llm-model');
+    const modelDatalist = document.getElementById('settings-llm-model-list');
 
     const providerValue = data.provider ? (_SETTINGS_OPENCLAW_PROVIDER_MAP[data.provider] || data.provider) : '';
     if (providerSel && providerValue) {
@@ -4653,15 +4654,15 @@ function _applySettingsImportedLlmConfig(data) {
     if (urlInput && data.base_url) {
         urlInput.value = data.base_url;
     }
-    if (modelSel && data.model) {
-        const exists = Array.from(modelSel.options).some((option) => option.value === data.model);
-        if (!exists) {
+    if (modelInput && data.model) {
+        modelInput.value = data.model;
+        if (modelDatalist) {
+            modelDatalist.innerHTML = '';
             const opt = document.createElement('option');
             opt.value = data.model;
             opt.textContent = data.model;
-            modelSel.insertBefore(opt, modelSel.firstChild || null);
+            modelDatalist.appendChild(opt);
         }
-        modelSel.value = data.model;
     }
 }
 
@@ -4819,18 +4820,11 @@ function settingsLlmProviderChanged() {
         keyInput.type = 'password';
     }
 
-    // Reset model dropdown
-    const modelSel = document.getElementById('settings-llm-model');
-    const curModel = modelSel.value;
-    modelSel.innerHTML = '';
-    if (curModel) {
-        const opt = document.createElement('option');
-        opt.value = curModel; opt.textContent = curModel; opt.selected = true;
-        modelSel.appendChild(opt);
-    }
-    const placeholder = document.createElement('option');
-    placeholder.value = ''; placeholder.textContent = '（点击"检测模型"获取列表）';
-    modelSel.appendChild(placeholder);
+    // Reset model input/datalist
+    const modelInput = document.getElementById('settings-llm-model');
+    const modelDatalist = document.getElementById('settings-llm-model-list');
+    if (modelInput) modelInput.value = '';
+    if (modelDatalist) modelDatalist.innerHTML = '';
     document.getElementById('settings-detect-status').textContent = '';
 }
 
@@ -4840,7 +4834,8 @@ async function settingsDetectModels() {
     const apiKey = llmConfig.api_key;
     const baseUrl = llmConfig.base_url;
     const statusEl = document.getElementById('settings-detect-status');
-    const modelSel = document.getElementById('settings-llm-model');
+    const modelInput = document.getElementById('settings-llm-model');
+    const modelDatalist = document.getElementById('settings-llm-model-list');
     const detectBtn = document.getElementById('settings-detect-models-btn');
     const provider = llmConfig.provider;
     const isLocalKeyless = _isLocalKeylessProvider(provider, baseUrl);
@@ -4848,7 +4843,7 @@ async function settingsDetectModels() {
     if (!apiKey && !llmConfig.has_saved_api_key && !isLocalKeyless) { statusEl.textContent = '⚠️ 请先输入 API Key'; return; }
     if (!baseUrl) { statusEl.textContent = '⚠️ 请先输入 Base URL'; return; }
 
-    const curModel = modelSel.value;
+    const curModel = modelInput ? modelInput.value : '';
     detectBtn.disabled = true;
     detectBtn.textContent = '⏳ 检测中...';
     statusEl.textContent = '正在连接 API...';
@@ -4872,17 +4867,20 @@ async function settingsDetectModels() {
             return;
         }
 
-        modelSel.innerHTML = '';
-        for (const mid of models) {
-            const opt = document.createElement('option');
-            opt.value = mid; opt.textContent = mid;
-            modelSel.appendChild(opt);
+        if (modelDatalist) {
+            modelDatalist.innerHTML = '';
+            for (const mid of models) {
+                const opt = document.createElement('option');
+                opt.value = mid;
+                opt.textContent = mid;
+                modelDatalist.appendChild(opt);
+            }
         }
         statusEl.textContent = `✅ 检测到 ${models.length} 个可用模型`;
 
         // Auto-select: prefer current model, then smart defaults
-        if (curModel && models.includes(curModel)) {
-            modelSel.value = curModel;
+        if (modelInput && curModel && models.includes(curModel)) {
+            modelInput.value = curModel;
         } else {
             const preferredModels = {
                 deepseek: ['deepseek-chat', 'deepseek-coder'],
@@ -4894,7 +4892,7 @@ async function settingsDetectModels() {
             };
             const preferred = preferredModels[provider] || [];
             for (const pm of preferred) {
-                if (models.includes(pm)) { modelSel.value = pm; break; }
+                if (modelInput && models.includes(pm)) { modelInput.value = pm; break; }
             }
         }
     } catch (e) {
@@ -5778,10 +5776,11 @@ function wizardProviderChanged() {
         keyInput.type = 'password';
     }
 
-    // Reset model dropdown
-    const modelSel = document.getElementById('wizard-model');
-    modelSel.innerHTML = '<option value="">先点击"检测模型"</option>';
-    modelSel.disabled = true;
+    // Reset model input/datalist
+    const modelInput = document.getElementById('wizard-model');
+    const modelDatalist = document.getElementById('wizard-model-list');
+    if (modelInput) modelInput.value = '';
+    if (modelDatalist) modelDatalist.innerHTML = '';
     document.getElementById('wizard-detect-status').textContent = '';
     document.getElementById('wizard-error').style.display = 'none';
 }
@@ -5792,7 +5791,8 @@ async function wizardDetectModels() {
     const baseUrl = document.getElementById('wizard-base-url').value.trim();
     const statusEl = document.getElementById('wizard-detect-status');
     const errorEl = document.getElementById('wizard-error');
-    const modelSel = document.getElementById('wizard-model');
+    const modelInput = document.getElementById('wizard-model');
+    const modelDatalist = document.getElementById('wizard-model-list');
     const detectBtn = document.getElementById('wizard-detect-btn');
     const isLocalKeyless = _isLocalKeylessProvider(provider, baseUrl);
 
@@ -5812,6 +5812,7 @@ async function wizardDetectModels() {
     detectBtn.disabled = true;
     detectBtn.textContent = '⏳ 检测中...';
     statusEl.textContent = '正在连接 API 并获取模型列表...';
+    const curModel = modelInput ? modelInput.value : '';
 
     try {
         const resp = await fetch('/api/discover_models', {
@@ -5835,30 +5836,35 @@ async function wizardDetectModels() {
             return;
         }
 
-        modelSel.innerHTML = '';
-        for (const mid of models) {
-            const opt = document.createElement('option');
-            opt.value = mid;
-            opt.textContent = mid;
-            modelSel.appendChild(opt);
+        if (modelDatalist) {
+            modelDatalist.innerHTML = '';
+            for (const mid of models) {
+                const opt = document.createElement('option');
+                opt.value = mid;
+                opt.textContent = mid;
+                modelDatalist.appendChild(opt);
+            }
         }
-        modelSel.disabled = false;
         statusEl.textContent = `✅ 检测到 ${models.length} 个可用模型`;
 
         // Auto-select smart defaults
-        const preferredModels = {
-            deepseek: ['deepseek-chat', 'deepseek-coder'],
-            openai: ['gpt-4o', 'gpt-4.1', 'gpt-4-turbo'],
-            google: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-pro'],
-            anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022'],
-            antigravity: ['gemini-2.5-pro', 'claude-sonnet-4-20250514', 'gpt-4o'],
-            minimax: ['MiniMax-M2.7', 'MiniMax-M2.7-highspeed'],
-        };
-        const preferred = preferredModels[provider] || [];
-        for (const pm of preferred) {
-            if (models.includes(pm)) {
-                modelSel.value = pm;
-                break;
+        if (modelInput && curModel && models.includes(curModel)) {
+            modelInput.value = curModel;
+        } else {
+            const preferredModels = {
+                deepseek: ['deepseek-chat', 'deepseek-coder'],
+                openai: ['gpt-4o', 'gpt-4.1', 'gpt-4-turbo'],
+                google: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-pro'],
+                anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022'],
+                antigravity: ['gemini-2.5-pro', 'claude-sonnet-4-20250514', 'gpt-4o'],
+                minimax: ['MiniMax-M2.7', 'MiniMax-M2.7-highspeed'],
+            };
+            const preferred = preferredModels[provider] || [];
+            for (const pm of preferred) {
+                if (modelInput && models.includes(pm)) {
+                    modelInput.value = pm;
+                    break;
+                }
             }
         }
     } catch (e) {

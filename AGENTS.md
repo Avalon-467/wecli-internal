@@ -97,12 +97,15 @@ The goal is a **silent, non-interactive install**. NEVER repeatedly ask the user
    - Creates a default `.env` if missing
    - Starts all services even if LLM is not yet configured
    - Automatically warms an installed OpenClaw gateway and refreshes runtime `OPENCLAW_*` values
-   - Does NOT silently import OpenClaw/Antigravity config — that's left to the user via the Setup Wizard
+   - If `config/.env` has no real `LLM_API_KEY` (missing/placeholder), it will auto-import OpenClaw LLM config into TeamClaw
+     (but it will NOT overwrite a user-provided real `LLM_API_KEY`)
    - **Automatically starts Cloudflare Tunnel** for mobile remote access and prints the public URL
+   - After Tunnel (or when it is still starting), prints **Magic link** lines (local + remote when `PUBLIC_DOMAIN` is ready)
 2. **Do NOT ask the user for LLM credentials before starting**. The frontend provides a first-login setup wizard where the user can configure API Key, select provider, and choose a model — all from the web UI.
-3. After `start`, **always tell the user the access URLs**:
-   - Local: `http://127.0.0.1:<PORT_FRONTEND>`
-   - Mobile: `<PUBLIC_DOMAIN>/mobile_group_chat`
+3. After `start`, **always tell the user the access URLs** — copy them from the command output into your reply (do not assume the user saw the terminal):
+   - Local web UI: `http://127.0.0.1:<PORT_FRONTEND>`
+   - **Magic links** (passwordless): the script prints `🔗 Magic link` with **本机** `http://127.0.0.1:.../login-link/...?user=default` and, when Tunnel is ready, **远程** `https://...trycloudflare.com/login-link/...?user=default`. HTTPS / phone login needs the remote link; **you must relay both lines when present**.
+   - Mobile message center: `<PUBLIC_DOMAIN>/mobile_group_chat` (after `PUBLIC_DOMAIN` is written to `config/.env`)
 4. The first-login flow handles everything:
    - Passwordless localhost login
    - Setup wizard auto-appears if LLM not configured

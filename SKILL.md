@@ -40,8 +40,13 @@ The `start` command automatically:
 1. Creates `config/.env` from template if missing
 2. Starts all services regardless of LLM config status
 3. Warms an installed OpenClaw gateway and refreshes runtime `OPENCLAW_*` values without importing OpenClaw's LLM config
+4. Starts **Cloudflare Tunnel** (unless already running), then prints **`🔗 Magic link`** with correct HMAC tokens: **local** and **remote** (when `PUBLIC_DOMAIN` is set). Operators and AI agents **must** pass these links to the user after install/start — remote HTTPS login (e.g. phone) requires the remote magic link.
 
 After startup, the frontend setup wizard handles LLM configuration via the web UI. The wizard detects local OpenClaw and Antigravity-Manager and offers one-click import buttons.
+
+### Auto-import OpenClaw LLM (new behavior)
+During `start` / `start-foreground`, if `config/.env` has no real `LLM_API_KEY` (missing or the default placeholder `your_api_key_here`), the startup scripts will auto-import provider/model/api settings from OpenClaw and write them back into `config/.env`.
+If you already set a real `LLM_API_KEY`, startup will not overwrite it.
 
 ### Magic Prompts for AI Code CLI
 
@@ -214,9 +219,11 @@ Useful checks:
 Notes:
 
 - On Windows, default ports may be auto-remapped; always trust `config/.env` or `status`.
-- Local `127.0.0.1` access supports passwordless login; non-localhost access requires password.
+- Local `127.0.0.1` access supports passwordless login; **non-localhost / HTTPS** access uses the **magic link** from `start`, `status`, `tunnel-status`, or `start-tunnel` (not `cli.py status` alone).
 - TeamClaw starts even without LLM configured. The setup wizard prompts on first login.
 - `chatbot/setup.py` requires an interactive terminal. In non-interactive contexts, `launcher.py` automatically skips the chatbot menu. Force with `TEAMBOT_HEADLESS=1`.
+
+**Mandatory for anyone guiding a user after `start`:** Reproduce or summarize the **Magic link** block (local + remote when available). Do not end the handoff with only “open localhost” if the user needs phone or HTTPS access.
 
 ---
 
@@ -230,7 +237,9 @@ bash selfskill/scripts/run.sh stop
 bash selfskill/scripts/run.sh configure --show
 ```
 
-**status output includes Magic Link**: the remote access link is printed during status checks (format: `🔗 远程访问链接: https://xxx.trycloudflare.com/login-link/xxx?user=default`).
+**Magic link** (local + remote when Tunnel is ready) is printed by **`run.sh` / `run.ps1`** after `start` (once Tunnel has run), and again by **`status`**, **`tunnel-status`**, and **`start-tunnel`** — each uses `cli.py token generate` so the HMAC token is correct. It is **not** part of `uv run scripts/cli.py status`. Those commands also print a line **directed at AI assistants** asking them to copy the URLs into the user reply.
+
+**Magic link user id** defaults to **`default`** (the `user_id` in `?user=` and in `token generate -u`). To generate links for another user, set **`TEAMCLAW_MAGIC_LINK_USER`** before running the script (Linux/macOS: `export TEAMCLAW_MAGIC_LINK_USER=admin`). Note: CLI chat defaults to `admin` for `-u`; magic link scripts intentionally used `default` unless you override.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File selfskill/scripts/run.ps1 status

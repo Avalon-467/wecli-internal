@@ -1028,9 +1028,8 @@
                     <div style="margin-bottom:14px;">
                         <label style="display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:4px;">Model</label>
                         <div style="display:flex;gap:8px;">
-                            <select id="wizard-model" style="flex:1;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;background:#fff;color:#1f2937;" disabled>
-                                <option value="">先点击"检测模型"</option>
-                            </select>
+                            <input id="wizard-model" type="text" list="wizard-model-list" placeholder="点击&quot;检测模型&quot;或手动输入模型名" style="flex:1;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;background:#fff;color:#1f2937;box-sizing:border-box;" autocomplete="off">
+                            <datalist id="wizard-model-list"></datalist>
                             <button id="wizard-detect-btn" onclick="wizardDetectModels()" style="padding:10px 16px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">🔍 检测模型</button>
                         </div>
                         <div id="wizard-detect-status" style="margin-top:6px;font-size:12px;color:#6b7280;"></div>
