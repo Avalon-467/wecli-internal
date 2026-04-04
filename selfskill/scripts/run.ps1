@@ -436,7 +436,7 @@ function Stop-TeamClawServiceProcesses {
     return $true
 }
 
-# 等价于手动运行 setup_env.ps1：venv 或依赖异常时补齐（正常情况由下方全局自检已处理）
+# 等价于 run.sh run_teamclaw_setup_if_needed：缺 venv / 缺依赖 / 有 npm 无 acpx 时跑 setup_env.ps1
 function Invoke-TeamClawSetupIfNeeded {
     $venvPy = Get-VenvPython -ProjectRoot $projectRoot
     if (-not $venvPy) {
@@ -448,6 +448,14 @@ function Invoke-TeamClawSetupIfNeeded {
     $null = & $venvPy -c "import fastapi" 2>&1
     if ($LASTEXITCODE -ne 0) {
         Write-Host "📋 Python dependencies incomplete — running scripts\setup_env.ps1 ..."
+        & (Join-Path $projectRoot "scripts\setup_env.ps1")
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
+    }
+    $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
+    $acpxCmd = Get-Command acpx -ErrorAction SilentlyContinue
+    if ($npmCmd -and -not $acpxCmd) {
+        Write-Host "📋 npm is available but acpx is not on PATH — running scripts\setup_env.ps1 ..."
         & (Join-Path $projectRoot "scripts\setup_env.ps1")
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
