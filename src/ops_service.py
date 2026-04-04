@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from acpx_adapter import AcpxError, get_acpx_adapter
 from acpx_cli_tools import acpx_agent_tags_with_legacy
 from auth_utils import extract_user_password_session, is_internal_bearer, parse_bearer_parts
+from group_service import _load_public_external_agents
 from llm_factory import get_provider_audio_defaults, infer_provider
 from logging_utils import get_logger
 from ops_models import ACPControlRequest, ACPStatusRequest, CancelRequest, LoginRequest, TTSRequest
@@ -75,15 +76,15 @@ def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
 
 
 def _find_external_agent(agents: list[dict], agent_key: str) -> dict | None:
-    """Match external agent by short name first, then global_name."""
+    """Match by global_name first (stable id), then by short name (may collide)."""
     agent_key = (agent_key or "").strip()
     if not agent_key:
         return None
     for agent in agents:
-        if (agent.get("name") or "").strip() == agent_key:
+        if (agent.get("global_name") or "").strip() == agent_key:
             return agent
     for agent in agents:
-        if (agent.get("global_name") or "").strip() == agent_key:
+        if (agent.get("name") or "").strip() == agent_key:
             return agent
     return None
 
@@ -103,6 +104,22 @@ def _find_external_agent_across_teams(user_id: str, agent_key: str) -> dict | No
         if found:
             return found
     return None
+
+
+def _resolve_external_agent_record(user_id: str, team_hint: str, agent_key: str) -> dict | None:
+    """Team external_agents.json first (if team given), then user-level external_agents.json, then any team."""
+    agent_key = (agent_key or "").strip()
+    if not user_id or not agent_key:
+        return None
+    th = (team_hint or "").strip()
+    if th:
+        found = _find_external_agent(_load_team_external_agents(user_id, th), agent_key)
+        if found:
+            return found
+    found = _find_external_agent(_load_public_external_agents(user_id), agent_key)
+    if found:
+        return found
+    return _find_external_agent_across_teams(user_id, agent_key)
 
 
 class OpsService:
@@ -250,14 +267,14 @@ class OpsService:
 
         team_hint = (req.team or "").strip()
         agent_key = (req.agent_name or "").strip()
-        agents = _load_team_external_agents(req.user_id, team_hint) if team_hint else []
-        agent_info = _find_external_agent(agents, agent_key)
-        if not agent_info:
-            agent_info = _find_external_agent_across_teams(req.user_id, agent_key)
+        agent_info = _resolve_external_agent_record(req.user_id, team_hint, agent_key)
         if not agent_info:
             raise HTTPException(
                 status_code=404,
-                detail=f"外部 agent '{agent_key}' 未找到（team={team_hint or '(空)'}，已在全部 team 目录中查找）",
+                detail=(
+                    f"外部 agent '{agent_key}' 未找到（team={team_hint or '(空)'}；"
+                    "已查用户级 external_agents.json 与各 team 目录）"
+                ),
             )
 
         global_name = agent_info.get("global_name", "")
@@ -341,13 +358,29 @@ class OpsService:
         self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
 
         team_hint = (req.team or "").strip()
-        agents = _load_team_external_agents(req.user_id, team_hint) if team_hint else []
         if req.agent_name:
             agent_key = req.agent_name.strip()
-            one = _find_external_agent(agents, agent_key)
-            if not one:
-                one = _find_external_agent_across_teams(req.user_id, agent_key)
+            one = _resolve_external_agent_record(req.user_id, team_hint, agent_key)
             agents = [one] if one else []
+        else:
+            agents = []
+            if team_hint:
+                agents.extend(_load_team_external_agents(req.user_id, team_hint))
+            else:
+                agents.extend(_load_public_external_agents(req.user_id))
+                team_base = os.path.join(_PROJECT_ROOT, "data", "user_files", req.user_id, "teams")
+                if os.path.isdir(team_base):
+                    seen: set[str] = set()
+                    for entry in sorted(os.listdir(team_base)):
+                        path = os.path.join(team_base, entry)
+                        if not os.path.isdir(path):
+                            continue
+                        for ea in _load_team_external_agents(req.user_id, entry):
+                            gn = (ea.get("global_name") or "").strip()
+                            key = gn or (ea.get("name") or "").strip()
+                            if key and key not in seen:
+                                seen.add(key)
+                                agents.append(ea)
 
         if not agents:
             return {"status": "success", "agents": []}

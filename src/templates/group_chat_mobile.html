@@ -6976,7 +6976,8 @@ function renderMembers(members) {
     // 操作按钮：外部 agent 显示 /new, /reset(通过_meta), 和 /stop，内部 agent 显示 cancel
     let actionBtns = '';
     if (type === 'ext') {
-      const acpKey = (shortName || globalId || '').replace(/'/g, "\\'");
+      // Prefer global_id for /acp_control lookup (matches global_name; short_name can collide)
+      const acpKey = (globalId || shortName || '').replace(/'/g, "\\'");
       actionBtns = `
         <div class="member-actions" style="display:flex;gap:4px;margin-top:4px;">
           <button onclick="event.stopPropagation();acpControl('${acpKey}','new')" class="member-action-btn" title="${t('tip_acp_new')}">🔄 new</button>
@@ -10481,7 +10482,7 @@ async function resetAllGroupAgents() {
         const type = m.member_type || '';
         const sid = m.global_id || '';
         if (type === 'ext') {
-            const key = m.short_name || m.title || sid;
+            const key = sid || m.short_name || m.title || '';
             await acpControlRequest(key, 'reset');
             return;
         }
