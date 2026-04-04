@@ -295,12 +295,21 @@
     position: relative; z-index: 2;
     transition: transform .25s ease;
     border-bottom: none;
-    will-change: transform;
+    width: 100%;
+    box-sizing: border-box;
   }
   .swipe-wrapper.pinned .group-item { background: #f0f0f0; }
   .swipe-actions {
     position: absolute; right: 0; top: 0; bottom: 0;
     display: flex; z-index: 1;
+    /* 默认隐藏：滚动/新行进入视口时 WebKit 可能短暂错层，避免露出红/灰按钮 */
+    opacity: 0;
+    transition: opacity .12s ease;
+    pointer-events: none;
+  }
+  .swipe-wrapper.swipe-actions-visible .swipe-actions {
+    opacity: 1;
+    pointer-events: auto;
   }
   .swipe-action-btn {
     display: flex; align-items: center; justify-content: center;
@@ -4410,9 +4419,12 @@ function renderGroupList(list) {
   }
 
   if (!filtered.length) {
+    _swipeActiveWrapper = null;
     container.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><div class="text">${keyword ? t('no_search_result') : t('no_groups')}</div></div>`;
     return;
   }
+
+  _swipeActiveWrapper = null;
 
   // Sort: pinned first (by pin order), then by last_message_time desc
   const pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
@@ -4503,6 +4515,11 @@ const SWIPE_VERTICAL_ABORT = 32; // 已横滑后，纵向明显占优则取消
 
 let _swipeActiveWrapper = null; // currently open swipe wrapper
 
+function swipeSetActionsVisible(wrapper, visible) {
+  if (!wrapper) return;
+  wrapper.classList.toggle('swipe-actions-visible', Boolean(visible));
+}
+
 function swipeBindAll() {
   document.querySelectorAll('.swipe-wrapper').forEach(wrapper => {
     const item = wrapper.querySelector('.group-item');
@@ -4542,6 +4559,8 @@ function swipeBindAll() {
           return;
         }
         swipeCommitted = true;
+        swipeSetActionsVisible(wrapper, true);
+        item.style.willChange = 'transform';
         if (_swipeActiveWrapper && _swipeActiveWrapper !== wrapper) {
           swipeClose(_swipeActiveWrapper);
         }
@@ -4549,6 +4568,8 @@ function swipeBindAll() {
         dragging = false;
         swipeCommitted = false;
         currentX = 0;
+        swipeSetActionsVisible(wrapper, false);
+        item.style.willChange = '';
         item.style.transition = 'transform .2s ease';
         item.style.transform = 'translateX(0)';
         if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
@@ -4566,13 +4587,20 @@ function swipeBindAll() {
       dragging = false;
       swipeCommitted = false;
       if (!didCommit) {
+        item.style.willChange = '';
+        swipeSetActionsVisible(wrapper, false);
         item.style.transform = 'translateX(0)';
+        if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
         return;
       }
       if (currentX < -SWIPE_THRESHOLD * 0.52) {
+        item.style.willChange = '';
         item.style.transform = `translateX(-${SWIPE_THRESHOLD}px)`;
+        swipeSetActionsVisible(wrapper, true);
         _swipeActiveWrapper = wrapper;
       } else {
+        item.style.willChange = '';
+        swipeSetActionsVisible(wrapper, false);
         item.style.transform = 'translateX(0)';
         if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
       }
@@ -4581,6 +4609,8 @@ function swipeBindAll() {
     item.addEventListener('touchcancel', () => {
       dragging = false;
       swipeCommitted = false;
+      item.style.willChange = '';
+      swipeSetActionsVisible(wrapper, false);
       item.style.transition = 'transform .2s ease';
       item.style.transform = 'translateX(0)';
       if (_swipeActiveWrapper === wrapper) _swipeActiveWrapper = null;
@@ -4599,8 +4629,10 @@ function swipeBindAll() {
 
 function swipeClose(wrapper) {
   if (!wrapper) return;
+  swipeSetActionsVisible(wrapper, false);
   const item = wrapper.querySelector('.group-item');
   if (item) {
+    item.style.willChange = '';
     item.style.transition = 'transform .25s ease';
     item.style.transform = 'translateX(0)';
   }
