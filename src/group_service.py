@@ -52,6 +52,28 @@ _ACP_AVAILABLE = bool(shutil.which("acpx"))
 # Project root for team-scoped paths
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(__file__))
 
+_EXTERNAL_AGENT_GROUP_RULES_PATH = os.path.join(
+    _PROJECT_ROOT, "data", "prompts", "external_agent_group_rules.txt",
+)
+_external_agent_group_rules_cache: str | None = None
+
+
+def _external_agent_group_rules_block() -> str:
+    """Rules for ext agents (ACP/HTTP): no access to agent.py group_chat_rules; prompt must be inlined."""
+    global _external_agent_group_rules_cache
+    if _external_agent_group_rules_cache is not None:
+        return _external_agent_group_rules_cache
+    try:
+        with open(_EXTERNAL_AGENT_GROUP_RULES_PATH, encoding="utf-8") as f:
+            _external_agent_group_rules_cache = f.read().strip()
+    except Exception:
+        _external_agent_group_rules_cache = (
+            "【外部 Agent】人类问候、@你、直呼你名时必须 groups send 简短回复；"
+            "其他消息仅在与职责相关、被点名或面向众人需要专业意见时回复。"
+        )
+    return _external_agent_group_rules_cache
+
+
 # ── Temporary ACP lifecycle trace (群聊): logger [ACP_TRACE] + logs/acp_group_trace.jsonl
 _ACP_TRACE_PATH = os.path.join(_PROJECT_ROOT, "logs", "acp_group_trace.jsonl")
 _acp_trace_file_lock = threading.Lock()
@@ -610,11 +632,12 @@ class GroupService:
             cli_hint = (f"cd {_PROJECT_ROOT} && "
                         f"uv run scripts/cli.py groups send --group-id {group_id} --sender '{sender_display}' --message '你的回复内容'")
 
+            _ext_rules = _external_agent_group_rules_block()
             if is_private_chat:
                 # 私聊：不需要群聊标记，直接告知是私信
                 msg_prefix = f"[私聊] {sender} 说:\n"
                 msg_suffix = (f"\n\n{agent_identity}，这是用户发给你的私信，请认真回复。\n"
-                              f"{human_user_hint}\n"
+                              f"{human_user_hint}\n\n{_ext_rules}\n\n"
                               "请先 cd 到项目目录，然后使用 CLI 工具发送消息：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出内容，系统不会自动发布你的回复。\n"
@@ -622,22 +645,23 @@ class GroupService:
             elif mentions and global_id in mentions:
                 msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} @你 说:\n"
                 msg_suffix = (f"\n\n⚠️ 这是专门 @你 的消息，你必须回复！{agent_identity}。\n"
-                              f"{human_user_hint}\n"
+                              f"{human_user_hint}\n\n{_ext_rules}\n\n"
                               "请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
                               f"{cli_hint}\n"
                               "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
                               "[end padding]\n[end padding]\n[end padding]")
             else:
                 msg_prefix = f"[群聊 {group_id} 成员数:{member_count}] {sender} 说:\n"
-                msg_suffix = (f"\n\n{agent_identity}，仅当消息与你直接相关时才回复。\n"
-                              f"{human_user_hint}\n"
-                              "💡 尽量等待人类用户发起讨论或提出问题后再参与，不要主动发起新话题。\n"
-                              "如果需要回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
-                              f"{cli_hint}\n"
-                              "⚠️ 回复时尽量精准 @具体的人，不要给群中所有人发消息。"
-                              "例如消息末尾加上 @某人名字 来指定回复对象。\n"
-                              "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
-                              "[end padding]\n[end padding]\n[end padding]")
+                msg_suffix = (
+                    f"\n\n{agent_identity}。请遵守下面「外部 Agent 群聊须知」："
+                    f"人类问候与 @/点名必须 groups send 回复；其他消息仅在相关或被需要时再回。\n"
+                    f"{human_user_hint}\n\n{_ext_rules}\n\n"
+                    "💡 不要主动发起与当前话题无关的新讨论；回复时尽量 @ 具体对象，避免对全群广播。\n"
+                    "如需回复，请先 cd 到项目目录，然后使用 CLI 工具发送消息到群里：\n"
+                    f"{cli_hint}\n"
+                    "注意：不要在 ACP 响应中直接输出群聊内容，系统不会自动发布你的回复。\n"
+                    "[end padding]\n[end padding]\n[end padding]"
+                )
 
             msg_text = msg_prefix + content + msg_suffix
 
