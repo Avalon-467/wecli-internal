@@ -4328,7 +4328,7 @@ async function handleLocalLogin() {
         loadTools();
         refreshOasisTopics();
         startHistoryPolling();
-        switchPage('chat');
+        await applyStudioInitialTabAfterAuth();
         updateLocalLoginBanner();
         // Show setup wizard if LLM not configured
         _checkAndShowSetupWizard();
@@ -4410,8 +4410,7 @@ async function handleLogin() {
         loadTools();
         refreshOasisTopics(); // Load OASIS topics after login
         startHistoryPolling();
-        // Default to chat page after login
-        switchPage('chat');
+        await applyStudioInitialTabAfterAuth();
         updateLocalLoginBanner();
         // Show setup wizard if LLM not configured
         _checkAndShowSetupWizard();
@@ -5756,6 +5755,15 @@ async function _applyTabParam() {
     }
 }
 
+/** After auth on /studio, honor ?tab= for Team / Chat / Workflow; else default Chat. */
+async function applyStudioInitialTabAfterAuth() {
+    const _tabParam = new URLSearchParams(window.location.search).get('tab');
+    await _applyTabParam();
+    if (!(_tabParam === 'group' || _tabParam === 'chat' || _tabParam === 'orchestrate')) {
+        await switchPage('chat');
+    }
+}
+
 // Session check
 (async function checkSession() {
     // 初始化语言
@@ -5793,7 +5801,7 @@ async function _applyTabParam() {
                 refreshOasisTopics();
                 startHistoryPolling();
                 _syncPublicToggle();
-                switchPage('chat');
+                await applyStudioInitialTabAfterAuth();
                 _checkAndShowSetupWizard();
                 // 移除 URL 中的 token 参数（安全原因）
                 if (window.history.replaceState) {

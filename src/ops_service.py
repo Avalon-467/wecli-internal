@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 from typing import Any, Callable
 
@@ -8,6 +9,8 @@ import httpx
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
+from acpx_adapter import AcpxError, get_acpx_adapter
+from acpx_cli_tools import acpx_agent_tags_with_legacy
 from auth_utils import extract_user_password_session, is_internal_bearer, parse_bearer_parts
 from llm_factory import get_provider_audio_defaults, infer_provider
 from logging_utils import get_logger
@@ -24,39 +27,17 @@ _ACP_KNOWN_TOOLS: frozenset = frozenset({
     "claude-code", "gemini-cli",
 })
 
-# ACP protocol support (optional)
-try:
-    from acp import PROTOCOL_VERSION, Client, connect_to_agent
-    from acp.schema import ClientCapabilities, Implementation, AgentMessageChunk
-    _ACP_AVAILABLE = True
-except ImportError:
-    _ACP_AVAILABLE = False
+# Session suffix rule aligned with group_service (model `agent:…:suffix` → suffix; else default)
+_DEFAULT_ACP_SESSION_SUFFIX = "teamclawchat"
+_AGENT_MODEL_RE = re.compile(r"^agent:[^:]+(?::(.+))?$")
+_ACPX_AGENT_TAGS: frozenset[str] = acpx_agent_tags_with_legacy()
 
 
-if _ACP_AVAILABLE:
-    class _SecureStreamReader(asyncio.StreamReader):
-        """包装 subprocess stdout，只传递 JSON-RPC 行。"""
-        def __init__(self, real_reader, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._real_reader = real_reader
-
-        async def readline(self):
-            while True:
-                line = await self._real_reader.readline()
-                if not line:
-                    return b""
-                if line.strip().startswith(b'{'):
-                    return line
-                continue
-
-    class _ACPClient(Client):
-        """ACP 协议客户端，用于控制操作。"""
-        def __init__(self):
-            self.chunks: list[str] = []
-
-        async def session_update(self, session_id, update, **kwargs):
-            if isinstance(update, AgentMessageChunk) and hasattr(update.content, 'text'):
-                self.chunks.append(update.content.text)
+def _resolve_external_session_suffix(model: str) -> str:
+    m = _AGENT_MODEL_RE.match((model or "").strip())
+    if m and m.group(1):
+        return m.group(1)
+    return _DEFAULT_ACP_SESSION_SUFFIX
 
 
 def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
@@ -264,13 +245,7 @@ class OpsService:
     # ------------------------------------------------------------------
 
     async def acp_control(self, req: ACPControlRequest, x_internal_token: str | None):
-        """对外部 ACP agent 执行 /new 或 /stop。
-
-        Session routing 通过命令行 --session 参数传入（bridge 当前版本不处理 _meta.sessionKey）。
-        reset_session 通过命令行 --reset-session 标志实现。
-        stop 通过在 new_session 时建立连接后直接 cancel(session_id) 实现，
-        因为 bridge 不支持 session/list 方法。
-        """
+        """对外部 agent 执行 new / stop：经 acpx（与群聊 session 后缀规则一致）。"""
         self.verify_auth_or_token(req.user_id, req.password, x_internal_token)
 
         team_hint = (req.team or "").strip()
@@ -289,113 +264,69 @@ class OpsService:
         if not global_name:
             raise HTTPException(status_code=400, detail="该 agent 未配置 global_name")
 
-        tag = agent_info.get("tag", "").lower()
-        acp_tool = tag if tag in _ACP_KNOWN_TOOLS else "openclaw"
-        acp_bin = shutil.which(acp_tool)
-        if not acp_bin:
-            raise HTTPException(status_code=500, detail=f"ACP 工具 '{acp_tool}' 未安装")
+        tag = (agent_info.get("tag") or "").strip().lower()
+        suffix = _resolve_external_session_suffix(str(agent_info.get("model", "")))
+        session_key = f"agent:{global_name}:{suffix}"
 
-        if not _ACP_AVAILABLE:
-            raise HTTPException(status_code=500, detail="ACP 协议库不可用")
+        if not shutil.which("acpx"):
+            raise HTTPException(status_code=500, detail="acpx 未安装或不在 PATH")
 
-        acp_session = f"agent:{global_name}:teamclawchat"
-        logger.info("acp_control action=%s agent=%s session=%s", req.action, agent_key, acp_session)
-
-        proc = None
         try:
-            # 通过命令行传入 session key（bridge 只认命令行 --session，不处理 _meta.sessionKey）
-            cmd = [acp_bin, "acp", "--session", acp_session, "--no-prefix-cwd"]
-            # new/reset 都强制重置持久化上下文；否则 new 只会复用旧线程状态
+            adapter = get_acpx_adapter(cwd=_PROJECT_ROOT)
+        except AcpxError as e:
+            raise HTTPException(status_code=500, detail=str(e)) from e
+
+        use_openclaw_exec = tag in ("", "openclaw") or tag not in _ACPX_AGENT_TAGS
+        acpx_tool = tag if tag in _ACPX_AGENT_TAGS and tag != "openclaw" else "openclaw"
+
+        logger.info(
+            "acp_control action=%s agent=%s session_key=%s openclaw_exec=%s acpx_tool=%s",
+            req.action,
+            agent_key,
+            session_key,
+            use_openclaw_exec,
+            acpx_tool,
+        )
+
+        try:
             if req.action == "new":
-                cmd.append("--reset-session")
-                logger.info("acp_control reset_session=true for %s", agent_key)
-
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-
-            safe_stdout = _SecureStreamReader(proc.stdout)
-            client = _ACPClient()
-            conn = connect_to_agent(client, proc.stdin, safe_stdout)
-
-            await asyncio.wait_for(
-                conn.initialize(
-                    protocol_version=PROTOCOL_VERSION,
-                    client_capabilities=ClientCapabilities(),
-                    client_info=Implementation(name="teamclaw-ops", version="1.0"),
-                ),
-                timeout=10,
-            )
-
-            result: dict = {}
-            if req.action == "new":
-                async def _do_new_session():
-                    try:
-                        return await conn.new_session(
-                            mcp_servers=[],
-                            cwd=os.getcwd(),
-                            metadata={"resetSession": True},
-                        )
-                    except TypeError:
-                        return await conn.new_session(
-                            mcp_servers=[],
-                            cwd=os.getcwd(),
-                        )
-
-                new_session = await asyncio.wait_for(_do_new_session(), timeout=10)
-                session_id = getattr(new_session, "session_id", str(new_session))
-                result = {
-                    "session_id": session_id,
-                    "acp_session": acp_session,
-                    "message": f"已为 {agent_key} 创建新 session（已请求重置持久化上下文）",
+                if use_openclaw_exec:
+                    await adapter.ops_openclaw_exec_slash(
+                        session_key=session_key, slash="/new", timeout_sec=180
+                    )
+                else:
+                    await adapter.ops_non_openclaw_reset_session(
+                        tool=acpx_tool, session_key=session_key
+                    )
+                return {
+                    "status": "success",
+                    "action": req.action,
+                    "acp_session": session_key,
+                    "message": f"已为 {agent_key} 请求新会话（acpx）",
                 }
-                logger.info("acp_control new session_id=%s acp_session=%s", session_id, acp_session)
 
-            elif req.action == "stop":
-                # bridge 不支持 session/list，直接用 new_session 建立连接后 cancel 该 session
-                new_session = await asyncio.wait_for(
-                    conn.new_session(
-                        mcp_servers=[],
-                        cwd=os.getcwd(),
-                    ),
-                    timeout=10,
-                )
-                session_id = getattr(new_session, "session_id", str(new_session))
-                await asyncio.wait_for(
-                    conn.cancel(session_id=session_id),
-                    timeout=10,
-                )
-                result = {
-                    "cancelled_session": session_id,
-                    "acp_session": acp_session,
-                    "message": f"已取消 {agent_key} 的当前操作",
+            if req.action == "stop":
+                if use_openclaw_exec:
+                    await adapter.ops_openclaw_exec_slash(
+                        session_key=session_key, slash="/stop", timeout_sec=25
+                    )
+                else:
+                    await adapter.ops_non_openclaw_cancel(tool=acpx_tool, session_key=session_key)
+                return {
+                    "status": "success",
+                    "action": req.action,
+                    "acp_session": session_key,
+                    "message": f"已请求停止 {agent_key}（acpx）",
                 }
-                logger.info("acp_control stop cancelled session_id=%s", session_id)
 
-            return {"status": "success", "action": req.action, **result}
+            raise HTTPException(status_code=400, detail=f"未知 action: {req.action}")
 
-        except asyncio.TimeoutError:
-            raise HTTPException(status_code=504, detail="ACP 操作超时")
-        except Exception as e:
-            logger.warning("acp_control failed: %s", e)
-            raise HTTPException(status_code=500, detail=f"ACP 操作失败: {e}")
-        finally:
-            if proc:
-                try:
-                    proc.stdout.feed_eof()
-                    if proc.stdin:
-                        proc.stdin.close()
-                    proc.terminate()
-                    try:
-                        await asyncio.wait_for(proc.wait(), timeout=1)
-                    except asyncio.TimeoutError:
-                        proc.kill()
-                        await proc.wait()
-                except Exception:
-                    pass
+        except AcpxError as e:
+            msg = str(e)
+            logger.warning("acp_control failed: %s", msg)
+            if "timeout" in msg.lower():
+                raise HTTPException(status_code=504, detail=msg) from e
+            raise HTTPException(status_code=500, detail=msg) from e
 
     async def acp_status(self, req: ACPStatusRequest, x_internal_token: str | None):
         """查询外部 agent 的 session 状态列表。

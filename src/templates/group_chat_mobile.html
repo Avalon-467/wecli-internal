@@ -6849,8 +6849,8 @@ setInterval(() => {
 const TEAM_HUB_URL = 'https://teamclawhub.com';
 
 function openTeamStudio() {
-  // 当前窗口进入 Studio（与主站同一标签，便于会话/登录延续）
-  window.location.assign('/studio');
+  // 当前窗口进入 Studio（与主站同一标签，便于会话/登录延续），默认打开「团队」Tab
+  window.location.assign('/studio?tab=group');
 }
 
 function openTeamHub() {
@@ -10659,7 +10659,7 @@ async function doLogout() {
   if (!confirm(t('confirm_logout'))) return;
   try {
     await api('POST', '/proxy_logout');
-window.location.href = '/studio?redirect=group_chat';
+window.location.href = '/studio?redirect=group_chat&tab=group';
   } catch (e) {
     toast(t('logout_failed') + ': ' + e.message);
   }
@@ -10721,15 +10721,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           window.__currentLoginMode = data.mode || '';
           _syncLocalPasswordBannerDismissedState();
         } else {
-          window.location.href = '/studio?redirect=group_chat';
+          window.location.href = '/studio?redirect=group_chat&tab=group';
           return;
         }
       } else {
-        window.location.href = '/studio?redirect=group_chat';
+        window.location.href = '/studio?redirect=group_chat&tab=group';
         return;
       }
     } catch (e) {
-      window.location.href = '/studio?redirect=group_chat';
+      window.location.href = '/studio?redirect=group_chat&tab=group';
       return;
     }
 
