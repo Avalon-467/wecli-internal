@@ -3826,6 +3826,13 @@ body.session-panel-resizing * {
     flex-wrap: wrap;
     padding: 2px 0 0 2px;
 }
+.oc-internal-session-row {
+    flex-shrink: 0;
+    border-bottom: 1px solid #e5e7eb;
+    background: linear-gradient(180deg, #fafbfc 0%, #f3f4f6 100%);
+    padding: 6px 12px;
+    z-index: 9;
+}
 .oc-acp-session-label {
     font-size: 11px;
     font-weight: 600;

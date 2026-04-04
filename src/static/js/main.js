@@ -797,6 +797,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         oc_acp_session_placeholder: '可选；留空则按左侧 TeamClaw 会话区分',
         oc_acp_session_ensure: '预热',
         oc_acp_session_ensure_title: '仅创建/预热 ACP 会话，不发送消息',
+        oc_internal_session_refresh_title: '从服务器刷新 TeamBot 会话列表',
     },
     'en': {
         // General
@@ -1557,6 +1558,7 @@ orch_openclaw_sessions: '🦞 OpenClaw',
         oc_acp_session_placeholder: 'Optional; empty = scope by TeamClaw session',
         oc_acp_session_ensure: 'Warm up',
         oc_acp_session_ensure_title: 'Create/warm ACP session only (no message sent)',
+        oc_internal_session_refresh_title: 'Refresh TeamBot session list from server',
     }
 };
 
@@ -1977,6 +1979,7 @@ function initSession() {
     }
     currentSessionId = saved;
     updateSessionDisplay();
+    loadSessionList().catch(() => {});
 }
 
 function updateSessionDisplay() {
@@ -3584,6 +3587,8 @@ let sessionFilterMode = 'named';
 let _cachedAgentMap = {};
 // All known session IDs across all JSON files (public + all teams), for unnamed detection
 let _allKnownSessions = new Set();
+// Last merged /proxy_sessions list (+ named-only from agent map), for chat-bar session picker
+let _mergedSessionsCache = [];
 
 function isNamedSession(sessionId) {
     const meta = _cachedAgentMap[sessionId];
@@ -3634,10 +3639,14 @@ async function loadSessionList() {
         }
         if (allSessions.length === 0) {
             listEl.innerHTML = `<div class="text-xs text-gray-400 text-center py-4">${t('history_empty')}</div>`;
+            _mergedSessionsCache = [];
+            ocInternalRepaintSessionPick();
             return;
         }
         listEl.innerHTML = '';
         allSessions.sort((a, b) => b.session_id.localeCompare(a.session_id));
+        _mergedSessionsCache = allSessions;
+        ocInternalRepaintSessionPick();
         for (const s of allSessions) {
             const isActive = s.session_id === currentSessionId;
             const displayTitle = _resolveTitle(s.title, s.session_id, agentMap);
@@ -3659,6 +3668,8 @@ async function loadSessionList() {
         refreshSessionStatus();
     } catch (e) {
         listEl.innerHTML = `<div class="text-xs text-red-400 text-center py-4">${t('history_error')}</div>`;
+        _mergedSessionsCache = [];
+        ocInternalRepaintSessionPick();
     }
 }
 
@@ -3687,6 +3698,8 @@ async function refreshHistoryList() {
         const listEl = document.getElementById('session-list');
         if (sessions.length === 0) {
             listEl.innerHTML = `<div class="text-xs text-gray-400 text-center py-4">${t('history_empty')}</div>`;
+            _mergedSessionsCache = [];
+            ocInternalRepaintSessionPick();
             return;
         }
         // 构建 session map
@@ -3707,6 +3720,8 @@ async function refreshHistoryList() {
         });
         // 更新现有的 + 添加新的
         sessions.sort((a, b) => b.session_id.localeCompare(a.session_id));
+        _mergedSessionsCache = sessions;
+        ocInternalRepaintSessionPick();
         let prevEl = null;
         for (const s of sessions) {
             let div = listEl.querySelector(`.session-item[data-session-id="${s.session_id}"]`);
@@ -4036,7 +4051,115 @@ async function switchToSession(sessionId, force = false, options = {}) {
             setSystemBusyUI(false);
         }
     } catch(e) {} finally {
+        if (_ocChatMode === 'internal') {
+            ocInternalSyncNameInput();
+            ocInternalRepaintSessionPick();
+        }
         if (!quiet) hidePageLoading();
+    }
+}
+
+function ocSyncSessionSubrowsVisibility() {
+    const intRow = document.getElementById('oc-internal-session-row');
+    const acpRow = document.getElementById('oc-acp-session-row');
+    if (intRow) {
+        intRow.style.display = (_ocChatMode === 'internal') ? 'flex' : 'none';
+    }
+    if (acpRow) {
+        acpRow.style.display = (_ocChatMode === 'acp' && _acpAvailable) ? 'flex' : 'none';
+    }
+}
+
+function ocInternalRepaintSessionPick() {
+    const sel = document.getElementById('oc-internal-session-pick');
+    if (!sel || _ocChatMode !== 'internal') return;
+    const agentMap = _cachedAgentMap || {};
+    let list = Array.isArray(_mergedSessionsCache) ? _mergedSessionsCache.slice() : [];
+    const ids = new Set(list.map((s) => s.session_id));
+    if (currentSessionId && !ids.has(currentSessionId)) {
+        list = [{ session_id: currentSessionId, title: '', message_count: 0 }, ...list];
+    }
+    const prev = sel.value;
+    sel.innerHTML = '';
+    const o0 = document.createElement('option');
+    o0.value = '';
+    o0.textContent = t('oc_acp_session_pick_none');
+    sel.appendChild(o0);
+    for (const s of list) {
+        if (!s.session_id) continue;
+        const opt = document.createElement('option');
+        opt.value = s.session_id;
+        const displayTitle = _resolveTitle(s.title, s.session_id, agentMap);
+        const short = s.session_id.slice(-6);
+        opt.textContent = displayTitle + ' · #' + short;
+        sel.appendChild(opt);
+    }
+    if (currentSessionId && Array.from(sel.options).some((o) => o.value === currentSessionId)) {
+        sel.value = currentSessionId;
+    } else if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+    } else {
+        sel.value = '';
+    }
+}
+
+function ocInternalSyncNameInput() {
+    const inp = document.getElementById('oc-internal-session-name');
+    if (!inp || _ocChatMode !== 'internal') return;
+    const meta = _cachedAgentMap[currentSessionId];
+    inp.value = (meta && meta.name) ? meta.name : '';
+}
+
+function ocInternalOnSessionPickChange() {
+    if (_ocChatMode !== 'internal') return;
+    const sel = document.getElementById('oc-internal-session-pick');
+    if (!sel) return;
+    const v = sel.value;
+    if (!v) {
+        ocInternalQuickNewSession();
+        return;
+    }
+    if (v === currentSessionId) return;
+    switchToSession(v);
+}
+
+async function ocInternalQuickNewSession() {
+    if (_ocChatMode !== 'internal') return;
+    const newSid = generateSessionId();
+    await switchToSession(newSid, true, { quiet: true });
+    ocInternalSyncNameInput();
+    await loadSessionList();
+}
+
+async function ocInternalSessionRefresh() {
+    await loadSessionList();
+    ocInternalSyncNameInput();
+}
+
+async function ocInternalOnSessionNameBlur() {
+    if (_ocChatMode !== 'internal' || !currentSessionId) return;
+    const inp = document.getElementById('oc-internal-session-name');
+    const raw = inp ? String(inp.value || '').trim() : '';
+    const urlPut = _currentAgentTeam
+        ? `/internal_agents/${encodeURIComponent(currentSessionId)}?team=${encodeURIComponent(_currentAgentTeam)}`
+        : `/internal_agents/${encodeURIComponent(currentSessionId)}`;
+    try {
+        let r = await fetch(urlPut, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ meta: { name: raw } }),
+        });
+        if (r.status === 404) {
+            const postUrl = _currentAgentTeam ? `/internal_agents?team=${encodeURIComponent(_currentAgentTeam)}` : '/internal_agents';
+            await fetch(postUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session: currentSessionId, meta: raw ? { name: raw } : {} }),
+            });
+        }
+        await loadSessionList();
+    } catch (e) {
+        console.warn('ocInternalOnSessionNameBlur', e);
     }
 }
 
@@ -12784,6 +12907,12 @@ async function ocSwitchTo(mode, acpTool) {
         if (agentSelector) agentSelector.style.display = 'none';
         await switchToSession(currentSessionId, true, { quiet: true });
     }
+
+    ocSyncSessionSubrowsVisibility();
+    if (_ocChatMode === 'internal') {
+        ocInternalSyncNameInput();
+        ocInternalRepaintSessionPick();
+    }
 }
 
 /**
@@ -12873,18 +13002,16 @@ async function ocInitSwitcher() {
             _ocAgentsCache = [];
         }
 
-        const acpRow = document.getElementById('oc-acp-session-row');
         if (ocOk || _acpAvailable) {
             switcher.style.display = '';
             if (acpTabs) {
                 acpTabs.style.display = _acpAvailable ? 'inline-flex' : 'none';
             }
-            if (acpRow) acpRow.style.display = _acpAvailable ? 'flex' : 'none';
         } else {
             switcher.style.display = 'none';
             if (acpTabs) acpTabs.style.display = 'none';
-            if (acpRow) acpRow.style.display = 'none';
         }
+        ocSyncSessionSubrowsVisibility();
     } catch (e) {
         _ocAvailable = false;
         _acpAvailable = false;
@@ -12893,8 +13020,7 @@ async function ocInitSwitcher() {
         ocRenderAcpTabs([]);
         switcher.style.display = 'none';
         if (acpTabs) acpTabs.style.display = 'none';
-        const acpRowErr = document.getElementById('oc-acp-session-row');
-        if (acpRowErr) acpRowErr.style.display = 'none';
         console.log('Chat switcher init failed:', e && e.message);
+        ocSyncSessionSubrowsVisibility();
     }
 }

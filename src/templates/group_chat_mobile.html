@@ -2240,9 +2240,68 @@
       align-self: flex-start;
     }
   }
+
+  /* Studio-style boot splash & delayed page loading (same behavior as /studio) */
+  #app-splash {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(135deg, #111827 0%, #1e3a5f 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 99999; transition: opacity 0.5s ease;
+  }
+  #app-splash.fade-out { opacity: 0; pointer-events: none; }
+  #app-splash .splash-icon { width: 72px; height: 72px; margin-bottom: 14px; animation: mc-splash-bounce 1s ease infinite; }
+  #app-splash .splash-logo { filter: drop-shadow(0 10px 24px rgba(36, 72, 216, 0.3)); }
+  #app-splash .splash-title { color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+  #app-splash .splash-sub { color: rgba(219,234,254,0.74); font-size: 11px; margin-top: 8px; letter-spacing: 0.1em; text-transform: uppercase; }
+  @keyframes mc-splash-bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+  #page-loading-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    z-index: 100000;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(17, 24, 39, 0.35);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  #page-loading-overlay.loading-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .page-loading-spinner { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .page-loading-dots { display: flex; gap: 6px; }
+  .page-loading-dots span {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #3b82f6;
+    animation: mc-page-loading-bounce 1.2s ease-in-out infinite;
+  }
+  .page-loading-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .page-loading-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes mc-page-loading-bounce {
+    0%, 80%, 100% { opacity: 0.3; transform: scale(0.7); }
+    40% { opacity: 1; transform: scale(1.1); }
+  }
+  .page-loading-text {
+    font-size: 12px; color: rgba(255,255,255,0.88);
+    font-weight: 500; letter-spacing: 0.5px;
+  }
 </style>
 </head>
 <body>
+
+<div id="app-splash">
+  <img class="splash-icon splash-logo" src="/static/assets/teamclaw-mark.svg" alt="TeamClaw">
+  <div class="splash-title">TeamClaw</div>
+  <div class="splash-sub">Message Center</div>
+</div>
+<div id="page-loading-overlay">
+  <div class="page-loading-spinner">
+    <div class="page-loading-dots"><span></span><span></span><span></span></div>
+    <div class="page-loading-text">Loading…</div>
+  </div>
+</div>
+
 <div class="body-layout">
 
 <!-- LLM 未配置警告横幅（放在 app-container 外面，避免被绝对定位 tab-page 遮挡） -->
@@ -10612,62 +10671,107 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.title = t('page_title');
   applyLangToDOM();
 
-  // Check login session first — share login with main page
-  try {
-    const resp = await fetch('/proxy_check_session');
-    if (resp.ok) {
-      const data = await resp.json();
-      if (data.valid && data.user_id) {
-        window.__currentUser = data.user_id;
-        window.__currentUserHasPassword = Boolean(data.has_password);
-        window.__currentLoginMode = data.mode || '';
-        _syncLocalPasswordBannerDismissedState();
-      } else {
-        // Not logged in — redirect to main page for login, with redirect back
-window.location.href = '/studio?redirect=group_chat';
-        return;
+  const _boot = { timer: null, visible: false, startTime: 0, DELAY: 300, MIN_VISIBLE: 400 };
+  function showBootLoading(text) {
+    _boot.startTime = Date.now();
+    if (_boot.timer) { clearTimeout(_boot.timer); _boot.timer = null; }
+    _boot.timer = setTimeout(() => {
+      const el = document.getElementById('page-loading-overlay');
+      if (!el) return;
+      if (text) {
+        const txt = el.querySelector('.page-loading-text');
+        if (txt) txt.textContent = text;
       }
-    } else {
-window.location.href = '/studio?redirect=group_chat';
-      return;
+      el.classList.add('loading-visible');
+      _boot.visible = true;
+      _boot.timer = null;
+    }, _boot.DELAY);
+  }
+  function hideBootLoading() {
+    const elapsed = Date.now() - _boot.startTime;
+    if (_boot.timer) { clearTimeout(_boot.timer); _boot.timer = null; }
+    if (!_boot.visible) return;
+    const visibleSince = elapsed - _boot.DELAY;
+    const remaining = Math.max(0, _boot.MIN_VISIBLE - visibleSince);
+    setTimeout(() => {
+      const el = document.getElementById('page-loading-overlay');
+      if (el) el.classList.remove('loading-visible');
+      _boot.visible = false;
+    }, remaining);
+  }
+  function dismissMobileSplash() {
+    const splash = document.getElementById('app-splash');
+    if (splash) {
+      splash.classList.add('fade-out');
+      setTimeout(() => { splash.remove(); }, 600);
     }
-  } catch (e) {
-    // Network error — redirect to main page
-window.location.href = '/studio?redirect=group_chat';
-    return;
   }
 
-  refreshGroups();
-  startGroupsPolling();
-  prefetchContactsBootstrap();
+  showBootLoading(t('loading'));
 
-  // Check LLM API config
+  let stayOnPage = false;
   try {
-    const r = await fetch('/api/llm_config_status');
-    if (r.ok) {
-      const d = await r.json();
-      if (!d.configured) {
-        document.getElementById('llm-warning-banner').style.display = 'block';
+    try {
+      const resp = await fetch('/proxy_check_session');
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.valid && data.user_id) {
+          window.__currentUser = data.user_id;
+          window.__currentUserHasPassword = Boolean(data.has_password);
+          window.__currentLoginMode = data.mode || '';
+          _syncLocalPasswordBannerDismissedState();
+        } else {
+          window.location.href = '/studio?redirect=group_chat';
+          return;
+        }
+      } else {
+        window.location.href = '/studio?redirect=group_chat';
+        return;
       }
+    } catch (e) {
+      window.location.href = '/studio?redirect=group_chat';
+      return;
     }
-  } catch(e) {}
 
-  updateLocalPasswordBanner();
+    try {
+      await refreshGroups();
+      startGroupsPolling();
+      await prefetchContactsBootstrap();
+    } catch (e) {
+      console.warn('mobile boot data load:', e);
+    }
 
-  // Click outside to close popups
-  document.addEventListener('click', (e) => {
-    const popup = document.getElementById('mention-popup');
-    const input = document.getElementById('msg-input');
-    if (mentionState.active && !popup.contains(e.target) && e.target !== input) {
-      closeMentionPopup();
-    }
-    
-    const workflowPopup = document.getElementById('workflow-popup');
-    const workflowBtn = document.getElementById('workflow-btn');
-    if (workflowPopup.classList.contains('show') && !workflowPopup.contains(e.target) && e.target !== workflowBtn) {
-      closeWorkflowPopup();
-    }
-  });
+    try {
+      const r = await fetch('/api/llm_config_status');
+      if (r.ok) {
+        const d = await r.json();
+        if (!d.configured) {
+          document.getElementById('llm-warning-banner').style.display = 'block';
+        }
+      }
+    } catch (e) {}
+
+    updateLocalPasswordBanner();
+
+    document.addEventListener('click', (e) => {
+      const popup = document.getElementById('mention-popup');
+      const input = document.getElementById('msg-input');
+      if (mentionState.active && !popup.contains(e.target) && e.target !== input) {
+        closeMentionPopup();
+      }
+
+      const workflowPopup = document.getElementById('workflow-popup');
+      const workflowBtn = document.getElementById('workflow-btn');
+      if (workflowPopup.classList.contains('show') && !workflowPopup.contains(e.target) && e.target !== workflowBtn) {
+        closeWorkflowPopup();
+      }
+    });
+
+    stayOnPage = true;
+  } finally {
+    hideBootLoading();
+    if (stayOnPage) dismissMobileSplash();
+  }
 });
 </script>
 
