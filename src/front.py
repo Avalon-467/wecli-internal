@@ -3155,9 +3155,10 @@ if _VISUAL_DIR not in _sys.path:
     _sys.path.insert(0, _VISUAL_DIR)
 
 try:
+    # visual/main.py exports DEFAULT_EXPERTS_LIST / TAG_EMOJI_MAP (not DEFAULT_EXPERTS / TAG_EMOJI)
     from main import (
-        DEFAULT_EXPERTS as _VIS_EXPERTS,
-        TAG_EMOJI as _VIS_TAG_EMOJI,
+        DEFAULT_EXPERTS_LIST as _VIS_EXPERTS,
+        TAG_EMOJI_MAP as _VIS_TAG_EMOJI,
         layout_to_yaml as _vis_layout_to_yaml,
         _build_llm_prompt as _vis_build_llm_prompt,
         _extract_yaml_from_response as _vis_extract_yaml,
