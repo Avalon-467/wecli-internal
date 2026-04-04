@@ -2447,7 +2447,15 @@
       <span id="contacts-import-arrow" style="font-size:12px;color:var(--text-secondary);transition:transform .2s;">▼</span>
     </div>
     <div id="contacts-import-panel" style="display:none;padding:12px 16px;background:var(--bg-card);border-bottom:0.5px solid var(--border);">
-      <!-- 选项1: TeamClaw Hub -->
+      <!-- 预设型：内置制度团队（与主页面一致） -->
+      <div onclick="showMobileBuiltinPresetModal()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+        <span style="font-size:20px;">🏛️</span>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_preset">预设型（内置制度）</div>
+          <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="import_preset_desc">Hub / ZIP 之外的第三种：一键安装明·唐·企业制等模板</div>
+        </div>
+      </div>
+      <!-- TeamClaw Hub -->
       <div onclick="showContactsHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
         <span style="font-size:20px;">🌐</span>
         <div>
@@ -2680,7 +2688,15 @@
         <span id="import-panel-arrow" style="font-size:12px;color:var(--text-secondary);transition:transform .2s;">▼</span>
       </div>
       <div id="import-panel" style="display:none;border-top:1px solid var(--border);padding:12px 14px;">
-        <!-- 选项1: TeamClaw Hub -->
+        <!-- 预设型 -->
+        <div onclick="showMobileBuiltinPresetModal()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
+          <span style="font-size:20px;">🏛️</span>
+          <div>
+            <div style="font-size:14px;font-weight:600;color:var(--text);" data-i18n="import_preset">预设型（内置制度）</div>
+            <div style="font-size:11px;color:var(--text-hint);margin-top:2px;" data-i18n="import_preset_desc">Hub / ZIP 之外的第三种：一键安装明·唐·企业制等模板</div>
+          </div>
+        </div>
+        <!-- TeamClaw Hub -->
         <div onclick="showHubImport()" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;border-radius:8px;background:var(--bg);cursor:pointer;border:1px solid var(--border);">
           <span style="font-size:20px;">🌐</span>
           <div>
@@ -2725,6 +2741,25 @@
       <div id="group-name-preview" style="font-size:16px;font-weight:600;color:var(--text);" data-i18n="please_select_team">请选择团队</div>
     </div>
     <button onclick="submitCreateGroup()" style="width:100%;padding:12px;background:#07c160;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;" data-i18n="create_group">创建群聊</button>
+  </div>
+</div>
+
+<!-- ═══════════════ Built-in preset modal (预设型，与主页面 /api/team-presets 一致) ═══════════════ -->
+<div id="mobile-builtin-preset-modal" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.45);align-items:center;justify-content:center;padding:16px;box-sizing:border-box;" onclick="if(event.target===this)closeMobileBuiltinPresetModal()">
+  <div style="background:var(--bg-card);border-radius:14px;width:100%;max-width:420px;max-height:88vh;box-shadow:0 20px 60px rgba(0,0,0,.22);overflow:hidden;display:flex;flex-direction:column;border:0.5px solid var(--border);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:0.5px solid var(--border);">
+      <h3 style="font-size:15px;font-weight:700;margin:0;color:var(--text);" data-i18n="builtin_preset_modal_title">🏛️ 预设型：内置制度团队</h3>
+      <button type="button" onclick="closeMobileBuiltinPresetModal()" style="background:none;border:none;font-size:20px;color:var(--text-hint);cursor:pointer;padding:2px 8px;border-radius:6px;line-height:1;">✕</button>
+    </div>
+    <div style="padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto;">
+      <div style="font-size:12px;line-height:1.5;color:var(--text-secondary);" data-i18n="builtin_preset_modal_hint">从 TeamClaw 内置模板创建团队资产。</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <label style="font-size:12px;font-weight:600;color:var(--text);" data-i18n="builtin_preset_team_label">团队名称</label>
+        <input id="mobile-builtin-preset-team-name" type="text" data-i18n-placeholder="builtin_preset_team_placeholder" placeholder="输入团队名称" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:var(--bg);color:var(--text);">
+      </div>
+      <div id="mobile-builtin-preset-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div id="mobile-builtin-preset-status" style="font-size:12px;color:var(--text-secondary);"></div>
+    </div>
   </div>
 </div>
 
@@ -2983,6 +3018,8 @@ const I18N = {
     // ── Create group ──
     create_group: '创建群聊',
     import_team: '导入团队',
+    import_preset: '预设型（内置制度）',
+    import_preset_desc: 'Hub / ZIP 之外的第三种：一键安装明·唐·企业制等模板',
     import_from_hub: '从 TeamClaw Hub 导入',
     hub_desc: '浏览并下载社区团队配置',
     paste_hub_cmd: '粘贴从 Hub 复制的下载命令：',
@@ -3003,6 +3040,20 @@ const I18N = {
     importing: '导入中...',
     import_success_select: '✅ 导入成功，请选择团队',
     load_teams_for_group: '加载团队...',
+
+    builtin_preset_modal_title: '🏛️ 预设型：内置制度团队',
+    builtin_preset_modal_hint: '从 TeamClaw 内置模板创建团队资产（internal_agents、experts、yaml 等）。',
+    builtin_preset_team_label: '团队名称',
+    builtin_preset_team_placeholder: '输入团队名称',
+    builtin_preset_loading: '正在加载预设...',
+    builtin_preset_empty: '暂无可用预设',
+    builtin_preset_loaded: '已加载 {n} 个内置预设',
+    builtin_preset_load_failed: '加载失败：{msg}',
+    builtin_preset_install_btn: '安装',
+    builtin_preset_need_name: '请先输入团队名称',
+    builtin_preset_missing_id: '缺少预设 ID',
+    builtin_preset_installing: '正在安装「{name}」…',
+    builtin_preset_done: '✅ 已安装 {name}',
 
     // ── Members drawer ──
     group_members: '群成员',
@@ -3508,6 +3559,8 @@ const I18N = {
 
     create_group: 'Create Group',
     import_team: 'Import Team',
+    import_preset: 'Preset (built-in)',
+    import_preset_desc: 'Third option besides Hub / ZIP: install Ming/Tang/enterprise templates',
     import_from_hub: 'Import from TeamClaw Hub',
     hub_desc: 'Browse & download community team configs',
     paste_hub_cmd: 'Paste the download command from Hub:',
@@ -3528,6 +3581,20 @@ const I18N = {
     importing: 'Importing...',
     import_success_select: '✅ Imported! Please select a team',
     load_teams_for_group: 'Loading teams...',
+
+    builtin_preset_modal_title: '🏛️ Preset: built-in governance teams',
+    builtin_preset_modal_hint: 'Create team assets from built-in templates (internal_agents, experts, yaml, etc.).',
+    builtin_preset_team_label: 'Team name',
+    builtin_preset_team_placeholder: 'Enter team name',
+    builtin_preset_loading: 'Loading presets...',
+    builtin_preset_empty: 'No presets available',
+    builtin_preset_loaded: 'Loaded {n} built-in preset(s)',
+    builtin_preset_load_failed: 'Load failed: {msg}',
+    builtin_preset_install_btn: 'Install',
+    builtin_preset_need_name: 'Please enter a team name first',
+    builtin_preset_missing_id: 'Missing preset id',
+    builtin_preset_installing: 'Installing “{name}”…',
+    builtin_preset_done: '✅ Installed {name}',
 
     group_members: 'Members',
     add: '➕ Add',
@@ -4672,6 +4739,133 @@ async function importFromHubContacts() {
 function showHubImport() {
   const area = document.getElementById('hub-import-area');
   area.style.display = area.style.display === 'none' ? 'block' : 'none';
+}
+
+// ── 预设型：内置制度团队（/api/team-presets，与主页面一致） ──
+let _mobileBuiltinTeamPresets = [];
+
+function closeMobileBuiltinPresetModal() {
+  const modal = document.getElementById('mobile-builtin-preset-modal');
+  const statusEl = document.getElementById('mobile-builtin-preset-status');
+  if (modal) modal.style.display = 'none';
+  if (statusEl) statusEl.textContent = '';
+}
+
+function _renderMobileBuiltinPresetCards() {
+  const listEl = document.getElementById('mobile-builtin-preset-list');
+  if (!listEl) return;
+  if (!_mobileBuiltinTeamPresets.length) {
+    listEl.innerHTML = '<div style="font-size:12px;color:var(--text-hint);">' + escapeHtml(t('builtin_preset_empty')) + '</div>';
+    return;
+  }
+  const installLabel = escapeHtml(t('builtin_preset_install_btn'));
+  listEl.innerHTML = _mobileBuiltinTeamPresets.map((preset) => {
+    const presetId = encodeURIComponent(String(preset.preset_id || ''));
+    const defaultTeam = String(preset.default_team_name || preset.name || preset.preset_id || '');
+    const meta = [
+      preset.role_count ? `${preset.role_count} roles` : '',
+      Array.isArray(preset.tags) ? preset.tags.slice(0, 3).join(' · ') : '',
+    ].filter(Boolean).join(' · ');
+    const safeTeam = escapeHtml(defaultTeam).replace(/'/g, '&#39;');
+    return (
+      '<div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--bg);">' +
+      '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;">' +
+      '<div style="min-width:0;flex:1;">' +
+      '<div style="font-size:14px;font-weight:700;color:var(--text);">' + escapeHtml(preset.name || preset.preset_id || 'preset') + '</div>' +
+      '<div style="margin-top:4px;font-size:12px;line-height:1.55;color:var(--text-secondary);">' + escapeHtml(preset.description || '') + '</div>' +
+      (meta ? '<div style="margin-top:6px;font-size:11px;color:var(--text-hint);">' + escapeHtml(meta) + '</div>' : '') +
+      '</div>' +
+      '<button type="button" style="flex-shrink:0;padding:8px 14px;border-radius:8px;border:none;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer;" ' +
+      'onclick="installMobileBuiltinTeamPreset(decodeURIComponent(\'' + presetId + '\'), \'' + safeTeam + '\')">' + installLabel + '</button>' +
+      '</div></div>'
+    );
+  }).join('');
+}
+
+async function loadMobileBuiltinTeamPresets() {
+  const statusEl = document.getElementById('mobile-builtin-preset-status');
+  const listEl = document.getElementById('mobile-builtin-preset-list');
+  if (statusEl) statusEl.textContent = t('builtin_preset_loading');
+  if (listEl) {
+    listEl.innerHTML = '<div style="font-size:12px;color:var(--text-hint);">' + escapeHtml(t('builtin_preset_loading')) + '</div>';
+  }
+  try {
+    const resp = await fetch('/api/team-presets');
+    const data = await resp.json();
+    if (!resp.ok || data.ok === false) throw new Error(data.error || t('import_failed'));
+    _mobileBuiltinTeamPresets = Array.isArray(data.presets) ? data.presets : [];
+    _renderMobileBuiltinPresetCards();
+    if (statusEl) statusEl.textContent = t('builtin_preset_loaded', { n: String(_mobileBuiltinTeamPresets.length) });
+  } catch (e) {
+    _mobileBuiltinTeamPresets = [];
+    if (listEl) listEl.innerHTML = '';
+    if (statusEl) statusEl.textContent = t('builtin_preset_load_failed', { msg: e.message || '-' });
+  }
+}
+
+function showMobileBuiltinPresetModal() {
+  const modal = document.getElementById('mobile-builtin-preset-modal');
+  const input = document.getElementById('mobile-builtin-preset-team-name');
+  if (modal) modal.style.display = 'flex';
+  if (input) {
+    const base = (currentTeamName || '').split('#')[0].trim();
+    if (!String(input.value || '').trim()) input.value = base;
+  }
+  loadMobileBuiltinTeamPresets();
+}
+
+async function installMobileBuiltinTeamPreset(presetId, suggestedTeamName = '') {
+  const input = document.getElementById('mobile-builtin-preset-team-name');
+  const statusEl = document.getElementById('mobile-builtin-preset-status');
+  const teamName = String((input && input.value) || suggestedTeamName || '').trim();
+  if (!presetId) {
+    if (statusEl) statusEl.textContent = t('builtin_preset_missing_id');
+    return;
+  }
+  if (!teamName) {
+    if (statusEl) statusEl.textContent = t('builtin_preset_need_name');
+    if (input) input.focus();
+    return;
+  }
+  if (statusEl) statusEl.textContent = t('builtin_preset_installing', { name: teamName });
+  try {
+    const resp = await fetch('/api/team-presets/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ preset_id: presetId, team: teamName }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.ok === false) throw new Error(data.error || t('import_failed'));
+    if (statusEl) statusEl.textContent = t('builtin_preset_done', { name: data.preset?.name || presetId });
+    closeMobileBuiltinPresetModal();
+    toast(t('import_success'));
+    await _afterMobileBuiltinPresetInstall(teamName);
+  } catch (e) {
+    if (statusEl) statusEl.textContent = '❌ ' + (e.message || t('import_failed'));
+  }
+}
+
+async function _afterMobileBuiltinPresetInstall(teamName) {
+  invalidateContactsPrefetch();
+  try {
+    await loadTeamsForCreate();
+  } catch (e) { /* ignore */ }
+  const createSel = document.getElementById('create-team-select');
+  if (createSel && teamName && [...createSel.options].some(o => o.value === teamName)) {
+    createSel.value = teamName;
+    onTeamSelectChange();
+  }
+  try {
+    await loadContacts();
+  } catch (e) { /* ignore */ }
+  const csel = document.getElementById('contacts-team-select');
+  if (csel && teamName && [...csel.options].some(o => o.value === teamName)) {
+    csel.value = teamName;
+    if (typeof loadContactsForTeam === 'function') await loadContactsForTeam();
+  }
+  try {
+    await refreshGroups();
+  } catch (e) { /* ignore */ }
 }
 
 // 从 curl 命令或 URL 解析出下载链接和团队名
