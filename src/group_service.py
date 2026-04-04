@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import json
 import os
 import re
@@ -284,6 +285,21 @@ def _load_team_members(user_id: str, team: str) -> list[dict]:
 async def init_group_db(group_db_path: str) -> None:
     """初始化群聊数据库表结构。"""
     await init_group_db_repo(group_db_path)
+
+
+def _group_id_name_segment(display_name: str) -> str:
+    """从展示用群名得到 group_id 中段（owner::此段）。
+
+    保留中文及绝大部分可打印字符（不丢语义）；只去掉对 ``uid::segment`` 和路径不安全的字符
+    （``:``、``/``、``\\``、控制符）。仅当去完后为空时用 hash 兜底，避免撞车。
+    """
+    raw = (display_name or "").strip()
+    if not raw:
+        return "h" + hashlib.sha256(b"").hexdigest()[:20]
+    segment = re.sub(r"[:/\\\x00-\x1f]", "_", raw).strip()
+    if not segment:
+        return "h" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+    return segment[:120]
 
 
 class GroupService:
@@ -759,8 +775,8 @@ class GroupService:
         else:
             members = []
 
-        # group_id = owner::name_safe  (确定性、URL 安全)
-        name_safe = re.sub(r"[^a-zA-Z0-9_\-]", "_", req.name).strip("_") or "group"
+        # group_id = owner::segment（segment 保留中文语义，仅剔除 : / \ 与控制符）
+        name_safe = _group_id_name_segment(req.name)
         group_id = f"{uid}::{name_safe}"
 
         if await group_exists(self.group_db_path, group_id):
