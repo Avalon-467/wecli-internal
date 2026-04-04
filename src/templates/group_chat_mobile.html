@@ -10581,6 +10581,7 @@ async function acpControlRequest(agentName, action) {
 
     const requestBody = {
         team: teamName,
+        group_id: (currentGroupId || '').toString(),
         agent_name: agentName,
         action: action
     };

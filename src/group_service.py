@@ -252,6 +252,25 @@ def _load_team_external_agents(user_id: str, team: str) -> list[dict]:
     return _parse_external_agents_file(path)
 
 
+def build_external_agents_map_for_owner(owner_uid: str) -> dict[str, dict]:
+    """Merge user-level + all teams' external_agents.json by global_id (same as broadcast_to_group)."""
+    external_agents_map: dict[str, dict] = {}
+    if not owner_uid:
+        return external_agents_map
+    for ea in _load_public_external_agents(owner_uid):
+        gid = str(ea.get("global_id") or ea.get("global_name") or "").strip()
+        if gid:
+            external_agents_map[gid] = ea
+    teams_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", owner_uid, "teams")
+    if os.path.isdir(teams_dir):
+        for team_dir in os.listdir(teams_dir):
+            for ea in _load_team_external_agents(owner_uid, team_dir):
+                gid = str(ea.get("global_id", "") or "").strip()
+                if gid:
+                    external_agents_map[gid] = ea
+    return external_agents_map
+
+
 def _load_team_members(user_id: str, team: str) -> list[dict]:
     """Load all team members (internal + external agents).
 
@@ -593,24 +612,9 @@ class GroupService:
         )
 
         # Build external agent config map by global_id (need api_url etc. for ACP/HTTP)
-        # We need to load external agent configs from the owner's team files
-        # since api_url/api_key are not stored in DB
-        external_agents_map: dict[str, dict] = {}
-        if user_id:
-            owner = user_id
-            # User-level public external_agents.json (team entries override by global_id)
-            for ea in _load_public_external_agents(owner):
-                gid = str(ea.get("global_id") or ea.get("global_name") or "").strip()
-                if gid:
-                    external_agents_map[gid] = ea
-            # Scan all teams for this owner to find external agent configs
-            teams_dir = os.path.join(_PROJECT_ROOT, "data", "user_files", owner, "teams")
-            if os.path.isdir(teams_dir):
-                for team_dir in os.listdir(teams_dir):
-                    for ea in _load_team_external_agents(owner, team_dir):
-                        gid = str(ea.get("global_id", "") or "").strip()
-                        if gid:
-                            external_agents_map[gid] = ea
+        external_agents_map: dict[str, dict] = (
+            build_external_agents_map_for_owner(user_id) if user_id else {}
+        )
 
         for user_id_member, global_id, is_agent, member_type, short_name, tag in members:
             if group_id in self.group_muted:
