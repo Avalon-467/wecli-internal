@@ -181,6 +181,10 @@ def resolve_openclaw_cli():
 
 def ensure_openclaw_gateway_running():
     """Best-effort startup for OpenClaw Gateway when the CLI is installed."""
+    _no_oc = (os.getenv("TEAMCLAW_NO_OPENCLAW") or "").strip().lower()
+    if _no_oc in ("1", "true", "yes", "on"):
+        print("⏭️  已跳过 OpenClaw 联动（TEAMCLAW_NO_OPENCLAW）— 不预热 Gateway、不刷新 OPENCLAW_*")
+        return
     openclaw_cli = resolve_openclaw_cli()
     if not openclaw_cli:
         return

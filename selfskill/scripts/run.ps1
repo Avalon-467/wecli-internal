@@ -53,6 +53,21 @@ function Invoke-TeamClawPython {
     }
 }
 
+function Get-TeamClawStartOptions {
+    param([string[]]$FlagArgs)
+    $noTunnel = $false
+    $noOpenclaw = $false
+    if ($null -ne $FlagArgs) {
+        foreach ($a in $FlagArgs) {
+            switch -Exact ($a) {
+                '--no-tunnel' { $noTunnel = $true }
+                '--no-openclaw' { $noOpenclaw = $true }
+            }
+        }
+    }
+    [pscustomobject]@{ NoTunnel = $noTunnel; NoOpenclaw = $noOpenclaw }
+}
+
 function Write-MagicLinks {
     $mlUser = $env:TEAMCLAW_MAGIC_LINK_USER
     if ([string]::IsNullOrWhiteSpace($mlUser)) { $mlUser = "default" }
@@ -81,6 +96,12 @@ function Write-MagicLinks {
         return
     }
     Write-Host "  Local:  http://127.0.0.1:$fe/login-link/${token}?user=$mlUser"
+    if ($env:TEAMCLAW_NO_TUNNEL -eq "1") {
+        Write-Host "  Remote: (This start used --no-tunnel; Cloudflare Tunnel was not started.)"
+        Write-Host ""
+        Write-Host "FOR AI ASSISTANTS: Only the Local URL applies; do not claim a public/mobile URL was provided."
+        return
+    }
     $pd = Get-EnvValue -Key "PUBLIC_DOMAIN"
     if ($pd -and $pd -ne "wait to set") {
         Write-Host "  Remote: ${pd}/login-link/${token}?user=$mlUser"
@@ -280,8 +301,8 @@ function Show-Help {
     Write-Host ""
     Write-Host "Commands:"
     Write-Host "  setup                          Optional: full setup_env.ps1 (start runs it when venv/deps are missing)"
-    Write-Host "  start                          Start services in the background (also warms installed OpenClaw)"
-    Write-Host "  start-foreground               Start services in the foreground (best for managed terminals / CI / agent runners; also warms installed OpenClaw)"
+    Write-Host "  start [--no-tunnel] [--no-openclaw]   Background start; --no-tunnel skips Cloudflare; --no-openclaw skips OpenClaw import + gateway warm"
+    Write-Host "  start-foreground [--no-openclaw] [--no-tunnel]   Foreground start; --no-openclaw same (--no-tunnel ignored; no tunnel in this mode)"
     Write-Host "  stop                           Stop services"
     Write-Host "  status                         Show current service status"
     Write-Host "  add-user <name> <password>     Create or update a password user"
@@ -508,6 +529,7 @@ switch ($Command) {
     }
 
     "start" {
+        $startOpts = Get-TeamClawStartOptions -FlagArgs $Rest
         Invoke-TeamClawSetupIfNeeded
         # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
@@ -515,18 +537,23 @@ switch ($Command) {
             Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
-        # Optional: sync LLM from OpenClaw into TeamClaw .env if still placeholder. Failure is OK.
-        # Users can use Magic link + web wizard to set LLM or import OpenClaw after login.
-        $envValues = Read-TeamClawEnvFile -Path $envPath
-        $llmKey = ""
-        if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
-        if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
+        if ($startOpts.NoOpenclaw) {
             Write-Host ""
-            Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
-            try {
-                Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
-            } catch {
-                Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
+            Write-Host "⏭️  --no-openclaw: skipping LLM import from OpenClaw; launcher will not warm OpenClaw gateway."
+            $env:TEAMCLAW_NO_OPENCLAW = "1"
+        } else {
+            Remove-Item Env:\TEAMCLAW_NO_OPENCLAW -ErrorAction SilentlyContinue
+            $envValues = Read-TeamClawEnvFile -Path $envPath
+            $llmKey = ""
+            if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
+            if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
+                Write-Host ""
+                Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
+                try {
+                    Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
+                } catch {
+                    Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
+                }
             }
         }
 
@@ -548,6 +575,11 @@ switch ($Command) {
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
         $env:TEAMBOT_HEADLESS = "1"
+        if ($startOpts.NoOpenclaw) {
+            $env:TEAMCLAW_NO_OPENCLAW = "1"
+        } else {
+            Remove-Item Env:\TEAMCLAW_NO_OPENCLAW -ErrorAction SilentlyContinue
+        }
         $stdoutLog = Join-Path $projectRoot "logs\launcher.out.log"
         $stderrLog = Join-Path $projectRoot "logs\launcher.err.log"
         $process = Start-BackgroundPythonProcess `
@@ -591,37 +623,47 @@ switch ($Command) {
             Write-Host ""
         }
 
-        # Auto-start Cloudflare Tunnel: stop any existing tracked tunnel first (same as bash run.sh)
-        Stop-TeamClawTunnelForFreshStart
-        Write-Host "Starting Cloudflare Tunnel for mobile remote access..."
-        $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $tunnelStdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
-        $tunnelStderrLog = Join-Path $projectRoot "logs\tunnel.err.log"
-        $tunnelProcess = Start-BackgroundPythonProcess `
-            -ProjectRoot $projectRoot `
-            -PythonPath $python `
-            -Arguments @("scripts\tunnel.py") `
-            -StdOutLog $tunnelStdoutLog `
-            -StdErrLog $tunnelStderrLog
-        Set-Content -Path $tunnelPidFile -Value $tunnelProcess.Id -Encoding UTF8
-        Write-Host "Tunnel started. PID: $($tunnelProcess.Id)"
+        if (-not $startOpts.NoTunnel) {
+            Stop-TeamClawTunnelForFreshStart
+            Write-Host "Starting Cloudflare Tunnel for mobile remote access..."
+            $python = Ensure-VenvPython -ProjectRoot $projectRoot
+            $tunnelStdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
+            $tunnelStderrLog = Join-Path $projectRoot "logs\tunnel.err.log"
+            $tunnelProcess = Start-BackgroundPythonProcess `
+                -ProjectRoot $projectRoot `
+                -PythonPath $python `
+                -Arguments @("scripts\tunnel.py") `
+                -StdOutLog $tunnelStdoutLog `
+                -StdErrLog $tunnelStderrLog
+            Set-Content -Path $tunnelPidFile -Value $tunnelProcess.Id -Encoding UTF8
+            Write-Host "Tunnel started. PID: $($tunnelProcess.Id)"
 
-        $tunnelReady = $false
-        for ($i = 0; $i -lt 20; $i++) {
-            Start-Sleep -Seconds 2
-            $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
-            if ($envContent -match 'PUBLIC_DOMAIN=(https://\S+trycloudflare\.com\S*)') {
-                $publicDomain = $matches[1]
-                Write-Host "Mobile access: $publicDomain/mobile_group_chat"
-                $tunnelReady = $true
-                break
+            $tunnelReady = $false
+            for ($i = 0; $i -lt 20; $i++) {
+                Start-Sleep -Seconds 2
+                $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
+                if ($envContent -match 'PUBLIC_DOMAIN=(https://\S+trycloudflare\.com\S*)') {
+                    $publicDomain = $matches[1]
+                    Write-Host "Mobile access: $publicDomain/mobile_group_chat"
+                    $tunnelReady = $true
+                    break
+                }
             }
-        }
-        if (-not $tunnelReady) {
-            Write-Host "Tunnel is still starting. Check later: powershell -File selfskill\scripts\run.ps1 tunnel-status"
+            if (-not $tunnelReady) {
+                Write-Host "Tunnel is still starting. Check later: powershell -File selfskill\scripts\run.ps1 tunnel-status"
+            }
+        } else {
+            Write-Host ""
+            Write-Host "⏭️  --no-tunnel: skipping Cloudflare Tunnel (local access only)."
         }
 
+        if ($startOpts.NoTunnel) {
+            $env:TEAMCLAW_NO_TUNNEL = "1"
+        } else {
+            Remove-Item Env:\TEAMCLAW_NO_TUNNEL -ErrorAction SilentlyContinue
+        }
         Write-MagicLinks
+        Remove-Item Env:\TEAMCLAW_NO_TUNNEL -ErrorAction SilentlyContinue
 
         Write-Host ""
         Write-Host "Docs (read before creating/managing Teams):"
@@ -636,6 +678,7 @@ switch ($Command) {
     }
 
     "start-foreground" {
+        $startOpts = Get-TeamClawStartOptions -FlagArgs $Rest
         Invoke-TeamClawSetupIfNeeded
         # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
@@ -643,17 +686,29 @@ switch ($Command) {
             Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
-        $envValues = Read-TeamClawEnvFile -Path $envPath
-        $llmKey = ""
-        if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
-        if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
+        if ($startOpts.NoOpenclaw) {
             Write-Host ""
-            Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
-            try {
-                Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
-            } catch {
-                Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
+            Write-Host "⏭️  --no-openclaw: skipping LLM import from OpenClaw; launcher will not warm OpenClaw gateway."
+            $env:TEAMCLAW_NO_OPENCLAW = "1"
+        } else {
+            Remove-Item Env:\TEAMCLAW_NO_OPENCLAW -ErrorAction SilentlyContinue
+            $envValues = Read-TeamClawEnvFile -Path $envPath
+            $llmKey = ""
+            if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
+            if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
+                Write-Host ""
+                Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
+                try {
+                    Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
+                } catch {
+                    Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
+                }
             }
+        }
+
+        if ($startOpts.NoTunnel) {
+            Write-Host ""
+            Write-Host "ℹ️  start-foreground does not start Tunnel; --no-tunnel is ignored for this mode."
         }
 
         Stop-TeamClawServiceProcesses | Out-Null
@@ -666,6 +721,11 @@ switch ($Command) {
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
         $env:TEAMBOT_HEADLESS = "1"
+        if ($startOpts.NoOpenclaw) {
+            $env:TEAMCLAW_NO_OPENCLAW = "1"
+        } else {
+            Remove-Item Env:\TEAMCLAW_NO_OPENCLAW -ErrorAction SilentlyContinue
+        }
         Write-Host "Starting TeamClaw in the foreground (headless) ..."
         Write-Host "This session stays attached. Press Ctrl+C to stop all services."
 

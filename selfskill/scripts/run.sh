@@ -2,8 +2,10 @@
 # TeamBot skill 入口脚本（供外部 agent 非交互式调用）
 #
 # 用法:
-#   bash selfskill/scripts/run.sh start                          # 后台启动服务（会自动拉起已安装的 OpenClaw gateway）
-#   bash selfskill/scripts/run.sh start-foreground               # 前台启动服务（适合受管终端 / CI / agent runner；同样会自动拉起 OpenClaw）
+#   bash selfskill/scripts/run.sh start [--no-tunnel] [--no-openclaw]
+#   bash selfskill/scripts/run.sh start-foreground [--no-openclaw]
+#       --no-tunnel     不启动 Cloudflare Tunnel（仅本机访问）
+#       --no-openclaw   不从 OpenClaw 导入 LLM、launcher 不预热 OpenClaw Gateway
 #   bash selfskill/scripts/run.sh stop                           # 停止服务
 #   bash selfskill/scripts/run.sh status                         # 检查服务状态
 #   bash selfskill/scripts/run.sh start-tunnel                   # 启动公网隧道（自动下载+暴露前端）
@@ -165,6 +167,12 @@ print_magic_links() {
         return 1
     fi
     echo "   本机: http://127.0.0.1:${port}/login-link/${token}?user=${ml_user}"
+    if [ "${TEAMCLAW_NO_TUNNEL:-}" = "1" ]; then
+        echo "   远程: （本次 start 使用了 --no-tunnel，未启动 Cloudflare Tunnel）"
+        echo ""
+        echo "🤖 给 AI / 助手: 仅输出上方本机 Magic link；勿声称已提供公网/手机远程 URL。"
+        return 0
+    fi
     if [ -n "$pub" ] && [ "$pub" != "wait to set" ]; then
         echo "   远程: ${pub}/login-link/${token}?user=${ml_user}"
         echo "📱 消息中心（手机）: ${pub}/mobile_group_chat"
@@ -363,9 +371,25 @@ run_teamclaw_setup_if_needed() {
     fi
 }
 
+# start / start-foreground 可选参数：--no-tunnel / --no-openclaw（$1 为子命令名）
+_teamclaw_parse_start_flags() {
+    NO_TUNNEL=0
+    NO_OPENCLAW=0
+    [ $# -ge 1 ] || return 0
+    shift
+    local a
+    for a in "$@"; do
+        case "$a" in
+            --no-tunnel) NO_TUNNEL=1 ;;
+            --no-openclaw) NO_OPENCLAW=1 ;;
+        esac
+    done
+}
+
 case "${1:-help}" in
 
     start)
+        _teamclaw_parse_start_flags "$@"
         run_teamclaw_setup_if_needed
         # Auto-create .env if missing
         if [ ! -f config/.env ]; then
@@ -376,20 +400,30 @@ case "${1:-help}" in
         # 可选：若尚未配置 LLM，尝试从本机 OpenClaw 写入 TeamClaw .env（失败不影响启动）。
         # 不强制在启动阶段设置 LLM；用户可用 Magic link 进站后，在向导里填 Key 或一键导入 OpenClaw。
         source config/.env 2>/dev/null || true
-        if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
+        if [ "${NO_OPENCLAW:-0}" != 1 ]; then
+            if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
+                echo ""
+                echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
+                python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
+                source config/.env 2>/dev/null || true
+            fi
+        else
             echo ""
-            echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
-            python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
-            source config/.env 2>/dev/null || true
+            echo "⏭️  已指定 --no-openclaw：跳过从 OpenClaw 导入 LLM；launcher 不会预热 OpenClaw Gateway。"
         fi
 
-        # launcher 会预热 OpenClaw gateway 并刷新 OPENCLAW_*；TeamClaw LLM 最终以网页向导 / 设置为准。
+        # launcher 会预热 OpenClaw gateway 并刷新 OPENCLAW_*（可用 TEAMCLAW_NO_OPENCLAW=1 禁用）
 
         stop_teamclaw_service_processes || true
         rm -f "$PIDFILE"
 
         echo "🚀 启动 TeamBot (headless)..."
         export TEAMBOT_HEADLESS=1
+        if [ "${NO_OPENCLAW:-0}" = 1 ]; then
+            export TEAMCLAW_NO_OPENCLAW=1
+        else
+            unset TEAMCLAW_NO_OPENCLAW
+        fi
         mkdir -p "$PROJECT_ROOT/logs"
         nohup python scripts/launcher.py > "$PROJECT_ROOT/logs/launcher.log" 2>&1 &
         LAUNCHER_PID=$!
@@ -424,39 +458,50 @@ case "${1:-help}" in
         python scripts/cli.py status
         echo ""
 
-        # 自动启动公网隧道（方便手机远程访问）：始终先停旧再起新，避免陈旧 PID 不写 PUBLIC_DOMAIN
+        # 自动启动公网隧道（可用 --no-tunnel 跳过）
         TUNNEL_PIDFILE="$PROJECT_ROOT/.tunnel.pid"
-        _stop_tracked_tunnel_if_running
-        echo "🌐 正在启动 Cloudflare Tunnel（手机远程访问）..."
-        mkdir -p "$PROJECT_ROOT/logs"
-        nohup python scripts/tunnel.py > "$PROJECT_ROOT/logs/tunnel.log" 2>&1 &
-        TUNNEL_PID=$!
-        echo "$TUNNEL_PID" > "$TUNNEL_PIDFILE"
-        echo -n "   等待公网地址"
-        for i in $(seq 1 20); do
-            source config/.env 2>/dev/null || true
-            if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ] && echo "$PUBLIC_DOMAIN" | grep -q "trycloudflare.com"; then
-                echo " ✅"
-                echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
-                break
-            fi
-            echo -n "."
-            sleep 2
-        done
-        # If tunnel didn't become ready in time, still continue
-        source config/.env 2>/dev/null || true
-        if [ -z "$PUBLIC_DOMAIN" ] || [ "$PUBLIC_DOMAIN" = "wait to set" ]; then
+        if [ "${NO_TUNNEL:-0}" = 1 ]; then
             echo ""
-            echo "⏳ Tunnel 仍在启动中，稍后可执行: bash selfskill/scripts/run.sh tunnel-status"
+            echo "⏭️  已指定 --no-tunnel：不启动 Cloudflare Tunnel（仅本机访问）。"
+        else
+            _stop_tracked_tunnel_if_running
+            echo "🌐 正在启动 Cloudflare Tunnel（手机远程访问）..."
+            mkdir -p "$PROJECT_ROOT/logs"
+            nohup python scripts/tunnel.py > "$PROJECT_ROOT/logs/tunnel.log" 2>&1 &
+            TUNNEL_PID=$!
+            echo "$TUNNEL_PID" > "$TUNNEL_PIDFILE"
+            echo -n "   等待公网地址"
+            for i in $(seq 1 20); do
+                source config/.env 2>/dev/null || true
+                if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ] && echo "$PUBLIC_DOMAIN" | grep -q "trycloudflare.com"; then
+                    echo " ✅"
+                    echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
+                    break
+                fi
+                echo -n "."
+                sleep 2
+            done
+            source config/.env 2>/dev/null || true
+            if [ -z "$PUBLIC_DOMAIN" ] || [ "$PUBLIC_DOMAIN" = "wait to set" ]; then
+                echo ""
+                echo "⏳ Tunnel 仍在启动中，稍后可执行: bash selfskill/scripts/run.sh tunnel-status"
+            fi
         fi
 
+        if [ "${NO_TUNNEL:-0}" = 1 ]; then
+            export TEAMCLAW_NO_TUNNEL=1
+        else
+            unset TEAMCLAW_NO_TUNNEL
+        fi
         print_magic_links
+        unset TEAMCLAW_NO_TUNNEL 2>/dev/null || true
         echo ""
         print_teamclaw_docs_hint
         exit 0
         ;;
 
     start-foreground|start-fg)
+        _teamclaw_parse_start_flags "$@"
         run_teamclaw_setup_if_needed
         # Auto-create .env if missing
         if [ ! -f config/.env ]; then
@@ -465,11 +510,21 @@ case "${1:-help}" in
         fi
 
         source config/.env 2>/dev/null || true
-        if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
+        if [ "${NO_OPENCLAW:-0}" != 1 ]; then
+            if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
+                echo ""
+                echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
+                python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
+                source config/.env 2>/dev/null || true
+            fi
+        else
             echo ""
-            echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
-            python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
-            source config/.env 2>/dev/null || true
+            echo "⏭️  已指定 --no-openclaw：跳过从 OpenClaw 导入 LLM；launcher 不会预热 OpenClaw Gateway。"
+        fi
+
+        if [ "${NO_TUNNEL:-0}" = 1 ]; then
+            echo ""
+            echo "ℹ️  start-foreground 本身不启动 Tunnel；--no-tunnel 与此模式无关，已忽略。"
         fi
 
         stop_teamclaw_service_processes || true
@@ -478,6 +533,11 @@ case "${1:-help}" in
         echo "🚀 前台启动 TeamBot (headless)..."
         echo "   当前终端会持续占用；按 Ctrl+C 可停止所有服务"
         export TEAMBOT_HEADLESS=1
+        if [ "${NO_OPENCLAW:-0}" = 1 ]; then
+            export TEAMCLAW_NO_OPENCLAW=1
+        else
+            unset TEAMCLAW_NO_OPENCLAW
+        fi
         exec python scripts/launcher.py
         ;;
     stop)
@@ -897,8 +957,8 @@ case "${1:-help}" in
         echo "用法: bash selfskill/scripts/run.sh <command> [args]"
         echo ""
         echo "命令:"
-        echo "  start                          后台启动服务（自动预热已安装的 OpenClaw gateway）"
-        echo "  start-foreground               前台启动服务（适合受管终端 / CI / agent runner；同样自动预热 OpenClaw）"
+        echo "  start [--no-tunnel] [--no-openclaw]   后台启动；--no-tunnel 不启公网隧道；--no-openclaw 不与 OpenClaw 联动"
+        echo "  start-foreground [--no-openclaw] [--no-tunnel]  前台启动；--no-openclaw 同上（--no-tunnel 在此模式仅提示、无隧道）"
         echo "  stop                           停止服务"
         echo "  status                         检查服务状态"
         echo "  start-tunnel                   启动公网隧道（自动下载 cloudflared）"
