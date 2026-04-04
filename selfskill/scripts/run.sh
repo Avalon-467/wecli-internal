@@ -113,6 +113,34 @@ print_wsl_access_hint() {
     echo "   If Windows localhost forwarding does not work, open these WSL IP URLs from Windows."
 }
 
+# 若已有 .tunnel.pid（进程活或仅陈旧文件），先停进程、删 pid、清空 PUBLIC_DOMAIN=，再交给调用方重新 nohup tunnel.py
+_stop_tracked_tunnel_if_running() {
+    local pf="$PROJECT_ROOT/.tunnel.pid"
+    [ -f "$pf" ] || return 0
+    local apid
+    apid=$(tr -d ' \r\n' < "$pf")
+    if [ -n "$apid" ] && kill -0 "$apid" 2>/dev/null; then
+        echo "🌐 检测到已有 Tunnel (PID $apid)，先停止再启动新的…"
+        kill "$apid" 2>/dev/null || true
+        local i
+        for i in $(seq 1 10); do
+            kill -0 "$apid" 2>/dev/null || break
+            sleep 0.5
+        done
+        if kill -0 "$apid" 2>/dev/null; then
+            kill -9 "$apid" 2>/dev/null || true
+        fi
+        echo "✅ 旧 Tunnel 已停止"
+    else
+        echo "🧹 清理失效或残留的 .tunnel.pid"
+    fi
+    rm -f "$pf"
+    if [ -f "$PROJECT_ROOT/config/.env" ] && grep -q "^PUBLIC_DOMAIN=" "$PROJECT_ROOT/config/.env"; then
+        sed -i 's|^PUBLIC_DOMAIN=.*|PUBLIC_DOMAIN=|' "$PROJECT_ROOT/config/.env"
+        echo "🧹 已清空 PUBLIC_DOMAIN（避免沿用过期公网地址）"
+    fi
+}
+
 # 从 cli.py token generate 输出中解析 token（兼容 "Token: xxx" / 前导空格）
 _magic_token_from_cli_output() {
     echo "$1" | grep -F "Token:" | head -1 | sed 's/.*[Tt]oken:[[:space:]]*//' | tr -d '\r' | sed 's/[[:space:]].*//'
@@ -396,37 +424,30 @@ case "${1:-help}" in
         python scripts/cli.py status
         echo ""
 
-        # 自动启动公网隧道（方便手机远程访问）
+        # 自动启动公网隧道（方便手机远程访问）：始终先停旧再起新，避免陈旧 PID 不写 PUBLIC_DOMAIN
         TUNNEL_PIDFILE="$PROJECT_ROOT/.tunnel.pid"
-        if [ -f "$TUNNEL_PIDFILE" ] && kill -0 "$(cat "$TUNNEL_PIDFILE")" 2>/dev/null; then
+        _stop_tracked_tunnel_if_running
+        echo "🌐 正在启动 Cloudflare Tunnel（手机远程访问）..."
+        mkdir -p "$PROJECT_ROOT/logs"
+        nohup python scripts/tunnel.py > "$PROJECT_ROOT/logs/tunnel.log" 2>&1 &
+        TUNNEL_PID=$!
+        echo "$TUNNEL_PID" > "$TUNNEL_PIDFILE"
+        echo -n "   等待公网地址"
+        for i in $(seq 1 20); do
             source config/.env 2>/dev/null || true
-            echo "🌐 Tunnel 已在运行"
-            if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ]; then
+            if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ] && echo "$PUBLIC_DOMAIN" | grep -q "trycloudflare.com"; then
+                echo " ✅"
                 echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
+                break
             fi
-        else
-            echo "🌐 正在启动 Cloudflare Tunnel（手机远程访问）..."
-            mkdir -p "$PROJECT_ROOT/logs"
-            nohup python scripts/tunnel.py > "$PROJECT_ROOT/logs/tunnel.log" 2>&1 &
-            TUNNEL_PID=$!
-            echo "$TUNNEL_PID" > "$TUNNEL_PIDFILE"
-            echo -n "   等待公网地址"
-            for i in $(seq 1 20); do
-                source config/.env 2>/dev/null || true
-                if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ] && echo "$PUBLIC_DOMAIN" | grep -q "trycloudflare.com"; then
-                    echo " ✅"
-                    echo "📱 手机访问地址: ${PUBLIC_DOMAIN}/mobile_group_chat"
-                    break
-                fi
-                echo -n "."
-                sleep 2
-            done
-            # If tunnel didn't become ready in time, still continue
-            source config/.env 2>/dev/null || true
-            if [ -z "$PUBLIC_DOMAIN" ] || [ "$PUBLIC_DOMAIN" = "wait to set" ]; then
-                echo ""
-                echo "⏳ Tunnel 仍在启动中，稍后可执行: bash selfskill/scripts/run.sh tunnel-status"
-            fi
+            echo -n "."
+            sleep 2
+        done
+        # If tunnel didn't become ready in time, still continue
+        source config/.env 2>/dev/null || true
+        if [ -z "$PUBLIC_DOMAIN" ] || [ "$PUBLIC_DOMAIN" = "wait to set" ]; then
+            echo ""
+            echo "⏳ Tunnel 仍在启动中，稍后可执行: bash selfskill/scripts/run.sh tunnel-status"
         fi
 
         print_magic_links
@@ -790,16 +811,7 @@ case "${1:-help}" in
     start-tunnel)
         # 启动 Cloudflare Tunnel（自动下载 cloudflared + 暴露前端到公网）
         TUNNEL_PIDFILE="$PROJECT_ROOT/.tunnel.pid"
-        if [ -f "$TUNNEL_PIDFILE" ] && kill -0 "$(cat "$TUNNEL_PIDFILE")" 2>/dev/null; then
-            echo "⚠️  Tunnel 已在运行 (PID: $(cat "$TUNNEL_PIDFILE"))"
-            # 读取当前 PUBLIC_DOMAIN
-            source config/.env 2>/dev/null || true
-            if [ -n "$PUBLIC_DOMAIN" ] && [ "$PUBLIC_DOMAIN" != "wait to set" ]; then
-                echo "🌍 公网地址: $PUBLIC_DOMAIN"
-            fi
-            print_magic_links
-            exit 0
-        fi
+        _stop_tracked_tunnel_if_running
 
         echo "🌐 正在启动 Cloudflare Tunnel..."
         mkdir -p "$PROJECT_ROOT/logs"

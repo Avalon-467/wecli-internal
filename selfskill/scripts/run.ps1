@@ -16,6 +16,27 @@ $pidFile = Join-Path $projectRoot ".teamclaw.pid"
 $tunnelPidFile = Join-Path $projectRoot ".tunnel.pid"
 $envPath = Join-Path $projectRoot "config\.env"
 
+function Stop-TeamClawTunnelForFreshStart {
+    $touched = $false
+    if (Test-TrackedProcessRunning -PidFile $tunnelPidFile) {
+        Write-Host "Stopping existing Tunnel before starting a new one..."
+        Stop-TrackedProcess -PidFile $tunnelPidFile | Out-Null
+        $touched = $true
+    } elseif (Test-Path $tunnelPidFile) {
+        Write-Host "Removing stale .tunnel.pid"
+        Remove-Item $tunnelPidFile -Force -ErrorAction SilentlyContinue
+        $touched = $true
+    }
+    if ($touched -and (Test-Path $envPath)) {
+        $raw = Get-Content $envPath -Raw -ErrorAction SilentlyContinue
+        if ($raw -and ($raw -match '(?m)^PUBLIC_DOMAIN=')) {
+            $cleared = $raw -replace '(?m)^PUBLIC_DOMAIN=.*', 'PUBLIC_DOMAIN='
+            [System.IO.File]::WriteAllText($envPath, $cleared, [System.Text.UTF8Encoding]::new($false))
+            Write-Host "Cleared PUBLIC_DOMAIN in config\.env"
+        }
+    }
+}
+
 function Invoke-TeamClawPython {
     param(
         [Parameter(Mandatory = $true)]
@@ -562,45 +583,34 @@ switch ($Command) {
             Write-Host ""
         }
 
-        # Auto-start Cloudflare Tunnel for mobile remote access
-        if (Test-TrackedProcessRunning -PidFile $tunnelPidFile) {
-            Write-Host "Tunnel is already running."
-            $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
-            if ($envContent -match 'PUBLIC_DOMAIN=(\S+)') {
-                $publicDomain = $matches[1]
-                if ($publicDomain -and $publicDomain -ne "wait to set") {
-                    Write-Host "Mobile access: $publicDomain/mobile_group_chat"
-                }
-            }
-        } else {
-            Write-Host "Starting Cloudflare Tunnel for mobile remote access..."
-            $python = Ensure-VenvPython -ProjectRoot $projectRoot
-            $tunnelStdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
-            $tunnelStderrLog = Join-Path $projectRoot "logs\tunnel.err.log"
-            $tunnelProcess = Start-BackgroundPythonProcess `
-                -ProjectRoot $projectRoot `
-                -PythonPath $python `
-                -Arguments @("scripts\tunnel.py") `
-                -StdOutLog $tunnelStdoutLog `
-                -StdErrLog $tunnelStderrLog
-            Set-Content -Path $tunnelPidFile -Value $tunnelProcess.Id -Encoding UTF8
-            Write-Host "Tunnel started. PID: $($tunnelProcess.Id)"
+        # Auto-start Cloudflare Tunnel: stop any existing tracked tunnel first (same as bash run.sh)
+        Stop-TeamClawTunnelForFreshStart
+        Write-Host "Starting Cloudflare Tunnel for mobile remote access..."
+        $python = Ensure-VenvPython -ProjectRoot $projectRoot
+        $tunnelStdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
+        $tunnelStderrLog = Join-Path $projectRoot "logs\tunnel.err.log"
+        $tunnelProcess = Start-BackgroundPythonProcess `
+            -ProjectRoot $projectRoot `
+            -PythonPath $python `
+            -Arguments @("scripts\tunnel.py") `
+            -StdOutLog $tunnelStdoutLog `
+            -StdErrLog $tunnelStderrLog
+        Set-Content -Path $tunnelPidFile -Value $tunnelProcess.Id -Encoding UTF8
+        Write-Host "Tunnel started. PID: $($tunnelProcess.Id)"
 
-            # Wait for PUBLIC_DOMAIN to appear
-            $tunnelReady = $false
-            for ($i = 0; $i -lt 20; $i++) {
-                Start-Sleep -Seconds 2
-                $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
-                if ($envContent -match 'PUBLIC_DOMAIN=(https://\S+trycloudflare\.com\S*)') {
-                    $publicDomain = $matches[1]
-                    Write-Host "Mobile access: $publicDomain/mobile_group_chat"
-                    $tunnelReady = $true
-                    break
-                }
+        $tunnelReady = $false
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 2
+            $envContent = Get-Content $envPath -ErrorAction SilentlyContinue | Out-String
+            if ($envContent -match 'PUBLIC_DOMAIN=(https://\S+trycloudflare\.com\S*)') {
+                $publicDomain = $matches[1]
+                Write-Host "Mobile access: $publicDomain/mobile_group_chat"
+                $tunnelReady = $true
+                break
             }
-            if (-not $tunnelReady) {
-                Write-Host "Tunnel is still starting. Check later: powershell -File selfskill\scripts\run.ps1 tunnel-status"
-            }
+        }
+        if (-not $tunnelReady) {
+            Write-Host "Tunnel is still starting. Check later: powershell -File selfskill\scripts\run.ps1 tunnel-status"
         }
 
         Write-MagicLinks
@@ -950,16 +960,7 @@ switch ($Command) {
     }
 
     "start-tunnel" {
-        if (Test-TrackedProcessRunning -PidFile $tunnelPidFile) {
-            $existingPid = Get-TrackedProcessId -PidFile $tunnelPidFile
-            Write-Host "Tunnel is already running. PID: $existingPid"
-            $envValues = Read-TeamClawEnvFile -Path $envPath
-            if ($envValues.ContainsKey("PUBLIC_DOMAIN") -and -not [string]::IsNullOrWhiteSpace($envValues["PUBLIC_DOMAIN"]) -and $envValues["PUBLIC_DOMAIN"] -ne "wait to set") {
-                Write-Host "Public URL: $($envValues["PUBLIC_DOMAIN"])"
-            }
-            Write-MagicLinks
-            exit 0
-        }
+        Stop-TeamClawTunnelForFreshStart
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
         $stdoutLog = Join-Path $projectRoot "logs\tunnel.out.log"
