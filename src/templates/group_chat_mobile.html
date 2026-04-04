@@ -1651,8 +1651,7 @@
     color: var(--text-secondary);
     white-space: nowrap;
   }
-  /* Agent source tabs: list/internal | Ext | OpenClaw (add-member drawer + create-agent modal) */
-  #add-agent-mode-bar,
+  /* Agent source tabs: internal | Ext | OpenClaw (create-agent modal)；群内添加成员仅列表，无此栏 */
   #create-agent-mode-bar {
     display: flex;
     gap: 4px;
@@ -1661,7 +1660,6 @@
     background: var(--bg-card);
     flex-shrink: 0;
   }
-  #add-agent-mode-bar .add-agent-mode-btn,
   #create-agent-mode-bar .add-agent-mode-btn {
     flex: 1;
     min-width: 0;
@@ -1676,13 +1674,11 @@
     -webkit-tap-highlight-color: transparent;
     line-height: 1.2;
   }
-  #add-agent-mode-bar .add-agent-mode-btn.active,
   #create-agent-mode-bar .add-agent-mode-btn.active {
     border-color: #07c160;
     background: rgba(7, 193, 96, 0.12);
     color: #059669;
   }
-  #add-agent-mode-bar .add-agent-mode-btn:active,
   #create-agent-mode-bar .add-agent-mode-btn:active { opacity: 0.85; }
   /* 添加成员侧栏：避免 flex + overflow 导致中间列表高度为 0（内容“不显示”） */
   #add-agent-modal.side-drawer.drawer {
@@ -1706,9 +1702,6 @@
   #add-agent-modal #add-agent-team-switcher select {
     width: 100%;
     min-width: 0;
-  }
-  #add-agent-modal #add-agent-mode-bar {
-    flex-shrink: 0;
   }
   #add-agent-modal #add-agent-body {
     flex: 1 1 auto;
@@ -2807,11 +2800,6 @@
         <option value="" data-i18n="loading">加载中...</option>
       </select>
       </div>
-      <div id="add-agent-mode-bar" role="tablist" aria-label="add agent source">
-        <button type="button" class="add-agent-mode-btn active" data-mode="list" id="add-agent-mode-btn-list" data-i18n="mobile_add_agent_mode_list" onclick="setAddAgentMode('list')">列表</button>
-        <button type="button" class="add-agent-mode-btn" data-mode="ext" id="add-agent-mode-btn-ext" data-i18n="mobile_add_agent_mode_ext" onclick="setAddAgentMode('ext')">Ext</button>
-        <button type="button" class="add-agent-mode-btn" data-mode="oc" id="add-agent-mode-btn-oc" data-i18n="mobile_add_agent_mode_oc" onclick="setAddAgentMode('oc')">OpenClaw</button>
-      </div>
       <div class="agent-detail-body" id="add-agent-body">
       <div class="agent-detail-loading" data-i18n="loading">加载中...</div>
     </div>
@@ -3124,7 +3112,7 @@ const I18N = {
     mobile_add_ext_global: 'Global Name',
     mobile_add_ext_tag: 'Tag',
     mobile_add_ext_platform: '平台',
-    mobile_add_ext_url: 'API URL',
+    mobile_add_ext_url: 'API URL（可选）',
     mobile_add_ext_key: 'API Key（可选）',
     mobile_add_ext_model: '模型（可选）',
     mobile_add_ext_headers: 'Headers JSON（可选）',
@@ -3663,7 +3651,7 @@ const I18N = {
     mobile_add_ext_global: 'Global name',
     mobile_add_ext_tag: 'Tag',
     mobile_add_ext_platform: 'Platform',
-    mobile_add_ext_url: 'API URL',
+    mobile_add_ext_url: 'API URL (optional)',
     mobile_add_ext_key: 'API key (optional)',
     mobile_add_ext_model: 'Model (optional)',
     mobile_add_ext_headers: 'Headers JSON (optional)',
@@ -5244,11 +5232,6 @@ async function mobileSubmitCreateExtAgent() {
   const tag = tagCustom || (tagSelect !== 'custom' ? tagSelect : '');
   if (!name || !globalName) {
     toast(t('mobile_add_enter_name'));
-    return;
-  }
-  const tagLower = String(tag || '').toLowerCase();
-  if (platform === 'http' && !apiUrl && tagLower !== 'openclaw') {
-    toast(t('mobile_add_ext_url_required'));
     return;
   }
   let headers = {};
@@ -7473,36 +7456,9 @@ async function syncMembers() {
 
 // ── Add Agents (multi-select by team) ──
 let addAgentSelected = new Set(); // session_id set
-/** @type {'list'|'ext'|'oc'} */
-let mobileAddAgentMode = 'list';
-
-function _syncAddAgentModeButtons() {
-  document.querySelectorAll('#add-agent-mode-bar .add-agent-mode-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === mobileAddAgentMode);
-  });
-}
 
 function onAddAgentTeamChanged() {
-  if (mobileAddAgentMode === 'list') loadAddAgentMembers();
-  else if (mobileAddAgentMode === 'ext') renderMobileAddAgentExtForm();
-  else renderMobileAddAgentOpenClawForm();
-}
-
-function setAddAgentMode(mode) {
-  if (!['list', 'ext', 'oc'].includes(mode)) return;
-  mobileAddAgentMode = mode;
-  _syncAddAgentModeButtons();
-  const footer = document.getElementById('add-agent-footer');
-  if (mode === 'list') {
-    addAgentSelected.clear();
-    if (footer) footer.style.display = 'none';
-    loadAddAgentMembers();
-  } else {
-    addAgentSelected.clear();
-    if (footer) footer.style.display = 'none';
-    if (mode === 'ext') renderMobileAddAgentExtForm();
-    else renderMobileAddAgentOpenClawForm();
-  }
+  loadAddAgentMembers();
 }
 
 async function _mobileBuildAcpxTagOptionsHtml() {
@@ -7596,11 +7552,6 @@ async function mobileSubmitAddExtAgent() {
   const tag = tagCustom || (tagSelect !== 'custom' ? tagSelect : '');
   if (!name || !globalName) {
     toast(t('mobile_add_enter_name'));
-    return;
-  }
-  const tagLower = String(tag || '').toLowerCase();
-  if (platform === 'http' && !apiUrl && tagLower !== 'openclaw') {
-    toast(t('mobile_add_ext_url_required'));
     return;
   }
   let headers = {};
@@ -7935,11 +7886,10 @@ async function showAddAgentModal() {
   const body = document.getElementById('add-agent-body');
   const select = document.getElementById('add-agent-team-select');
   const footer = document.getElementById('add-agent-footer');
+  resetAddAgentFooter();
   body.innerHTML = `<div class="agent-detail-loading">${t('load_teams_for_group')}</div>`;
   footer.style.display = 'none';
   addAgentSelected.clear();
-  mobileAddAgentMode = 'list';
-  _syncAddAgentModeButtons();
 
   // Load teams
   try {
@@ -7957,14 +7907,6 @@ async function showAddAgentModal() {
 async function loadAddAgentMembers() {
   const body = document.getElementById('add-agent-body');
   const footer = document.getElementById('add-agent-footer');
-  if (mobileAddAgentMode === 'ext') {
-    renderMobileAddAgentExtForm();
-    return;
-  }
-  if (mobileAddAgentMode === 'oc') {
-    renderMobileAddAgentOpenClawForm();
-    return;
-  }
   const team = document.getElementById('add-agent-team-select').value;
   body.innerHTML = `<div class="agent-detail-loading">${t('loading')}</div>`;
   addAgentSelected.clear();
@@ -7973,6 +7915,9 @@ async function loadAddAgentMembers() {
   try {
     let agents = [];
     let experts = [];
+    let extGroupsPublic = null;
+
+    const existingGlobalIds = new Set(currentMembers.map(m => m.global_id || ''));
 
     if (team) {
       const [membersResp, expertData] = await Promise.all([
@@ -7989,8 +7934,9 @@ async function loadAddAgentMembers() {
       }));
       experts = Array.isArray(expertData) ? expertData : [];
     } else {
-      const [intResp, expertData] = await Promise.all([
+      const [intResp, extGroupsRaw, expertData] = await Promise.all([
         api('GET', '/internal_agents'),
+        loadPublicExternalAgentGroups().catch(() => ({ openclaw: [], acpByTool: {} })),
         api('GET', '/proxy_visual/experts').catch(() => [])
       ]);
       agents = (intResp.agents || []).map(a => ({
@@ -7999,19 +7945,25 @@ async function loadAddAgentMembers() {
         type: 'oasis',
         tag: (a.meta && a.meta.tag) || ''
       }));
+      extGroupsPublic = filterExternalAgentGroupsByGlobalIds(extGroupsRaw, existingGlobalIds);
       experts = Array.isArray(expertData) ? expertData : [];
     }
 
-    // Filter out already in group (by global_id)
-    const existingGlobalIds = new Set(currentMembers.map(m => m.global_id || ''));
     const available = agents.filter(a => !existingGlobalIds.has(a.global_id));
-
-    const internalAgents = available.filter(a => a.type === 'oasis' || !a.type);
-    const externalAgents = available.filter(a => a.type === 'ext');
+    const internalAgents = available.filter(a => a.type === 'oasis');
+    const externalAgents = team ? available.filter(a => a.type === 'ext') : [];
     const customExperts = experts.filter(e => e.source === 'custom' || e.source === 'team');
-    const presetExperts = team ? [] : experts.filter(e => e.source !== 'custom' && e.source !== 'team');
+    const presetExperts = [];
+    if (!team) {
+      experts.forEach((exp) => {
+        if (exp.source === 'custom' || exp.source === 'team') return;
+        const cat = (exp.source === 'agency' && exp.category) ? exp.category : '_public';
+        presetExperts.push(Object.assign({}, exp, { _cat: cat }));
+      });
+    }
 
-    if (!available.length && !experts.length) {
+    const extPublicCount = extGroupsPublic ? countAgentsInExternalGroups(extGroupsPublic) : 0;
+    if (!internalAgents.length && !(team ? externalAgents.length : extPublicCount) && !customExperts.length && !presetExperts.length) {
       body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--text-secondary);">${t('no_addable_members')}</div>`;
       return;
     }
@@ -8033,7 +7985,7 @@ async function loadAddAgentMembers() {
       }).join('');
     }
 
-    if (externalAgents.length > 0) {
+    if (team && externalAgents.length > 0) {
       html += '<div class="contact-section-title contact-section-l2-external">🦞 ' + t('contacts_level2_external') + ' (' + externalAgents.length + ')</div>';
       const extGrouped = groupTeamExternalMembers(externalAgents.map(a => ({
         name: a.short_name,
@@ -8042,6 +7994,9 @@ async function loadAddAgentMembers() {
         team: a.team || ''
       })));
       html += '<div class="contact-external-nested">' + renderExternalAgentGroupsForAddMembersHtml(extGrouped, 'addmbr-ext-') + '</div>';
+    } else if (!team && extPublicCount > 0) {
+      html += '<div class="contact-section-title contact-section-l2-external">🦞 ' + t('contacts_level2_external') + ' (' + extPublicCount + ')</div>';
+      html += '<div class="contact-external-nested">' + renderExternalAgentGroupsForAddMembersHtml(extGroupsPublic, 'addmbr-ext-') + '</div>';
     }
 
     // ── Custom Experts ──
@@ -8106,10 +8061,20 @@ function toggleAddAgentSelect(key) {
   const info = document.getElementById('add-agent-selected-info');
   if (addAgentSelected.size > 0) {
     footer.style.display = 'block';
-    info.textContent = t('selected_n', {n: addAgentSelected.size});
+    if (info) info.textContent = t('selected_n', {n: addAgentSelected.size});
   } else {
     footer.style.display = 'none';
   }
+}
+
+/** Restore add-member drawer footer after loading state (confirmAddAgents replaces innerHTML). */
+function resetAddAgentFooter() {
+  const footer = document.getElementById('add-agent-footer');
+  if (!footer) return;
+  footer.innerHTML =
+    '<div id="add-agent-selected-info" style="font-size:13px;color:var(--text-secondary);margin-bottom:8px;"></div>' +
+    '<button type="button" onclick="confirmAddAgents()" style="width:100%;padding:12px;background:#07c160;color:white;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;" data-i18n="confirm_add"></button>';
+  applyLangToDOM();
 }
 
 async function confirmAddAgents() {
@@ -8117,69 +8082,84 @@ async function confirmAddAgents() {
   const footer = document.getElementById('add-agent-footer');
   footer.innerHTML = `<div style="text-align:center;padding:12px;color:var(--text-secondary);">${t('adding')}</div>`;
 
-  const team = document.getElementById('add-agent-team-select').value;
-  let success = 0, failed = 0;
-  for (const key of addAgentSelected) {
-    // Find the checkbox to get short_name, type, tag
-    const checkbox = document.querySelector(`input[value="${CSS.escape(key)}"]`);
-    const shortName = checkbox ? checkbox.dataset.short : key;
-    const memberType = checkbox ? checkbox.dataset.type : 'oasis';
-    const tag = checkbox ? checkbox.dataset.tag : '';
-    try {
-      if (memberType === 'expert') {
-        // Expert: create internal agent with persona first, then add to group
-        const persona = checkbox ? (checkbox.dataset.persona || '') : '';
-        const temperature = checkbox ? (checkbox.dataset.temperature || '') : '';
-        const tagSlug = (tag || shortName).replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
-        const newSid = 'exp_' + tagSlug + '_' + Date.now().toString(36);
-        const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
-        try {
-          await api('POST', '/internal_agents' + teamQuery, {
-            session: newSid,
-            meta: { name: shortName, tag: tag, persona: persona, temperature: temperature, source: 'expert' }
-          });
-        } catch (createErr) {
-          // If already exists, find existing
-          if (createErr.message && createErr.message.includes('already exists')) {
-            const intData = await api('GET', '/internal_agents' + teamQuery);
-            const existing = (intData.agents || []).find(a => a.meta && a.meta.tag === tag && a.meta.source === 'expert');
-            if (existing) {
-              await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
-                short_name: shortName, global_id: existing.session, member_type: 'oasis', tag: tag
-              });
-              success++;
-              continue;
+  let addAgentsCompletedOk = false;
+  try {
+    const team = document.getElementById('add-agent-team-select').value;
+    let success = 0, failed = 0;
+    for (const key of addAgentSelected) {
+      // Find the checkbox to get short_name, type, tag
+      const checkbox = document.querySelector(`input[value="${CSS.escape(key)}"]`);
+      const shortName = checkbox ? checkbox.dataset.short : key;
+      const memberType = checkbox ? checkbox.dataset.type : 'oasis';
+      const tag = checkbox ? checkbox.dataset.tag : '';
+      try {
+        if (memberType === 'expert') {
+          // Expert: create internal agent with persona first, then add to group
+          const persona = checkbox ? (checkbox.dataset.persona || '') : '';
+          const temperature = checkbox ? (checkbox.dataset.temperature || '') : '';
+          const tagSlug = (tag || shortName).replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
+          const newSid = 'exp_' + tagSlug + '_' + Date.now().toString(36);
+          const teamQuery = team ? `?team=${encodeURIComponent(team)}` : '';
+          try {
+            await api('POST', '/internal_agents' + teamQuery, {
+              session: newSid,
+              meta: { name: shortName, tag: tag, persona: persona, temperature: temperature, source: 'expert' }
+            });
+          } catch (createErr) {
+            // If already exists, find existing
+            if (createErr.message && createErr.message.includes('already exists')) {
+              const intData = await api('GET', '/internal_agents' + teamQuery);
+              const existing = (intData.agents || []).find(a => a.meta && a.meta.tag === tag && a.meta.source === 'expert');
+              if (existing) {
+                await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+                  short_name: shortName, global_id: existing.session, member_type: 'oasis', tag: tag
+                });
+                success++;
+                continue;
+              }
             }
+            throw createErr;
           }
-          throw createErr;
+          await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+            short_name: shortName, global_id: newSid, member_type: 'oasis', tag: tag
+          });
+        } else {
+          await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
+            short_name: shortName, global_id: key, member_type: memberType, tag: tag
+          });
         }
-        await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
-          short_name: shortName, global_id: newSid, member_type: 'oasis', tag: tag
-        });
-      } else {
-        await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/members`, {
-          short_name: shortName, global_id: key, member_type: memberType, tag: tag
-        });
+        success++;
+      } catch (e) {
+        failed++;
       }
-      success++;
-    } catch (e) {
-      failed++;
+    }
+
+    toast(failed > 0 ? t('add_partial', {s: success, f: failed}) : t('add_success', {n: success}));
+    closeAddAgentModal();
+
+    const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
+    renderMembers(groupData.members || []);
+    addAgentsCompletedOk = true;
+  } catch (e) {
+    toast((e && e.message) ? e.message : t('add_failed'));
+  } finally {
+    resetAddAgentFooter();
+    if (addAgentsCompletedOk) {
+      footer.style.display = 'none';
+      addAgentSelected.clear();
+    } else if (addAgentSelected.size > 0) {
+      footer.style.display = 'block';
+      const info = document.getElementById('add-agent-selected-info');
+      if (info) info.textContent = t('selected_n', {n: addAgentSelected.size});
+    } else {
+      footer.style.display = 'none';
     }
   }
-
-  toast(failed > 0 ? t('add_partial', {s: success, f: failed}) : t('add_success', {n: success}));
-  closeAddAgentModal();
-
-  // Refresh member list
-  const groupData = await api('GET', `/proxy_groups/${encodeURIComponent(currentGroupId)}`);
-  renderMembers(groupData.members || []);
 }
 
 function closeAddAgentModal() {
   document.getElementById('add-agent-overlay').classList.remove('show');
   document.getElementById('add-agent-modal').classList.remove('show');
-  mobileAddAgentMode = 'list';
-  _syncAddAgentModeButtons();
 }
 
 async function addAgentToGroup(globalId, shortName, memberType, tag) {
@@ -8681,6 +8661,30 @@ async function loadPublicExternalAgentGroups() {
     acpByTool[key].push(item);
   });
   return { openclaw: ocList, acpByTool };
+}
+
+/** 与通讯录一致：从公共外部分组中去掉已在群内的 global_id */
+function filterExternalAgentGroupsByGlobalIds(groups, existingGlobalIds) {
+  const idSet = existingGlobalIds instanceof Set ? existingGlobalIds : new Set(existingGlobalIds || []);
+  const filterArr = (arr) => (arr || []).filter((a) => {
+    const gn = String(a.global_name || '').trim();
+    return gn && !idSet.has(gn);
+  });
+  const openclaw = filterArr(groups && groups.openclaw);
+  const acpByTool = {};
+  Object.keys((groups && groups.acpByTool) || {}).forEach((k) => {
+    const f = filterArr(groups.acpByTool[k]);
+    if (f.length) acpByTool[k] = f;
+  });
+  return { openclaw, acpByTool };
+}
+
+function countAgentsInExternalGroups(groups) {
+  let n = ((groups && groups.openclaw) || []).length;
+  Object.values((groups && groups.acpByTool) || {}).forEach((arr) => {
+    if (Array.isArray(arr)) n += arr.length;
+  });
+  return n;
 }
 
 function groupTeamExternalMembers(extMembers) {
