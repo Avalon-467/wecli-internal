@@ -613,7 +613,7 @@
   .chat-actions-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: transparent;
-    z-index: 250;
+    z-index: 290;
     opacity: 0; pointer-events: none;
     transition: opacity 0.2s;
   }
@@ -631,7 +631,7 @@
     border-radius: 14px;
     border: 1px solid rgba(0,0,0,0.06);
     box-shadow: 0 10px 30px rgba(0,0,0,0.18);
-    z-index: 251;
+    z-index: 291;
     transition: opacity 0.18s ease, transform 0.18s ease;
     transform: translateY(-8px) scale(0.98);
     opacity: 0;
@@ -795,7 +795,7 @@
   .drawer-overlay {
     position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0,0,0,0.35);
-    z-index: 200;
+    z-index: 310;
     opacity: 0; pointer-events: none;
     transition: opacity 0.25s;
   }
@@ -804,7 +804,7 @@
   .drawer {
     position: fixed; inset: 0;
     background: var(--bg);
-    z-index: 201;
+    z-index: 311;
     display: flex; flex-direction: column;
     transform: translateX(100%);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -913,7 +913,7 @@
 
   .side-panel-overlay.drawer-overlay {
     background: rgba(0,0,0,0.2);
-    z-index: 229;
+    z-index: 312;
   }
   .side-drawer.drawer {
     position: fixed;
@@ -927,7 +927,7 @@
     background: var(--bg);
     box-shadow: -8px 0 24px rgba(0,0,0,0.12);
     border-left: 0.5px solid var(--border);
-    z-index: 230;
+    z-index: 313;
     opacity: 0;
     pointer-events: none;
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
@@ -1247,10 +1247,11 @@
   .wf-tag-remove:active { color: #dc2626; }
 
   /* ── OASIS Sidebar (right-side overlay drawer) ── */
+  /* fixed + 低于侧栏模态的 z-index：避免键盘/视口变化时闭合态仍盖在创建群聊等抽屉上“卡入”一条边 */
   .oasis-sidebar-overlay {
-    position: absolute; inset: 0;
+    position: fixed; inset: 0;
     background: rgba(0,0,0,0.2);
-    z-index: 299;
+    z-index: 280;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s ease;
@@ -1260,7 +1261,7 @@
     pointer-events: auto;
   }
   .oasis-sidebar {
-    position: absolute;
+    position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
@@ -1269,14 +1270,20 @@
     max-width: calc(100% - 20px);
     min-width: min(280px, calc(100% - 20px));
     background: var(--bg);
-    z-index: 300;
+    z-index: 281;
     display: flex; flex-direction: column;
-    transform: translateX(100%);
+    transform: translate3d(100%, 0, 0);
+    -webkit-transform: translate3d(100%, 0, 0);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-left: 0.5px solid var(--border);
     box-shadow: -8px 0 24px rgba(0,0,0,0.12);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
   }
-  .oasis-sidebar.show { transform: translateX(0); }
+  .oasis-sidebar.show {
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+  }
 
   .oasis-header {
     height: var(--header-h);
@@ -5455,6 +5462,7 @@ async function onCreateAgentTeamChange() {
 
 async function showCreateAgentModal(preferredTeam = '') {
   hideCreateMenu();
+  closeOasisSidebar();
   document.getElementById('create-agent-modal').classList.add('show');
   document.getElementById('create-agent-overlay').classList.add('show');
   createAgentTagOptions = [];
@@ -5542,6 +5550,7 @@ async function submitCreateAgent() {
 
 async function showCreateGroupModal() {
   hideCreateMenu();
+  closeOasisSidebar();
   // Show modal first, then load teams
   document.getElementById('create-modal').classList.add('show');
   document.getElementById('create-modal-overlay').classList.add('show');
@@ -5667,7 +5676,7 @@ function goBack() {
   clearAttachments();  // clear pending attachments
   document.getElementById('chat-page').classList.add('offscreen');
   document.querySelector('.tab-bar').classList.remove('hidden');
-  document.getElementById('oasis-sidebar').classList.remove('show');
+  closeOasisSidebar();
   currentGroupId = null;
   currentTeamName = '';
   refreshGroups();
@@ -7120,6 +7129,7 @@ function toggleDrawer() {
     drawer.classList.remove('show');
     overlay.classList.remove('show');
   } else {
+    closeOasisSidebar();
     drawer.classList.add('show');
     overlay.classList.add('show');
   }
@@ -7919,6 +7929,7 @@ async function startExpertChat(expertInfo) {
 
 async function showAddAgentModal() {
   if (!currentGroupId) return;
+  closeOasisSidebar();
   document.getElementById('add-agent-overlay').classList.add('show');
   document.getElementById('add-agent-modal').classList.add('show');
   const body = document.getElementById('add-agent-body');
@@ -9339,6 +9350,7 @@ async function loadContactsForTeam() {
 // Contacts Experts Modal (browse custom & public experts)
 // ══════════════════════════════════════════════════════════
 async function showContactsExpertsModal() {
+  closeOasisSidebar();
   const overlay = document.getElementById('contacts-experts-overlay');
   const modal = document.getElementById('contacts-experts-modal');
   const body = document.getElementById('contacts-experts-body');
@@ -9673,6 +9685,7 @@ function escapeHtml(str) {
 }
 
 async function openSettings(scrollToGroup) {
+    closeOasisSidebar();
     const modal = document.getElementById('settings-modal');
     const body = document.getElementById('settings-body');
     modal.style.display = 'flex';
