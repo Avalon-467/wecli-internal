@@ -258,7 +258,7 @@ function Show-Help {
     Write-Host "  powershell -ExecutionPolicy Bypass -File selfskill\scripts\run.ps1 <command> [args]"
     Write-Host ""
     Write-Host "Commands:"
-    Write-Host "  setup                          Install or update Python dependencies"
+    Write-Host "  setup                          Optional: full setup_env.ps1 (start runs it when venv/deps are missing)"
     Write-Host "  start                          Start services in the background (also warms installed OpenClaw)"
     Write-Host "  start-foreground               Start services in the foreground (best for managed terminals / CI / agent runners; also warms installed OpenClaw)"
     Write-Host "  stop                           Stop services"
@@ -415,6 +415,23 @@ function Stop-TeamClawServiceProcesses {
     return $true
 }
 
+# 等价于手动运行 setup_env.ps1：venv 或依赖异常时补齐（正常情况由下方全局自检已处理）
+function Invoke-TeamClawSetupIfNeeded {
+    $venvPy = Get-VenvPython -ProjectRoot $projectRoot
+    if (-not $venvPy) {
+        Write-Host "📋 Virtualenv missing — running scripts\setup_env.ps1 ..."
+        & (Join-Path $projectRoot "scripts\setup_env.ps1")
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        return
+    }
+    $null = & $venvPy -c "import fastapi" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "📋 Python dependencies incomplete — running scripts\setup_env.ps1 ..."
+        & (Join-Path $projectRoot "scripts\setup_env.ps1")
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+
 # ---- uv 环境自检 & 自动配置 ----
 Push-Location $projectRoot
 try {
@@ -462,24 +479,25 @@ switch ($Command) {
     }
 
     "start" {
+        Invoke-TeamClawSetupIfNeeded
         # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
             Write-Host "config/.env is missing, auto-initializing from template..."
             Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
-        # Auto-import LLM config:
-        # If config/.env has no real LLM_API_KEY (missing/placeholder), try to read it from OpenClaw.
+        # Optional: sync LLM from OpenClaw into TeamClaw .env if still placeholder. Failure is OK.
+        # Users can use Magic link + web wizard to set LLM or import OpenClaw after login.
         $envValues = Read-TeamClawEnvFile -Path $envPath
         $llmKey = ""
         if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
         if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
             Write-Host ""
-            Write-Host "🔄 Detected LLM_API_KEY not configured (or placeholder), importing from OpenClaw..."
+            Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
             try {
                 Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
             } catch {
-                Write-Host "⚠️ OpenClaw import failed, continuing startup."
+                Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
             }
         }
 
@@ -600,23 +618,23 @@ switch ($Command) {
     }
 
     "start-foreground" {
+        Invoke-TeamClawSetupIfNeeded
         # Auto-create .env if missing
         if (-not (Test-Path $envPath)) {
             Write-Host "config/.env is missing, auto-initializing from template..."
             Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure.py", "--init") | Out-Null
         }
 
-        # Same auto-import behavior in foreground start.
         $envValues = Read-TeamClawEnvFile -Path $envPath
         $llmKey = ""
         if ($envValues.ContainsKey("LLM_API_KEY")) { $llmKey = $envValues["LLM_API_KEY"] }
         if ([string]::IsNullOrWhiteSpace($llmKey) -or $llmKey -eq "your_api_key_here") {
             Write-Host ""
-            Write-Host "🔄 Detected LLM_API_KEY not configured (or placeholder), importing from OpenClaw..."
+            Write-Host "🔄 LLM_API_KEY still empty/placeholder: trying OpenClaw -> TeamClaw .env (optional)..."
             try {
                 Invoke-TeamClawPython -Arguments @("selfskill\scripts\configure_openclaw.py", "--import-teamclaw-llm-from-openclaw") | Out-Null
             } catch {
-                Write-Host "⚠️ OpenClaw import failed, continuing startup."
+                Write-Host "⚠️ OpenClaw import skipped or failed; continuing startup."
             }
         }
 

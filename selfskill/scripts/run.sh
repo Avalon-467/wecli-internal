@@ -9,7 +9,7 @@
 #   bash selfskill/scripts/run.sh start-tunnel                   # 启动公网隧道（自动下载+暴露前端）
 #   bash selfskill/scripts/run.sh stop-tunnel                    # 停止公网隧道
 #   bash selfskill/scripts/run.sh tunnel-status                  # 查看隧道状态和公网地址
-#   bash selfskill/scripts/run.sh setup                          # 首次：安装环境依赖
+#   bash selfskill/scripts/run.sh setup                          # 可选：单独补环境；直接 start 会按需自动执行 setup_env
 #   bash selfskill/scripts/run.sh add-user <name> <password>     # 创建/更新用户
 #   bash selfskill/scripts/run.sh configure <KEY> <VALUE>        # 设置 .env 配置项
 #   bash selfskill/scripts/run.sh configure --batch K1=V1 K2=V2  # 批量设置配置
@@ -61,7 +61,7 @@ fi
 if [ -f .venv/bin/activate ]; then
     source .venv/bin/activate
 else
-    echo "❌ 虚拟环境 .venv 不存在，请先运行: bash selfskill/scripts/run.sh setup" >&2
+    echo "❌ 虚拟环境 .venv 不存在，请运行: bash selfskill/scripts/run.sh start（或 setup）" >&2
     exit 1
 fi
 
@@ -71,7 +71,7 @@ _PY_MAJOR=$(echo "$_PY_VER" | cut -d. -f1)
 if [ "$_PY_MAJOR" -lt 3 ]; then
     echo "❌ 虚拟环境中的 python 版本异常: Python $_PY_VER ($(which python))" >&2
     echo "   本项目需要 Python 3.11+。请删除 .venv 并重新创建:" >&2
-    echo "   rm -rf .venv && bash selfskill/scripts/run.sh setup" >&2
+    echo "   rm -rf .venv && bash selfskill/scripts/run.sh start" >&2
     exit 1
 fi
 
@@ -316,29 +316,46 @@ for agent in agents:
 ' "$agent_name"
 }
 
+# 与 `run.sh setup` 实质相同：缺 venv/依赖或未装 acpx（且本机有 npm）时运行 scripts/setup_env.sh
+run_teamclaw_setup_if_needed() {
+    local need=false
+    if [ ! -d ".venv" ]; then need=true; fi
+    if [ "$need" = false ] && ! python -c "import fastapi" 2>/dev/null; then need=true; fi
+    if [ "$need" = false ] && command -v npm &>/dev/null && ! command -v acpx &>/dev/null; then need=true; fi
+    if [ "$need" = true ]; then
+        echo "📋 首次运行或环境未齐全，正在执行 scripts/setup_env.sh …"
+        bash scripts/setup_env.sh
+        if [ -f .venv/bin/activate ]; then
+            source .venv/bin/activate
+        fi
+        if ! python -c "import fastapi" 2>/dev/null; then
+            echo "❌ setup_env.sh 完成后仍无法 import fastapi" >&2
+            exit 1
+        fi
+    fi
+}
+
 case "${1:-help}" in
 
     start)
+        run_teamclaw_setup_if_needed
         # Auto-create .env if missing
         if [ ! -f config/.env ]; then
             echo "📋 config/.env 不存在，自动从模板初始化..."
             python selfskill/scripts/configure.py --init
         fi
 
-        # Auto-import LLM config:
-        # If config/.env has no real LLM_API_KEY (missing/placeholder), try to read it from OpenClaw.
-        # This reduces first-start friction while keeping user-provided keys unchanged.
+        # 可选：若尚未配置 LLM，尝试从本机 OpenClaw 写入 TeamClaw .env（失败不影响启动）。
+        # 不强制在启动阶段设置 LLM；用户可用 Magic link 进站后，在向导里填 Key 或一键导入 OpenClaw。
         source config/.env 2>/dev/null || true
         if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
             echo ""
-            echo "🔄 检测到 LLM_API_KEY 未配置（或为占位符），尝试从 OpenClaw 导入 LLM 配置..."
+            echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
             python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
             source config/.env 2>/dev/null || true
         fi
 
-        # NOTE: 启动时会自动预热已安装的 OpenClaw gateway，并刷新 OPENCLAW_*
-        # runtime 配置，但不会静默改写 TeamClaw 的 LLM 配置。导入 OpenClaw /
-        # 切换 Antigravity 仍然由首次登录向导和设置页按钮负责。
+        # launcher 会预热 OpenClaw gateway 并刷新 OPENCLAW_*；TeamClaw LLM 最终以网页向导 / 设置为准。
 
         stop_teamclaw_service_processes || true
         rm -f "$PIDFILE"
@@ -419,17 +436,17 @@ case "${1:-help}" in
         ;;
 
     start-foreground|start-fg)
+        run_teamclaw_setup_if_needed
         # Auto-create .env if missing
         if [ ! -f config/.env ]; then
             echo "📋 config/.env 不存在，自动从模板初始化..."
             python selfskill/scripts/configure.py --init
         fi
 
-        # Same auto-import behavior in foreground start.
         source config/.env 2>/dev/null || true
         if [ -z "${LLM_API_KEY:-}" ] || [ "${LLM_API_KEY:-}" = "your_api_key_here" ]; then
             echo ""
-            echo "🔄 检测到 LLM_API_KEY 未配置（或为占位符），尝试从 OpenClaw 导入 LLM 配置..."
+            echo "🔄 LLM_API_KEY 仍为占位/空：尝试从 OpenClaw 同步到 TeamClaw .env（可忽略失败）..."
             python selfskill/scripts/configure_openclaw.py --import-teamclaw-llm-from-openclaw || true
             source config/.env 2>/dev/null || true
         fi
@@ -503,7 +520,7 @@ case "${1:-help}" in
         ;;
 
     setup)
-        echo "=== 环境配置 ==="
+        echo "=== 环境配置（亦会在 start / start-foreground 中按需自动执行）==="
         bash scripts/setup_env.sh
 
         # acpx 自检（setup_env.sh 已处理安装，这里做最终确认）
@@ -875,7 +892,7 @@ case "${1:-help}" in
         echo "  start-tunnel                   启动公网隧道（自动下载 cloudflared）"
         echo "  stop-tunnel                    停止公网隧道"
         echo "  tunnel-status                  查看隧道状态和公网地址"
-        echo "  setup                          安装环境依赖（首次）"
+        echo "  setup                          单独安装/更新环境（start 会按需自动执行）"
         echo "  add-user <name> <password>     创建/更新用户"
         echo "  configure <KEY> <VALUE>        设置 .env 配置项"
         echo "  configure --batch K1=V1 K2=V2  批量设置配置"
