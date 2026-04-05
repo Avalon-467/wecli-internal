@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Agent 消息中心</title>
 <script>
   // Early language detection to avoid flash of wrong lang
@@ -40,6 +40,9 @@
     --msg-other: #ffffff;
     --msg-system: rgba(0,0,0,0.06);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    /* 曲面屏 / 手势条：在 safe-area 之外再垫一层，避免贴边误触 */
+    --curve-screen-pad: 12px;
+    --bottom-inset: calc(var(--safe-bottom) + var(--curve-screen-pad));
     --header-h: 48px;
     --input-h: 52px;
     --tab-h: 54px;
@@ -128,8 +131,8 @@
   /* ── Bottom Tab Bar  ── */
   .tab-bar {
     position: absolute; bottom: 0; left: 0; right: 0;
-    height: calc(var(--tab-h) + var(--safe-bottom));
-    padding-bottom: var(--safe-bottom);
+    height: calc(var(--tab-h) + var(--bottom-inset));
+    padding-bottom: var(--bottom-inset);
     background: var(--bg-nav);
     border-top: 0.5px solid #d5d5d5;
     display: flex; z-index: 100;
@@ -175,7 +178,7 @@
   /* ── Group List area ── */
   .group-list-area {
     flex: 1;
-    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    margin-bottom: calc(var(--tab-h) + var(--bottom-inset));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   /* ── Chat search bar ── */
@@ -469,6 +472,7 @@
     flex-shrink: 0;
     background: #f7f7f7;
     border-top: 0.5px solid #d5d5d5;
+    padding-bottom: var(--bottom-inset);
   }
   /* Attachment preview strip above input */
   .attach-preview {
@@ -658,7 +662,7 @@
   /* ── Mention popup ── */
   .mention-popup {
     position: fixed;
-    bottom: calc(var(--input-h) + var(--safe-bottom) + 10px);
+    bottom: calc(var(--input-h) + var(--bottom-inset) + 10px);
     left: 10px; right: 10px;
     max-height: 280px;
     background: var(--bg-card);
@@ -1589,7 +1593,7 @@
     position: fixed !important;
     left: 16px !important;
     right: 16px !important;
-    bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(24px + var(--bottom-inset)) !important;
     max-width: 360px !important;
     width: auto !important;
     margin-left: auto !important;
@@ -1619,7 +1623,7 @@
   /* ── Contacts Tab ── */
   .contacts-area {
     flex: 1; margin-top: var(--header-h);
-    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    margin-bottom: calc(var(--tab-h) + var(--bottom-inset));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   .contacts-search-bar {
@@ -1917,7 +1921,7 @@
   /* ── Discover Tab  ── */
   .discover-area {
     flex: 1; margin-top: var(--header-h);
-    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    margin-bottom: calc(var(--tab-h) + var(--bottom-inset));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
     padding-top: 8px;
   }
@@ -1943,7 +1947,7 @@
   /* ── Profile Tab ── */
   .profile-area {
     flex: 1; margin-top: var(--header-h);
-    margin-bottom: calc(var(--tab-h) + var(--safe-bottom));
+    margin-bottom: calc(var(--tab-h) + var(--bottom-inset));
     overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   .profile-card {
@@ -2038,7 +2042,7 @@
   }
   .profile-edit-textarea:focus { box-shadow: 0 0 0 1.5px #07c160; }
   .profile-subpage-footer {
-    padding: 12px 16px; padding-bottom: calc(12px + var(--safe-bottom));
+    padding: 12px 16px; padding-bottom: calc(12px + var(--bottom-inset));
     background: var(--bg-card); border-top: 0.5px solid var(--border);
     display: flex; gap: 10px; flex-shrink: 0;
   }
@@ -2124,7 +2128,7 @@
   .settings-input::placeholder { color: var(--text-hint); }
   .settings-footer {
     display: flex; align-items: center; gap: 8px;
-    padding: 12px 16px; padding-bottom: calc(12px + var(--safe-bottom));
+    padding: 12px 16px; padding-bottom: calc(12px + var(--bottom-inset));
     border-top: 0.5px solid var(--border); background: var(--bg-card);
   }
   .settings-btn {
