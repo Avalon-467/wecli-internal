@@ -6288,7 +6288,8 @@ let _pendingNewMsgCount = 0;
 function _isNearBottom() {
   const body = document.getElementById('chat-body');
   if (!body) return true;
-  return body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+  // 与 appendMessages 里「插入前」判断阈值一致（见 main-local）
+  return body.scrollHeight - body.scrollTop - body.clientHeight < 100;
 }
 
 function _showNewMsgBanner(count) {
@@ -6317,6 +6318,11 @@ function appendMessages(msgs) {
   const hint = body.querySelector('.refresh-hint');
   if (hint) hint.remove();
 
+  // 必须在插入 DOM 之前判断：插入后 scrollHeight 变大，若在底部会被误判为「不在底部」，
+  // 导致不自动滚到底、且把自己的消息也算进「新消息」提示（对齐 main-local）
+  const distFromBottomBefore = body.scrollHeight - body.scrollTop - body.clientHeight;
+  const wasAtBottom = distFromBottomBefore < 100;
+
   const appended = [];
   msgs.forEach(m => {
     // 去重：跳过已经渲染过的消息
@@ -6331,10 +6337,13 @@ function appendMessages(msgs) {
   updateLastMsgId(appended);
   updateCurrentGroupSnapshotFromMessages(currentGroupId, appended);
 
-  if (_isNearBottom()) {
-    scrollToBottom();
-  } else {
-    _pendingNewMsgCount += appended.length;
+  const me = getCurrentUser();
+  const othersCount = appended.filter(m => (m.sender || '') !== me).length;
+
+  if (wasAtBottom) {
+    requestAnimationFrame(() => scrollToBottom());
+  } else if (othersCount > 0) {
+    _pendingNewMsgCount += othersCount;
     _showNewMsgBanner(_pendingNewMsgCount);
   }
 }
@@ -6698,6 +6707,7 @@ async function sendMessage() {
       await api('POST', `/proxy_groups/${encodeURIComponent(currentGroupId)}/messages`, body);
       // Poll will pick up the message
       await pollNewMessages();
+      scrollToBottom();  // 发消息后滚到底（对齐 main-local）
     }
   } catch (e) {
     toast(t('send_failed') + ': ' + e.message);
@@ -9242,6 +9252,7 @@ function formatTime(ts) {
 function scrollToBottom() {
   const body = document.getElementById('chat-body');
   requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+  _hideNewMsgBanner();
 }
 
 // ════════════════════════════════════════════════════
