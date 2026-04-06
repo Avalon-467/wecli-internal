@@ -1,8 +1,8 @@
-# TeamClaw
+# Wecli
 
 **[中文版 README](./README_CN.md)**
 
-![TeamClaw Poster](docs/poster.png)
+![Wecli Poster](docs/poster.png)
 
 > **An OpenAI-compatible local AI workspace with Teams, visual multi-agent orchestration, OASIS Town, living GraphRAG memory, multimodal I/O, bots, scheduled tasks, and one-click public access.**
 
@@ -10,12 +10,12 @@
 
 <p align="center">
   <a href="https://youtu.be/amg87hiLRW0">
-    <img src="./docs/media/teamclaw-demo-poster.jpg" alt="TeamClaw demo video" width="100%" />
+    <img src="./docs/media/wecli-demo-poster.jpg" alt="Wecli demo video" width="100%" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/amg87hiLRW0">Watch the TeamClaw demo video on YouTube</a>
+  <a href="https://youtu.be/amg87hiLRW0">Watch the Wecli demo video on YouTube</a>
 </p>
 
 ## Quick Start
@@ -25,7 +25,7 @@
 Open any AI coding assistant such as **Codex**, **Cursor**, **Claude Code**, **CodeBuddy**, or **Trae**, and say:
 
 ```text
-Clone https://github.com/BorisGuo6/TeamClaw.git, read AGENTS.md, and install TeamClaw.
+Clone https://github.com/BorisGuo6/Wecli.git, read AGENTS.md, and install Wecli.
 ```
 
 ### Manual Setup
@@ -55,7 +55,7 @@ Open the UI at `http://127.0.0.1:<PORT_FRONTEND>`.
 
 For the full install guide (OpenClaw, Antigravity, MiniMax, WSL, manual CLI config, troubleshooting), see [`SKILL.md`](./SKILL.md).
 
-## Why TeamClaw
+## Why Wecli
 
 - **Team: unified multi-agent orchestration** — combine internal agents, OpenClaw agents, and external API agents into a single Team with one-click import/export
 - **ACP-powered external agent communication** — use `acpx` to broadcast messages to OpenClaw, Codex, Claude, Gemini, and Aider through the Agent Client Protocol
@@ -66,7 +66,7 @@ For the full install guide (OpenClaw, Antigravity, MiniMax, WSL, manual CLI conf
 - **Live observability built in** — open the OASIS Town sidebar in Team Studio, watch the pixel town, inspect the swarm graph, and nudge the discussion in real time
 - **GraphRAG included** — seed each topic with a swarm blueprint, keep a living graph, and optionally mirror retrieval to Zep
 - **Real operator features** — settings UI, group chat, scheduled tasks, voice input, TTS, login tokens, and public tunnel support
-- **Agent-first operations** — `AGENTS.md` + `SKILL.md` + `docs/index.md` let AI coding agents install and manage TeamClaw with progressive disclosure
+- **Agent-first operations** — `AGENTS.md` + `SKILL.md` + `docs/index.md` let AI coding agents install and manage Wecli with progressive disclosure
 
 ## What You Can Do Today
 
@@ -85,15 +85,15 @@ For the full install guide (OpenClaw, Antigravity, MiniMax, WSL, manual CLI conf
 | **Bots** | Telegram and QQ integrations |
 | **Automation** | Scheduled tasks and long-running workflow execution |
 | **TinyFish monitor** | Crawl competitor pricing pages, store snapshots, detect price changes |
-| **Flow distribution** | Use [TeamClawHub](https://teamclawhub.com) to browse, distribute, and share flows |
+| **Flow distribution** | Use [WecliHub](https://weclihub.com) to browse, distribute, and share flows |
 | **Remote access** | Cloudflare Tunnel plus login-token / password flows |
 | **Import / export** | Share or restore Teams and related assets |
 
 ## Flow Distribution Platform
 
-**[TeamClawHub](https://teamclawhub.com)** is the companion flow distribution platform:
+**[WecliHub](https://weclihub.com)** is the companion flow distribution platform:
 
-- Browse published TeamClaw flows
+- Browse published Wecli flows
 - Distribute reusable workflows to other users
 - Share flow links as a lightweight workflow catalog entry
 
@@ -111,7 +111,7 @@ For the full install guide (OpenClaw, Antigravity, MiniMax, WSL, manual CLI conf
 
 ### OASIS Orchestration
 
-OASIS turns TeamClaw from a chatbot into a programmable multi-expert system:
+OASIS turns Wecli from a chatbot into a programmable multi-expert system:
 
 - Mix stateless experts, stateful sessions, OpenClaw agents, and external API agents
 - Run sequential, parallel, selector-based, or DAG-style workflows
@@ -132,7 +132,7 @@ Each Team can combine built-in internal agents, OpenClaw agents, external API ag
 
 ## Acknowledgements
 
-TeamClaw benefited from several open-source projects:
+Wecli benefited from several open-source projects:
 
 - [`msitarzewski/agency-agents`](https://github.com/msitarzewski/agency-agents) — inspiration for expanding the preset expert pool
 - [`AGI-Villa/agent-town`](https://github.com/AGI-Villa/agent-town) — reference for OASIS Town's interaction and presentation design

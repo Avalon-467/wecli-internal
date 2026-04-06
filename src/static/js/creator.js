@@ -99,7 +99,7 @@
             creator_feishu_role_label: '岗位',
             creator_feishu_role_placeholder: '例如: 后端工程师',
             creator_feishu_company_label: '公司 / 团队',
-            creator_feishu_company_placeholder: '例如: TeamClaw',
+            creator_feishu_company_placeholder: '例如: Wecli',
             creator_feishu_level_label: '层级',
             creator_feishu_level_placeholder: '例如: L4 / P6',
             creator_feishu_personality_tags_label: '性格标签（逗号分隔）',
@@ -176,7 +176,7 @@
             creator_step3_title: '团队预览',
             creator_build_btn: '🔨 构建团队',
             creator_download_btn: '📦 下载 ZIP',
-            creator_import_btn: '📥 导入到 TeamClaw',
+            creator_import_btn: '📥 导入到 Wecli',
             creator_workflow_dag_title: 'OASIS Workflow DAG',
             creator_zoom_out: '缩小',
             creator_zoom_in: '放大',
@@ -304,7 +304,7 @@
             creator_feishu_role_label: 'Role',
             creator_feishu_role_placeholder: 'e.g. Backend Engineer',
             creator_feishu_company_label: 'Company / Team',
-            creator_feishu_company_placeholder: 'e.g. TeamClaw',
+            creator_feishu_company_placeholder: 'e.g. Wecli',
             creator_feishu_level_label: 'Level',
             creator_feishu_level_placeholder: 'e.g. L4 / P6',
             creator_feishu_personality_tags_label: 'Personality Tags (comma separated)',
@@ -381,7 +381,7 @@
             creator_step3_title: 'Team Preview',
             creator_build_btn: '🔨 Build Team',
             creator_download_btn: '📦 Download ZIP',
-            creator_import_btn: '📥 Import to TeamClaw',
+            creator_import_btn: '📥 Import to Wecli',
             creator_workflow_dag_title: 'OASIS Workflow DAG',
             creator_zoom_out: 'Zoom out',
             creator_zoom_in: 'Zoom in',
@@ -489,7 +489,7 @@
     function readCurrentLang() {
         var primary = normalizeLang(window.localStorage.getItem('lang'));
         if (primary && CREATOR_I18N[primary]) return primary;
-        var secondary = normalizeLang(window.localStorage.getItem('teamclaw_lang'));
+        var secondary = normalizeLang(window.localStorage.getItem('wecli_lang'));
         if (secondary && CREATOR_I18N[secondary]) return secondary;
         var browserLang = normalizeLang((navigator.language || navigator.userLanguage || '').trim());
         return CREATOR_I18N[browserLang] ? browserLang : 'zh-CN';
@@ -500,7 +500,7 @@
     function persistLang(lang) {
         var normalized = normalizeLang(lang);
         window.localStorage.setItem('lang', normalized);
-        window.localStorage.setItem('teamclaw_lang', normalized === 'en' ? 'en' : 'zh');
+        window.localStorage.setItem('wecli_lang', normalized === 'en' ? 'en' : 'zh');
     }
 
     function t(key, vars) {
@@ -745,7 +745,7 @@
                 previewStatusTone: 'muted',
             },
         };
-        var CREATOR_SESSION_KEY = 'teamclaw_creator_session_v1';
+        var CREATOR_SESSION_KEY = 'wecli_creator_session_v1';
         var persistTimer = null;
         var suppressPersistence = false;
         var extractionTabBarBound = false;
@@ -1613,7 +1613,7 @@
                     setBuilderStatus('已恢复刷新前的记录；浏览器刷新会中断实时发现/构建，需要手动继续。', 'warning');
                     if (state.teamConfig) {
                         setPreviewStatus(
-                            statusSnapshot.previewStatusText || '已恢复构建结果，仍可下载 ZIP 或导入 TeamClaw',
+                            statusSnapshot.previewStatusText || '已恢复构建结果，仍可下载 ZIP 或导入 Wecli',
                             statusSnapshot.previewStatusTone || 'success'
                         );
                     } else {
@@ -2044,8 +2044,8 @@
         }
 
         function eventDetail(event) {
-            if (window.TeamClawTinyFish && window.TeamClawTinyFish.formatTinyFishEventDetail) {
-                return window.TeamClawTinyFish.formatTinyFishEventDetail(event, { maxLength: 800 });
+            if (window.WecliTinyFish && window.WecliTinyFish.formatTinyFishEventDetail) {
+                return window.WecliTinyFish.formatTinyFishEventDetail(event, { maxLength: 800 });
             }
             return '';
         }
@@ -2204,17 +2204,17 @@
                     throw new Error(errData.error || 'Discovery failed (HTTP ' + resp.status + ')');
                 }
 
-                if (!window.TeamClawTinyFish || !window.TeamClawTinyFish.consumeJsonSseStream) {
+                if (!window.WecliTinyFish || !window.WecliTinyFish.consumeJsonSseStream) {
                     throw new Error('TinyFish live helper 未加载');
                 }
 
-                await window.TeamClawTinyFish.consumeJsonSseStream(resp, async function (event) {
-                    if (window.TeamClawTinyFish && window.TeamClawTinyFish.normalizeTinyFishEvent) {
-                        event = window.TeamClawTinyFish.normalizeTinyFishEvent(event);
+                await window.WecliTinyFish.consumeJsonSseStream(resp, async function (event) {
+                    if (window.WecliTinyFish && window.WecliTinyFish.normalizeTinyFishEvent) {
+                        event = window.WecliTinyFish.normalizeTinyFishEvent(event);
                     }
                     var type = String(event._tinyfish_type || event.type || '').toUpperCase();
-                    var label = window.TeamClawTinyFish && window.TeamClawTinyFish.getTinyFishEventLabel
-                        ? window.TeamClawTinyFish.getTinyFishEventLabel(event)
+                    var label = window.WecliTinyFish && window.WecliTinyFish.getTinyFishEventLabel
+                        ? window.WecliTinyFish.getTinyFishEventLabel(event)
                         : (type || 'EVENT');
 
                     if (type === 'STREAMING_URL') {
@@ -2222,7 +2222,7 @@
                         appendDiscoveryLog('STREAMING_URL', url, 'info');
                         return;
                     }
-                    if (window.TeamClawTinyFish && window.TeamClawTinyFish.isIgnorableHeartbeat && window.TeamClawTinyFish.isIgnorableHeartbeat(event)) {
+                    if (window.WecliTinyFish && window.WecliTinyFish.isIgnorableHeartbeat && window.WecliTinyFish.isIgnorableHeartbeat(event)) {
                         return;
                     }
                     if (type === 'STARTED') {
@@ -2463,13 +2463,13 @@
                     throw new Error(errData.error || 'HTTP ' + resp.status);
                 }
 
-                await window.TeamClawTinyFish.consumeJsonSseStream(resp, async function (event) {
-                    if (window.TeamClawTinyFish && window.TeamClawTinyFish.normalizeTinyFishEvent) {
-                        event = window.TeamClawTinyFish.normalizeTinyFishEvent(event);
+                await window.WecliTinyFish.consumeJsonSseStream(resp, async function (event) {
+                    if (window.WecliTinyFish && window.WecliTinyFish.normalizeTinyFishEvent) {
+                        event = window.WecliTinyFish.normalizeTinyFishEvent(event);
                     }
                     var type = String(event._tinyfish_type || event.type || '').toUpperCase();
-                    var label = window.TeamClawTinyFish && window.TeamClawTinyFish.getTinyFishEventLabel
-                        ? window.TeamClawTinyFish.getTinyFishEventLabel(event)
+                    var label = window.WecliTinyFish && window.WecliTinyFish.getTinyFishEventLabel
+                        ? window.WecliTinyFish.getTinyFishEventLabel(event)
                         : (type || 'EVENT');
                     if (type === 'STREAMING_URL') {
                         var url = event.streaming_url || event.url || '';
@@ -2478,7 +2478,7 @@
                         appendSessionLog(session, label, url, 'info');
                         return;
                     }
-                    if (window.TeamClawTinyFish && window.TeamClawTinyFish.isIgnorableHeartbeat && window.TeamClawTinyFish.isIgnorableHeartbeat(event)) {
+                    if (window.WecliTinyFish && window.WecliTinyFish.isIgnorableHeartbeat && window.WecliTinyFish.isIgnorableHeartbeat(event)) {
                         return;
                     }
                     if (type === 'COMPLETE') {
@@ -2842,7 +2842,7 @@
                     $('builder-import-btn').disabled = false;
                 }
                 setBuilderPill('构建完成', 'success');
-                setBuilderStatus('团队构建成功！你可以继续手动精修 Persona，然后下载 ZIP 或直接导入 TeamClaw', 'success');
+                setBuilderStatus('团队构建成功！你可以继续手动精修 Persona，然后下载 ZIP 或直接导入 Wecli', 'success');
                 setPreviewStatus('构建完成 · ' + (data.team_config.summary || {}).total_roles + ' 个角色 · Persona 可继续编辑', 'success');
             } catch (err) {
                 if (!state.selectedJobId) {
@@ -2983,7 +2983,7 @@
             setPreviewStatus('Persona 已更新，下载 ZIP / 导入团队会使用当前版本', 'success');
         }
 
-        // ── TAG_EMOJI map (matches TeamClawHub + Agency categories) ──
+        // ── TAG_EMOJI map (matches WecliHub + Agency categories) ──
         var TAG_EMOJI = {
             creative: '🎨', critical: '🔍', data: '📊', synthesis: '🎯',
             economist: '📈', lawyer: '⚖️', cost_controller: '💰',
@@ -2998,7 +2998,7 @@
 
         function getCreatorTextLayout() {
             if (typeof window === 'undefined') return null;
-            return window.TeamClawTextLayout || null;
+            return window.WecliTextLayout || null;
         }
 
         function getDagNodeLabel(node) {
@@ -3494,8 +3494,8 @@
             }
         }
 
-        // ── Import to TeamClaw ──
-        async function importToTeamClaw() {
+        // ── Import to Wecli ──
+        async function importToWecli() {
             if (!state.teamConfig) return;
             var baseName = (($('builder-team-name') || {}).value || 'team').trim();
             setPreviewStatus('正在导入...', 'running');
@@ -3524,7 +3524,7 @@
                 var uploadResp = await fetch('/teams/snapshot/upload', { method: 'POST', body: formData });
                 var uploadData = await uploadResp.json();
                 if (!uploadResp.ok) throw new Error(uploadData.error || 'Upload failed');
-                setPreviewStatus('成功导入到 TeamClaw！' + (teamName !== baseName ? '（团队名已调整为 ' + teamName + '）' : ''), 'success');
+                setPreviewStatus('成功导入到 Wecli！' + (teamName !== baseName ? '（团队名已调整为 ' + teamName + '）' : ''), 'success');
                 setBuilderPill('已导入', 'success');
                 // Show navigation dialog
                 var overlay = document.createElement('div');
@@ -3533,7 +3533,7 @@
                     '<div class="builder-modal" style="text-align:center;max-width:360px;">' +
                         '<div style="font-size:36px;margin-bottom:12px;">✅</div>' +
                         '<h3 style="margin:0 0 8px;">导入成功</h3>' +
-                        '<p class="builder-hint" style="margin-bottom:20px;">团队「' + escapeHtml(teamName) + '」已导入 TeamClaw，是否前往查看？</p>' +
+                        '<p class="builder-hint" style="margin-bottom:20px;">团队「' + escapeHtml(teamName) + '」已导入 Wecli，是否前往查看？</p>' +
                         '<div class="builder-modal-actions">' +
                             '<button class="creator-btn creator-btn-secondary" id="creator-stay-btn" type="button">留在此页</button>' +
                             '<button class="creator-btn" id="creator-goto-btn" type="button">前往团队页面 →</button>' +
@@ -4071,7 +4071,7 @@
             // Build / Download / Import
             $('builder-build-btn').addEventListener('click', buildTeam);
             $('builder-download-btn').addEventListener('click', downloadZip);
-            $('builder-import-btn').addEventListener('click', importToTeamClaw);
+            $('builder-import-btn').addEventListener('click', importToWecli);
             $('builder-persona-grid').addEventListener('input', handlePersonaInput);
             $('builder-persona-grid').addEventListener('change', handlePersonaChange);
 
@@ -4128,7 +4128,7 @@
     });
 
     window.addEventListener('storage', function (event) {
-        if (!event || (event.key !== 'lang' && event.key !== 'teamclaw_lang')) return;
+        if (!event || (event.key !== 'lang' && event.key !== 'wecli_lang')) return;
         var nextLang = readCurrentLang();
         if (nextLang === currentLang) return;
         currentLang = nextLang;

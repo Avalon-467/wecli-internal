@@ -1,4 +1,4 @@
-# TeamClaw Repository Index
+# Wecli Repository Index
 
 Use this file when an agent needs to **index the repo before reading code**. It is a task-oriented map of the main files and directories.
 
@@ -36,7 +36,7 @@ Read these first for setup or environment changes:
 | `selfskill/scripts/run.sh` | primary Linux / macOS install, configure, start flow |
 | `selfskill/scripts/run.ps1` | primary Windows install, configure, start flow |
 | `selfskill/scripts/configure.py` | `.env` initialization and configuration logic |
-| `selfskill/scripts/configure_openclaw.py` | OpenClaw detection plus TeamClaw/OpenClaw LLM sync logic |
+| `selfskill/scripts/configure_openclaw.py` | OpenClaw detection plus Wecli/OpenClaw LLM sync logic |
 | `config/.env.example` | config template and inline guidance |
 | `config/tinyfish_targets.example.json` | example TinyFish competitor target schema |
 | `scripts/setup_apikey.sh` | legacy API key helper |
@@ -51,7 +51,7 @@ If the issue is model detection or provider-specific behavior, inspect:
 
 ## Runtime Entry Points
 
-These are the main services TeamClaw runs:
+These are the main services Wecli runs:
 
 | Path | Service |
 |---|---|
@@ -255,7 +255,7 @@ When changing code, check the nearest validation surface:
 | `test/test_team_creator_zip.py` | Team Creator ZIP export tests |
 | `test/test_proxy_login_i18n.py` | frontend i18n and login proxy coverage |
 | `test/test_tinyfish_monitor.py` | TinyFish target loading, persistence, and polling tests |
-| `test/test_configure_openclaw_sync.py` | TeamClaw/OpenClaw LLM sync tests |
+| `test/test_configure_openclaw_sync.py` | Wecli/OpenClaw LLM sync tests |
 | `test/test_oasis_swarm_engine.py` | swarm scaffold / blueprint normalization tests |
 | `test/test_oasis_graph_memory.py` | GraphRAG persistence, retrieval, and ReportAgent fallback tests |
 | `test/browser/creator-smoke.spec.js` | Playwright smoke for `/creator` direct mentor/colleague generation flows |
@@ -342,7 +342,7 @@ Read:
 - `oasis/openclaw_cli.py`
 - `docs/build_team.md`
 
-### "TeamClaw and OpenClaw model settings drift"
+### "Wecli and OpenClaw model settings drift"
 
 Read:
 

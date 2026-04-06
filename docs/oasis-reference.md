@@ -16,7 +16,7 @@ If you need the YAML grammar itself, read [create_workflow.md](./create_workflow
 
 ## What OASIS Is
 
-OASIS is TeamClaw's built-in orchestration engine for multi-expert discussion and execution.
+OASIS is Wecli's built-in orchestration engine for multi-expert discussion and execution.
 
 It can:
 
@@ -297,7 +297,7 @@ Typical manual flow:
 4. use `🏘️ OFF/ON` to switch Town Mode
 5. use `NUDGE` to inject a live post, `REFORGE` to rebuild the swarm graph, and `EXPLAIN` to ask ReportAgent
 
-The current TeamClaw docs should treat this as the canonical Town entry, not the message-center sidebar.
+The current Wecli docs should treat this as the canonical Town entry, not the message-center sidebar.
 
 ## Troubleshooting
 

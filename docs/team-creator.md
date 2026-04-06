@@ -48,7 +48,7 @@ This path is the best fit when the user starts with a business scenario rather t
 
 ### 3. Build, Preview, and Export
 
-`POST /api/team-creator/build` converts the selected roles into a TeamClaw team config:
+`POST /api/team-creator/build` converts the selected roles into a Wecli team config:
 
 - `oasis_experts`
 - Team member config
@@ -61,7 +61,7 @@ The page then shows:
 - editable persona cards
 - `OASIS Workflow DAG`
 - YAML source
-- ZIP download and one-click import into TeamClaw
+- ZIP download and one-click import into Wecli
 
 `POST /api/team-creator/download` uses the same snapshot-style ZIP format as the regular Team export flow.
 
@@ -75,12 +75,12 @@ Team Creator also supports browser-native import flows for external role distill
 Both flows support:
 
 - file upload from the browser
-- local path input for files already generated on the same machine as TeamClaw
+- local path input for files already generated on the same machine as Wecli
 - direct in-app generation without touching the upstream repos:
   - `ArXiv -> mentor JSON -> import mentor`
   - `Feishu -> messages -> auto distill persona/work -> import colleague`
 
-Import uses the upstream artifact files as the source of truth. The full upstream `persona.md` / generated mentor `SKILL.md` is preserved as the final TeamClaw expert persona instead of being compressed into the short `_build_persona()` summary.
+Import uses the upstream artifact files as the source of truth. The full upstream `persona.md` / generated mentor `SKILL.md` is preserved as the final Wecli expert persona instead of being compressed into the short `_build_persona()` summary.
 
 ### 5. Python-Native Quick-Create Helpers
 
@@ -117,7 +117,7 @@ The preset expert pool uses the same bilingual data source as the message center
 
 Team Creator persists state in two places:
 
-- browser draft state: `window.sessionStorage` key `teamclaw_creator_session_v1`
+- browser draft state: `window.sessionStorage` key `wecli_creator_session_v1`
 - server build history: `data/team_creator_jobs.db`
 
 Relevant job APIs:

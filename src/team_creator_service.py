@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Team Creator Service — convert open-web organizational structures into TeamClaw teams.
+"""Team Creator Service — convert open-web organizational structures into Wecli teams.
 
 Three-stage pipeline:
   1. Discovery  — No TINYFISH_API_KEY: one LLM call, task → roles only (no URL list).
                   With key: LLM URL hints, then TinyFish browser if URLs empty.
   2. Extraction — Requires TinyFish to open URLs; optional LLM fallback only if TinyFish fails after a key was set.
-  3. Mapping    — AI-powered conversion to TeamClaw personas + LLM DAG enhancement + YAML workflows + ZIP snapshot
+  3. Mapping    — AI-powered conversion to Wecli personas + LLM DAG enhancement + YAML workflows + ZIP snapshot
 
 Shared by:
 - Flask REST endpoints (front.py)
@@ -362,7 +362,7 @@ EXTRACTION_GOAL_TEMPLATE = (
 )
 
 EXTRACTION_LLM_PAGE_PREAMBLE = (
-    "You are helping TeamClaw Team Creator extract organizational roles for a multi-agent workflow.\n"
+    "You are helping Wecli Team Creator extract organizational roles for a multi-agent workflow.\n"
     "There is no live browser; infer reasonable roles from the URL and page title only.\n"
     "Do not invent verbatim quotes from the page. If unsure, propose a small generic role set.\n\n"
     "Target:\n"
@@ -469,7 +469,7 @@ def stream_extraction(page_url: str, page_title: str = "") -> Iterator[dict[str,
 
 
 # ──────────────────────────────────────────────────────────────
-# Stage 3: Mapping — convert extracted roles to TeamClaw team
+# Stage 3: Mapping — convert extracted roles to Wecli team
 # ──────────────────────────────────────────────────────────────
 
 @dataclass
@@ -1086,7 +1086,7 @@ _SUPPORTED_CONDITION_PREFIXES = (
 )
 
 WORKFLOW_GRAPH_PROMPT = (
-    "You are designing a TeamClaw / OASIS graph-mode workflow for a multi-agent team.\n\n"
+    "You are designing a Wecli / OASIS graph-mode workflow for a multi-agent team.\n\n"
     "Task context: {task_description}\n\n"
     "Roles:\n{roles_summary}\n\n"
     "Available graph features:\n"
@@ -1159,7 +1159,7 @@ def _extract_json_payload(raw_text: str) -> dict | None:
 _TRANSLATION_CACHE: dict[tuple[str, str, str], str] = {}
 
 _TRANSLATION_PROMPT = (
-    "You are a bilingual UI localization engine for TeamClaw Team Creator.\n\n"
+    "You are a bilingual UI localization engine for Wecli Team Creator.\n\n"
     "Translate each input string into {target_language}.\n"
     "Return ONLY valid JSON with this schema:\n"
     '{{"translations": ["...", "..."]}}\n\n'
@@ -1167,7 +1167,7 @@ _TRANSLATION_PROMPT = (
     "- Preserve the number of items and their order exactly.\n"
     "- Keep URLs, emails, file paths, JSON/YAML syntax, markdown structure, emojis, code, IDs, and tags intact.\n"
     "- Keep product and brand names unchanged unless the input already contains an accepted localized form.\n"
-    "- TeamClaw, Team Creator, Team Studio, TinyFish, OpenClaw, OASIS should stay unchanged.\n"
+    "- Wecli, Team Creator, Team Studio, TinyFish, OpenClaw, OASIS should stay unchanged.\n"
     "- If a string is already in the target language or should remain as-is, return it unchanged.\n"
     "- Translate UI-facing prose naturally and concisely.\n"
     "- Do not explain anything.\n\n"
@@ -1184,7 +1184,7 @@ def translate_texts_via_llm(
     source_lang: str = "",
     context: str = "",
 ) -> list[str]:
-    """Translate a batch of UI strings using the configured TeamClaw LLM.
+    """Translate a batch of UI strings using the configured Wecli LLM.
 
     The function is best-effort: on any failure it returns the original strings
     so the frontend can still render without breaking the workflow.
@@ -2005,7 +2005,7 @@ def map_roles_to_team(
     team_name: str,
     task_description: str = "",
 ) -> dict[str, Any]:
-    """Convert extracted roles into a complete TeamClaw team configuration.
+    """Convert extracted roles into a complete Wecli team configuration.
 
     Returns dict with:
       - oasis_experts: list of persona definitions
@@ -2394,7 +2394,7 @@ def _build_workflow_yaml(
 
 
 # ──────────────────────────────────────────────────────────────
-# ZIP Assembly — produce TeamClaw-compatible snapshot
+# ZIP Assembly — produce Wecli-compatible snapshot
 # ──────────────────────────────────────────────────────────────
 
 _ARCHIVE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -2790,7 +2790,7 @@ def _mentor_source_url(mentor_json: dict[str, Any]) -> str:
 
 
 _COLLEAGUE_DISTILL_PROMPT = (
-    "You are converting Feishu/Lark chat materials into colleague-skill artifacts for TeamClaw Team Creator.\n\n"
+    "You are converting Feishu/Lark chat materials into colleague-skill artifacts for Wecli Team Creator.\n\n"
     "Return ONLY valid JSON with this schema:\n"
     '{{'
     '"persona_md": "# ...",'
@@ -2982,7 +2982,7 @@ def import_colleague_skill(
     team_name: str = "",
     task_description: str = "",
 ) -> dict[str, Any]:
-    """Import a colleague-skill output into TeamClaw's Team Creator.
+    """Import a colleague-skill output into Wecli's Team Creator.
 
     Accepts the output files from https://github.com/titanwings/colleague-skill:
       - meta.json   (parsed dict)
@@ -3023,7 +3023,7 @@ def import_colleague_skill(
         identity_parts.append(str(profile["role"]))
     identity = " ".join(identity_parts) if identity_parts else "同事"
 
-    # Create the ExtractedRole — this is the standard TeamClaw data model
+    # Create the ExtractedRole — this is the standard Wecli data model
     role = ExtractedRole(
         role_name=name,
         personality_traits=_dedupe_preserve_order(personality_traits)[:8],
@@ -3087,7 +3087,7 @@ def import_mentor_skill(
     team_name: str = "",
     task_description: str = "",
 ) -> dict[str, Any]:
-    """Import a supervisor (mentor) skill output into TeamClaw's Team Creator.
+    """Import a supervisor (mentor) skill output into Wecli's Team Creator.
 
     Accepts the output files from https://github.com/ybq22/supervisor:
       - {name}.json  (parsed dict — the mentor profile JSON)
@@ -3304,7 +3304,7 @@ def import_personal_skill(
     team_name: str = "",
     task_description: str = "",
 ) -> dict[str, Any]:
-    """Import a personal/relationship-type skill into TeamClaw's Team Creator.
+    """Import a personal/relationship-type skill into Wecli's Team Creator.
 
     Handles the family of GitHub skill repos that share the 5-layer persona format:
       - meta.json        (parsed dict)

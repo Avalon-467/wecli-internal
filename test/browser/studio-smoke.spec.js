@@ -3,8 +3,8 @@ const { test, expect } = require('@playwright/test');
 async function installMockWebSocket(page) {
   await page.addInitScript(() => {
     const sockets = [];
-    window.__teamclawSocketUrls = [];
-    window.__teamclawSocketSends = [];
+    window.__wecliSocketUrls = [];
+    window.__wecliSocketSends = [];
 
     class MockWebSocket {
       static CONNECTING = 0;
@@ -20,7 +20,7 @@ async function installMockWebSocket(page) {
         this.onerror = null;
         this.onclose = null;
         sockets.push(this);
-        window.__teamclawSocketUrls.push(url);
+        window.__wecliSocketUrls.push(url);
         setTimeout(() => {
           this.readyState = MockWebSocket.OPEN;
           if (typeof this.onopen === 'function') this.onopen({ type: 'open' });
@@ -28,7 +28,7 @@ async function installMockWebSocket(page) {
       }
 
       send(data) {
-        window.__teamclawSocketSends.push({ url: this.url, data: String(data || '') });
+        window.__wecliSocketSends.push({ url: this.url, data: String(data || '') });
       }
 
       close() {
@@ -38,7 +38,7 @@ async function installMockWebSocket(page) {
     }
 
     window.WebSocket = MockWebSocket;
-    window.__emitTeamClawSocket = (payload) => {
+    window.__emitWecliSocket = (payload) => {
       const data = JSON.stringify(payload);
       sockets.forEach((socket) => {
         if (socket.readyState === MockWebSocket.OPEN && typeof socket.onmessage === 'function') {
@@ -67,7 +67,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
     status: 'success',
     session_id: 'main-session',
     session_role: 'main',
-    workspace: '/tmp/teamclaw/main',
+    workspace: '/tmp/wecli/main',
     mode: { mode: 'execute', reason: 'Runtime panel smoke' },
     plan: {
       title: 'Execution swarm',
@@ -124,7 +124,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
     relationships: { parent_session: '', children: [] },
     memory: {
       summary: '3 entries · kairos off',
-      project_slug: 'teamclaw-main',
+      project_slug: 'wecli-main',
       entry_count: 3,
       can_dream: true,
       kairos_enabled: false,
@@ -160,7 +160,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
   const subagentRuntimeState = {
     status: 'success',
     session_id: 'subagent__coder__curie',
-    workspace: '/tmp/teamclaw/worktree/curie',
+    workspace: '/tmp/wecli/worktree/curie',
     plan: {
       title: 'Review gate',
       status: 'active',
@@ -242,7 +242,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
     },
     memory: {
       summary: '2 entries · kairos off',
-      project_slug: 'teamclaw-curie',
+      project_slug: 'wecli-curie',
       entry_count: 2,
       can_dream: true,
       kairos_enabled: false,
@@ -340,7 +340,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
       contentType: 'application/javascript',
       body: `
         window.marked = {
-          __teamclawConfigured: false,
+          __wecliConfigured: false,
           parse: (value) => value,
           setOptions() {},
         };
@@ -392,7 +392,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
           updated_at: '2026-03-31T12:00:00',
           created_at: '2026-03-31T11:55:00',
           last_result: 'Collected runtime evidence.',
-          workspace: '/tmp/teamclaw/worktree/curie',
+          workspace: '/tmp/wecli/worktree/curie',
           latest_run: { run_id: 'run-curie-1', status: 'running' },
         },
       ],
@@ -580,7 +580,7 @@ async function stubStudioNetwork(page, calls, options = {}) {
           run_command: { approval: 'manual' },
         },
         source: 'user',
-        definition_path: '/tmp/teamclaw/policy.json',
+        definition_path: '/tmp/wecli/policy.json',
       },
     });
   });
@@ -693,7 +693,7 @@ test('studio workflow tab and settings actions stay responsive', async ({ page }
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
-    localStorage.removeItem('teamclawStudioFirstVisitV2');
+    localStorage.removeItem('wecliStudioFirstVisitV2');
     localStorage.setItem('oasisTownModeEnabled', '1');
     localStorage.setItem('oasisTownWorkspaceView', 'graph');
   });
@@ -776,7 +776,7 @@ test('studio settings export button allows keyless ollama sync', async ({ page }
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
-    localStorage.removeItem('teamclawStudioFirstVisitV2');
+    localStorage.removeItem('wecliStudioFirstVisitV2');
   });
 
   await page.goto('/studio');
@@ -827,7 +827,7 @@ test('studio teambot current runtime card stays synced over bridge websocket', a
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
-    localStorage.removeItem('teamclawSessionRuntimePanelHeightV1');
+    localStorage.removeItem('wecliSessionRuntimePanelHeightV1');
   });
 
   await page.goto('/studio');
@@ -843,7 +843,7 @@ test('studio teambot current runtime card stays synced over bridge websocket', a
 
   await page.locator('#teambot-current-session button').filter({ hasText: 'Attach' }).click();
   await expect.poll(() => calls.bridgeAttach).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__teamclawSocketUrls.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__wecliSocketUrls.length)).toBe(1);
   await expect(page.locator('#teambot-current-session')).toContainText('attach=ATTACH-42');
 
   const currentSessionId = await page.locator('#teambot-current-session .teambot-current-card-caption').evaluate((el) => {
@@ -851,14 +851,14 @@ test('studio teambot current runtime card stays synced over bridge websocket', a
   });
 
   await page.evaluate(({ sessionId }) => {
-    window.__emitTeamClawSocket({
+    window.__emitWecliSocket({
       type: 'runtime_update',
       changed_session_id: sessionId,
       runtime: {
         status: 'success',
         session_id: sessionId,
         session_role: 'main',
-        workspace: '/tmp/teamclaw/main',
+        workspace: '/tmp/wecli/main',
         mode: { mode: 'execute', reason: 'Bridge live update' },
         plan: {
           title: 'Main session plan',
@@ -875,7 +875,7 @@ test('studio teambot current runtime card stays synced over bridge websocket', a
         relationships: { parent_session: '', children: [] },
         memory: {
           summary: '4 entries · kairos on · last dream just now',
-          project_slug: 'teamclaw-main',
+          project_slug: 'wecli-main',
           entry_count: 4,
           can_dream: false,
           kairos_enabled: true,
@@ -960,7 +960,7 @@ test('studio teambot runtime sidebar shows runtime state and resolves approvals'
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
-    localStorage.removeItem('teamclawSessionRuntimePanelHeightV1');
+    localStorage.removeItem('wecliSessionRuntimePanelHeightV1');
   });
 
   await page.goto('/studio');
@@ -978,11 +978,11 @@ test('studio teambot runtime sidebar shows runtime state and resolves approvals'
   await page.mouse.up();
   const runtimeHeightAfter = await runtimePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height));
   expect(runtimeHeightAfter).toBeLessThan(runtimeHeightBefore);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('teamclawSessionRuntimePanelHeightV1'))).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('wecliSessionRuntimePanelHeightV1'))).not.toBeNull();
 
   await expect(page.locator('#teambot-subagent-list')).toContainText('Curie');
   await expect(page.locator('#teambot-subagent-detail')).toContainText('Review gate');
-  await expect(page.locator('#teambot-subagent-detail')).toContainText('/tmp/teamclaw/worktree/curie');
+  await expect(page.locator('#teambot-subagent-detail')).toContainText('/tmp/wecli/worktree/curie');
   await expect(page.locator('#teambot-subagent-detail')).toContainText('Flask proxy chain');
 
   await page
@@ -1025,7 +1025,7 @@ test('studio teambot runtime surfaces recovery hints and applies workflow preset
   await page.addInitScript(() => {
     window.alert = () => {};
     window.confirm = () => true;
-    localStorage.removeItem('teamclawSessionRuntimePanelHeightV1');
+    localStorage.removeItem('wecliSessionRuntimePanelHeightV1');
   });
 
   await page.goto('/studio');
@@ -1168,7 +1168,7 @@ test('studio oasis swarm uses pretext-backed multiline labels', async ({ page })
       participants: [{ name: 'Planner', posts: 2, events: 1 }],
     });
     return {
-      ready: Boolean(window.TeamClawTextLayout && typeof window.TeamClawTextLayout.measureDisplay === 'function'),
+      ready: Boolean(window.WecliTextLayout && typeof window.WecliTextLayout.measureDisplay === 'function'),
       labelLineCount: node.labelLineCount,
       labelLines: node.labelLines,
       edgeLabels: Array.from(document.querySelectorAll('#oasis-swarm-canvas text')).map((el) => el.textContent || ''),

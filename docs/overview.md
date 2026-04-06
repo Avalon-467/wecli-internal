@@ -2,9 +2,9 @@
 
 This page holds the higher-level product information that does not need to live in `README.md` or `SKILL.md`.
 
-## What TeamClaw Is
+## What Wecli Is
 
-TeamClaw is an OpenAI-compatible AI agent system with:
+Wecli is an OpenAI-compatible AI agent system with:
 
 - a local `/v1/chat/completions` endpoint
 - a TeamBot delegated-agent runtime with profile-based subagents
@@ -26,7 +26,7 @@ A Team combines:
 - personas (expert persona prompts — special prompts that define identity, not separate agents)
 - workflows
 
-This lets TeamClaw move beyond single-agent chat into structured collaboration.
+This lets Wecli move beyond single-agent chat into structured collaboration.
 
 ### OASIS
 
@@ -59,7 +59,7 @@ OASIS is the workflow engine behind coordinated persona-driven discussions and e
 
 ### Local assistant
 
-Run TeamClaw on your own machine and use the local Web UI or the OpenAI-compatible API.
+Run Wecli on your own machine and use the local Web UI or the OpenAI-compatible API.
 
 ### Multi-persona orchestration
 
@@ -67,11 +67,11 @@ Create teams of personas and define workflows that debate, vote, summarize, or e
 
 ### AI-assisted team drafting
 
-Use Team Creator to discover public SOP pages, extract role definitions with TinyFish, and generate a draft Team plus DAG workflow before importing it into TeamClaw.
+Use Team Creator to discover public SOP pages, extract role definitions with TinyFish, and generate a draft Team plus DAG workflow before importing it into Wecli.
 
 ### Integration hub
 
-Use TeamClaw as a bridge layer for bots, external tools, or other OpenAI-compatible clients.
+Use Wecli as a bridge layer for bots, external tools, or other OpenAI-compatible clients.
 
 ## Where To Go Next
 
