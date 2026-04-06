@@ -339,6 +339,37 @@
     background: var(--bg-chat);
     z-index: 200;
   }
+
+  /* ── New message banner ── */
+  #new-msg-banner {
+    position: absolute;
+    bottom: calc(var(--input-h) + var(--bottom-inset, 0px) + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 210;
+    background: rgba(30,30,30,0.72);
+    color: #fff;
+    font-size: 13px;
+    padding: 6px 16px;
+    border-radius: 16px;
+    cursor: pointer;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+    transition: opacity 0.2s;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #new-msg-banner.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  #new-msg-banner .banner-arrow {
+    font-size: 10px;
+    opacity: 0.85;
+  }
   .chat-page .header {
     background: #ededed;
     z-index: 201;
@@ -2379,6 +2410,10 @@
     </div>
   </div>
   <div class="chat-body" id="chat-body"></div>
+  <div id="new-msg-banner" onclick="dismissNewMsgBanner()">
+    <span class="banner-arrow">▼</span>
+    <span id="new-msg-banner-text"></span>
+  </div>
   <div class="input-bar-wrap">
     <!-- Workflow selector popup (absolute positioned above input-bar-wrap) -->
     <div class="workflow-popup" id="workflow-popup">
@@ -5630,6 +5665,7 @@ async function openChat(groupId, name) {
   lastMsgId = 0;
   renderedMsgIds.clear();
   clearGroupUnread(groupId, false);
+  _hideNewMsgBanner();
 
   document.getElementById('chat-title').textContent = name;
   document.getElementById('chat-body').innerHTML = '<div style="text-align:center;padding:40px"><div class="spinner"></div></div>';
@@ -5684,13 +5720,40 @@ function renderMessages(msgs) {
   scrollToBottom();
 }
 
+let _pendingNewMsgCount = 0;
+
+function _isNearBottom() {
+  const body = document.getElementById('chat-body');
+  if (!body) return true;
+  return body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+}
+
+function _showNewMsgBanner(count) {
+  const banner = document.getElementById('new-msg-banner');
+  const text = document.getElementById('new-msg-banner-text');
+  if (!banner || !text) return;
+  text.textContent = count + ' 条新消息';
+  banner.classList.add('visible');
+}
+
+function _hideNewMsgBanner() {
+  const banner = document.getElementById('new-msg-banner');
+  if (banner) banner.classList.remove('visible');
+  _pendingNewMsgCount = 0;
+}
+
+function dismissNewMsgBanner() {
+  _hideNewMsgBanner();
+  scrollToBottom();
+}
+
 function appendMessages(msgs) {
   if (!msgs.length) return;
   const body = document.getElementById('chat-body');
   // Remove empty hint if present
   const hint = body.querySelector('.refresh-hint');
   if (hint) hint.remove();
-  
+
   const appended = [];
   msgs.forEach(m => {
     // 去重：跳过已经渲染过的消息
@@ -5704,7 +5767,13 @@ function appendMessages(msgs) {
   if (!appended.length) return;
   updateLastMsgId(appended);
   updateCurrentGroupSnapshotFromMessages(currentGroupId, appended);
-  scrollToBottom();
+
+  if (_isNearBottom()) {
+    scrollToBottom();
+  } else {
+    _pendingNewMsgCount += appended.length;
+    _showNewMsgBanner(_pendingNewMsgCount);
+  }
 }
 
 function updateLastMsgId(msgs) {
@@ -10919,6 +10988,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.documentElement.lang = _currentLang === 'zh' ? 'zh-CN' : 'en';
   document.title = t('page_title');
   applyLangToDOM();
+
+  // Hide new-msg banner when user scrolls to bottom manually
+  document.getElementById('chat-body').addEventListener('scroll', () => {
+    if (_isNearBottom()) _hideNewMsgBanner();
+  }, { passive: true });
 
   const _boot = { timer: null, visible: false, startTime: 0, DELAY: 300, MIN_VISIBLE: 400 };
   function showBootLoading(text) {
