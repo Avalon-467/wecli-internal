@@ -67,7 +67,7 @@ _PROVIDER_ALIASES: dict[str, str] = {
     "deepseek": "deepseek",
     "ollama": "ollama",
     "antigravity": "openai",  # Antigravity reverse-proxy → OpenAI-compatible
-    "minimax": "minimax",    # MiniMax API → OpenAI-compatible (handled as its own provider)
+    "minimax": "minimax",    # MiniMax chat → Anthropic-compatible API (separate branch in create_chat_model)
 }
 
 _BASE_URL_PROVIDER_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -99,7 +99,7 @@ _AUDIO_DEFAULTS: dict[str, dict[str, str]] = {
         "tts_voice": "",
         "stt_model": "",
     },
-    # MiniMax is OpenAI-compatible, so reuse OpenAI audio defaults.
+    # MiniMax chat uses Anthropic-compatible API; reuse OpenAI-style names as generic audio defaults.
     "minimax": {
         "tts_model": "gpt-4o-mini-tts",
         "tts_voice": "alloy",
@@ -366,12 +366,11 @@ def create_chat_model(
         return ChatDeepSeek(**kwargs)
 
     if provider == "minimax":
-        from langchain_openai import ChatOpenAI
+        from langchain_anthropic import ChatAnthropic
 
-        minimax_base = _normalize_openai_base_url(base_url)
+        anthropic_base = _normalize_minimax_base_url(base_url)
         kwargs = {
             "model": model,
-            "base_url": minimax_base,
             "api_key": api_key,
             "max_tokens": max_tokens,
             "timeout": timeout,
@@ -379,7 +378,9 @@ def create_chat_model(
         }
         if supports_temp:
             kwargs["temperature"] = temperature
-        return ChatOpenAI(**kwargs)
+        if anthropic_base:
+            kwargs["base_url"] = anthropic_base
+        return ChatAnthropic(**kwargs)
 
     from langchain_openai import ChatOpenAI
 
