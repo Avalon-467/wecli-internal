@@ -12,6 +12,17 @@
     if (lang === 'en') document.title = 'Agent Message Center';
   })();
 </script>
+<!-- PWA / iOS Add-to-Home-Screen support -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="消息中心">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ededed">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="https://img.icons8.com/fluency/180/robot-2.png">
+<link rel="apple-touch-icon" sizes="152x152" href="https://img.icons8.com/fluency/152/robot-2.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://img.icons8.com/fluency/180/robot-2.png">
 <link rel="icon" href="https://img.icons8.com/fluency/32/robot-2.png" type="image/png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
@@ -338,6 +349,46 @@
   .chat-page {
     background: var(--bg-chat);
     z-index: 200;
+  }
+  /* ── Swipe-back edge indicator (fullscreen gesture) ── */
+  .swipe-back-indicator {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 20px;
+    z-index: 210;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+  }
+  .swipe-back-arrow {
+    width: 28px; height: 28px;
+    margin-left: -14px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.08);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0;
+    transition: opacity .15s, transform .15s;
+    transform: scale(0.6);
+  }
+  .swipe-back-arrow.visible {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .swipe-back-arrow svg {
+    width: 16px; height: 16px;
+    fill: none; stroke: #333; stroke-width: 2.5; stroke-linecap: round;
+  }
+  /* Dim overlay behind page during swipe-back */
+  .swipe-back-dim {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.15);
+    z-index: 199;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .28s;
+  }
+  .swipe-back-dim.active {
+    opacity: 1;
   }
 
   /* ── New message banner ── */
@@ -2526,7 +2577,13 @@
 </div>
 
 <!-- ═══ Chat Page (slides in from right, covers entire app) ═══ -->
+<div id="swipe-back-dim" class="swipe-back-dim"></div>
 <div id="chat-page" class="sub-page chat-page offscreen">
+  <div class="swipe-back-indicator" id="swipe-back-indicator">
+    <div class="swipe-back-arrow" id="swipe-back-arrow">
+      <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    </div>
+  </div>
   <div class="header">
     <button class="header-back-btn" onclick="goBack()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -5045,6 +5102,115 @@ document.addEventListener('touchstart', e => {
     swipeClose(_swipeActiveWrapper);
   }
 }, {passive: true});
+
+// ══════════════════════════════════════════════════════════
+// Swipe-back gesture (fullscreen navigation)
+// ══════════════════════════════════════════════════════════
+(function() {
+  const EDGE_WIDTH = 24;          // px from left edge to trigger
+  const BACK_THRESHOLD = 0.30;    // 30% of screen width to commit
+  const BACK_SLOP = 10;           // min movement before committing direction
+  const BACK_RATIO = 1.5;         // dx must dominate dy
+
+  const chatPage = document.getElementById('chat-page');
+  const dim = document.getElementById('swipe-back-dim');
+  const arrow = document.getElementById('swipe-back-arrow');
+
+  let active = false, committed = false;
+  let sx = 0, sy = 0, dx = 0;
+  let vw = window.innerWidth;
+
+  window.addEventListener('resize', () => { vw = window.innerWidth; });
+
+  chatPage.addEventListener('touchstart', e => {
+    if (chatPage.classList.contains('offscreen')) return;
+    const t = e.touches[0];
+    // Only trigger from the left edge
+    if (t.clientX > EDGE_WIDTH) return;
+    active = true;
+    committed = false;
+    sx = t.clientX;
+    sy = t.clientY;
+    dx = 0;
+    chatPage.style.transition = 'none';
+  }, {passive: true});
+
+  chatPage.addEventListener('touchmove', e => {
+    if (!active) return;
+    const t = e.touches[0];
+    dx = t.clientX - sx;
+    const dy = t.clientY - sy;
+
+    if (!committed) {
+      if (Math.abs(dx) < BACK_SLOP && Math.abs(dy) < BACK_SLOP) return;
+      if (dx <= 0 || Math.abs(dx) < Math.abs(dy) * BACK_RATIO) {
+        active = false;
+        return;
+      }
+      committed = true;
+      chatPage.style.willChange = 'transform';
+      dim.classList.add('active');
+    }
+
+    // Clamp to [0, vw]
+    const offset = Math.max(0, Math.min(dx, vw));
+    chatPage.style.transform = `translateX(${offset}px)`;
+    // Dim overlay fades as page slides
+    dim.style.opacity = String(Math.max(0, 1 - offset / vw) * 0.15);
+    // Arrow indicator
+    const progress = offset / (vw * BACK_THRESHOLD);
+    if (progress > 0.3) {
+      arrow.classList.add('visible');
+      arrow.style.marginLeft = Math.min(offset * 0.3, 20) + 'px';
+    } else {
+      arrow.classList.remove('visible');
+    }
+    e.preventDefault();
+  }, {passive: false});
+
+  function endSwipe() {
+    if (!active && !committed) return;
+    const wasCommitted = committed;
+    active = false;
+    committed = false;
+
+    if (!wasCommitted) return;
+
+    chatPage.style.willChange = '';
+    arrow.classList.remove('visible');
+    arrow.style.marginLeft = '';
+
+    if (dx > vw * BACK_THRESHOLD) {
+      // Complete the back transition
+      chatPage.style.transition = 'transform .22s cubic-bezier(.4,0,.2,1)';
+      chatPage.style.transform = `translateX(${vw}px)`;
+      dim.style.transition = 'opacity .22s';
+      dim.style.opacity = '0';
+      setTimeout(() => {
+        chatPage.style.transition = '';
+        chatPage.style.transform = '';
+        dim.classList.remove('active');
+        dim.style.transition = '';
+        dim.style.opacity = '';
+        goBack();
+      }, 230);
+    } else {
+      // Snap back
+      chatPage.style.transition = 'transform .22s cubic-bezier(.4,0,.2,1)';
+      chatPage.style.transform = 'translateX(0)';
+      dim.style.transition = 'opacity .22s';
+      dim.style.opacity = '';
+      setTimeout(() => {
+        chatPage.style.transition = '';
+        dim.classList.remove('active');
+        dim.style.transition = '';
+      }, 230);
+    }
+  }
+
+  chatPage.addEventListener('touchend', endSwipe, {passive: true});
+  chatPage.addEventListener('touchcancel', endSwipe, {passive: true});
+})();
 
 function swipeTogglePin(gid) {
   let pinned = JSON.parse(localStorage.getItem('teamclaw_pinned_groups') || '[]');
@@ -11652,6 +11818,11 @@ window.location.href = '/studio?redirect=group_chat&tab=group';
 }
 
 // ── Init ──
+// Register Service Worker for PWA support
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   document.documentElement.lang = _currentLang === 'zh' ? 'zh-CN' : 'en';
   document.title = t('page_title');
