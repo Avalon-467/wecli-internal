@@ -366,11 +366,12 @@ def create_chat_model(
         return ChatDeepSeek(**kwargs)
 
     if provider == "minimax":
-        from langchain_anthropic import ChatAnthropic
+        from langchain_openai import ChatOpenAI
 
-        anthropic_base = _normalize_minimax_base_url(base_url)
+        minimax_base = _normalize_openai_base_url(base_url)
         kwargs = {
             "model": model,
+            "base_url": minimax_base,
             "api_key": api_key,
             "max_tokens": max_tokens,
             "timeout": timeout,
@@ -378,9 +379,7 @@ def create_chat_model(
         }
         if supports_temp:
             kwargs["temperature"] = temperature
-        if anthropic_base:
-            kwargs["base_url"] = anthropic_base
-        return ChatAnthropic(**kwargs)
+        return ChatOpenAI(**kwargs)
 
     from langchain_openai import ChatOpenAI
 
