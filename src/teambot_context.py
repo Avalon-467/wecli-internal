@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ DEFAULT_USER_INPUT_ITEM_LIMIT = 1400
 DEFAULT_CONTEXT_TOKEN_BUDGET = 12000
 DEFAULT_RECENT_MESSAGE_COUNT = 10
 DEFAULT_MAX_HISTORY_MESSAGES = 28
+_ARTIFACTS_ENV = "TEAMBOT_RUNTIME_ARTIFACTS_ENABLED"
 
 
 def approximate_token_count(text: str) -> int:
@@ -80,6 +82,11 @@ def _store_runtime_text(
     return path
 
 
+def _runtime_artifacts_enabled() -> bool:
+    raw = os.getenv(_ARTIFACTS_ENV, "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
+
+
 def budget_user_messages(
     *,
     user_id: str,
@@ -102,29 +109,32 @@ def budget_user_messages(
             budgeted.append(message)
             continue
 
-        stored_path = _store_runtime_text(
-            user_id=user_id,
-            session_id=session_id,
-            bucket="teambot_user_inputs",
-            prefix=f"user-{index + 1}",
-            content=raw_text,
-        )
         excerpt = _trim_text(raw_text, min(item_char_limit, 700))
-        create_runtime_artifact(
-            user_id=user_id,
-            session_id=session_id,
-            kind="user_input",
-            title=f"user_message_{index + 1}",
-            path=str(stored_path),
-            summary=_trim_text(raw_text, 220),
-            metadata={"message_index": index},
-        )
+        stored_path: str | None = None
+        if _runtime_artifacts_enabled():
+            path_obj = _store_runtime_text(
+                user_id=user_id,
+                session_id=session_id,
+                bucket="teambot_user_inputs",
+                prefix=f"user-{index + 1}",
+                content=raw_text,
+            )
+            stored_path = str(path_obj)
+            create_runtime_artifact(
+                user_id=user_id,
+                session_id=session_id,
+                kind="user_input",
+                title=f"user_message_{index + 1}",
+                path=stored_path,
+                summary=_trim_text(raw_text, 220),
+                metadata={"message_index": index},
+            )
         budgeted.append(
             HumanMessage(
                 content=(
                     "[User input budgeted]\n"
-                    f"saved_to={stored_path}\n\n"
-                    f"{excerpt}"
+                    + (f"saved_to={stored_path}\n\n" if stored_path else "")
+                    + f"{excerpt}"
                 )
             )
         )
@@ -156,28 +166,31 @@ def budget_tool_messages(
 
         tool_name = getattr(message, "name", "") or "tool"
         tool_call_id = getattr(message, "tool_call_id", "")
-        stored_path = _store_runtime_text(
-            user_id=user_id,
-            session_id=session_id,
-            bucket="teambot_tool_results",
-            prefix=f"{tool_name}-{tool_call_id or 'result'}",
-            content=raw_text,
-        )
         excerpt = _trim_text(raw_text, min(item_char_limit, 600))
-        create_runtime_artifact(
-            user_id=user_id,
-            session_id=session_id,
-            kind="tool_result",
-            title=tool_name,
-            path=str(stored_path),
-            summary=_trim_text(raw_text, 220),
-            metadata={"tool_call_id": tool_call_id},
-        )
+        stored_path: str | None = None
+        if _runtime_artifacts_enabled():
+            path_obj = _store_runtime_text(
+                user_id=user_id,
+                session_id=session_id,
+                bucket="teambot_tool_results",
+                prefix=f"{tool_name}-{tool_call_id or 'result'}",
+                content=raw_text,
+            )
+            stored_path = str(path_obj)
+            create_runtime_artifact(
+                user_id=user_id,
+                session_id=session_id,
+                kind="tool_result",
+                title=tool_name,
+                path=stored_path,
+                summary=_trim_text(raw_text, 220),
+                metadata={"tool_call_id": tool_call_id},
+            )
         replacement = (
             f"[Tool result budgeted]\n"
             f"tool={tool_name}\n"
-            f"saved_to={stored_path}\n\n"
-            f"{excerpt}"
+            + (f"saved_to={stored_path}\n\n" if stored_path else "")
+            + f"{excerpt}"
         )
         budgeted.append(
             ToolMessage(
@@ -232,7 +245,7 @@ def compact_history_messages(
     for message in older[-max(4, max_messages):]:
         summary_lines.append(_message_summary_line(message))
     summary_text = "\n".join(summary_lines)
-    if user_id and session_id:
+    if user_id and session_id and _runtime_artifacts_enabled():
         stored_path = _store_runtime_text(
             user_id=user_id,
             session_id=session_id,
