@@ -12,7 +12,6 @@ from typing import Annotated, TypedDict, Optional
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 # Model related
 from langchain_openai import ChatOpenAI
@@ -850,16 +849,9 @@ class TeamAgent:
     # ------------------------------------------------------------------
     async def startup(self):
         """Initialize MCP client, load tools, build LangGraph workflow."""
-        # 1. Open checkpoint DB (SQLite or PostgreSQL based on env)
-        db_url = os.getenv("CHECKPOINT_DATABASE_URL", "").strip()
-        if db_url:
-            # Use PostgreSQL for high-concurrency production
-            self._memory = AsyncPostgresSaver.from_conn_string(db_url)
-            self._memory_ctx = None  # PostgreSQL saver doesn't need context manager
-        else:
-            # Fallback to SQLite
-            self._memory_ctx = AsyncSqliteSaver.from_conn_string(self._db_path)
-            self._memory = await self._memory_ctx.__aenter__()
+        # 1. Open checkpoint DB
+        self._memory_ctx = AsyncSqliteSaver.from_conn_string(self._db_path)
+        self._memory = await self._memory_ctx.__aenter__()
 
         # 2. Start MCP servers
         python_command = sys.executable
