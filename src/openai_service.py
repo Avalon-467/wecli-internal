@@ -253,7 +253,7 @@ class OpenAIChatService:
             async with ctx.thread_lock:
                 self.agent.set_thread_busy_source(ctx.thread_id, "user")
                 try:
-                    result = await self.agent.agent_app.ainvoke(ctx.user_input, ctx.config)
+                    result = await self.agent.agent_app.ainvoke(ctx.user_input, ctx.config, durability="exit")
                     await self.agent.purge_checkpoints(ctx.thread_id)
                     return result
                 finally:
@@ -299,7 +299,7 @@ class OpenAIChatService:
                 try:
                     await queue.put(self.make_openai_chunk("", model=ctx.model_name, completion_id=completion_id))
 
-                    async for event in self.agent.agent_app.astream_events(ctx.user_input, ctx.config, version="v2"):
+                    async for event in self.agent.agent_app.astream_events(ctx.user_input, ctx.config, version="v2", durability="exit"):
                         kind = event.get("event", "")
                         ev_name = event.get("name", "")
 
