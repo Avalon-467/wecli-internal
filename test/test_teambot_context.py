@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -19,21 +20,22 @@ from teambot_context import budget_tool_messages, compact_history_messages
 class TeamBotContextTests(unittest.TestCase):
     def test_budget_tool_messages_replaces_large_payload_with_reference(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            with patch.object(teambot_context, "USER_FILES_DIR", Path(tmpdir)):
-                messages = [
-                    ToolMessage(content="x" * 5000, tool_call_id="call-1", name="read_file"),
-                ]
-                budgeted = budget_tool_messages(
-                    user_id="alice",
-                    session_id="session-1",
-                    messages=messages,
-                    total_char_budget=100,
-                    item_char_limit=80,
-                )
-                self.assertEqual(len(budgeted), 1)
-                text = budgeted[0].content
-                self.assertIn("[Tool result budgeted]", text)
-                self.assertIn("saved_to=", text)
+            with patch.dict(os.environ, {"TEAMBOT_RUNTIME_ARTIFACTS_ENABLED": "1"}):
+                with patch.object(teambot_context, "USER_FILES_DIR", Path(tmpdir)):
+                    messages = [
+                        ToolMessage(content="x" * 5000, tool_call_id="call-1", name="read_file"),
+                    ]
+                    budgeted = budget_tool_messages(
+                        user_id="alice",
+                        session_id="session-1",
+                        messages=messages,
+                        total_char_budget=100,
+                        item_char_limit=80,
+                    )
+                    self.assertEqual(len(budgeted), 1)
+                    text = budgeted[0].content
+                    self.assertIn("[Tool result budgeted]", text)
+                    self.assertIn("saved_to=", text)
 
     def test_compact_history_messages_inserts_summary_and_keeps_recent(self):
         messages = [HumanMessage(content=f"message-{index} " * 20) for index in range(20)]

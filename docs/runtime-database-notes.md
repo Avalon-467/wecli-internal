@@ -64,8 +64,8 @@ Common `kind` values currently observed:
 Environment variable:
 
 - `TEAMBOT_RUNTIME_ARTIFACTS_ENABLED`
-  - Default: enabled (`1`)
-  - Set to `0` / `false` / `off` / `no` to disable:
+  - Default: disabled (`0`)
+  - Set to `1` / `true` / `on` / `yes` (or any value other than `0` / `false` / `off` / `no`) to enable:
     - writing runtime text files for budgeted user/tool/compaction content
     - inserting `teambot_runtime_artifacts` rows for these events
 

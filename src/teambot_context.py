@@ -83,7 +83,7 @@ def _store_runtime_text(
 
 
 def _runtime_artifacts_enabled() -> bool:
-    raw = os.getenv(_ARTIFACTS_ENV, "1").strip().lower()
+    raw = os.getenv(_ARTIFACTS_ENV, "0").strip().lower()
     return raw not in {"0", "false", "off", "no"}
 
 
