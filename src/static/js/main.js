@@ -10691,7 +10691,7 @@ async function uploadTeam(input) {
 }
 
 // ── Import team dropdown & Hub import ──
-const TEAM_HUB_URL = 'https://weclihub.com';
+const TEAM_HUB_URL = 'https://wecli.net';
 
 function toggleImportDropdown() {
     const dd = document.getElementById('import-dropdown');

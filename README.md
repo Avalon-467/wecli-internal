@@ -85,13 +85,13 @@ For the full install guide (OpenClaw, Antigravity, MiniMax, WSL, manual CLI conf
 | **Bots** | Telegram and QQ integrations |
 | **Automation** | Scheduled tasks and long-running workflow execution |
 | **TinyFish monitor** | Crawl competitor pricing pages, store snapshots, detect price changes |
-| **Flow distribution** | Use [WecliHub](https://weclihub.com) to browse, distribute, and share flows |
+| **Flow distribution** | Use [WecliHub](https://wecli.net) to browse, distribute, and share flows |
 | **Remote access** | Cloudflare Tunnel plus login-token / password flows |
 | **Import / export** | Share or restore Teams and related assets |
 
 ## Flow Distribution Platform
 
-**[WecliHub](https://weclihub.com)** is the companion flow distribution platform:
+**[WecliHub](https://wecli.net)** is the companion flow distribution platform:
 
 - Browse published Wecli flows
 - Distribute reusable workflows to other users

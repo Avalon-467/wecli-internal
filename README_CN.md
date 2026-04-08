@@ -89,13 +89,13 @@ powershell -ExecutionPolicy Bypass -File .\selfskill\scripts\run.ps1 start
 | **Bot 集成** | Telegram / QQ |
 | **自动化** | 定时任务、长流程工作流执行 |
 | **TinyFish 竞品监控** | 抓取竞品页面、保存快照并检测变化 |
-| **Flow 分发平台** | 通过 [WecliHub](https://weclihub.com) 浏览和分享 |
+| **Flow 分发平台** | 通过 [WecliHub](https://wecli.net) 浏览和分享 |
 | **远程访问** | Cloudflare Tunnel + token / 密码登录 |
 | **导入导出** | 分享和恢复 Team 及相关资源 |
 
 ## Flow 分发平台
 
-**[WecliHub](https://weclihub.com)** 是配套的 Flow 分发平台：浏览、分发和分享 Wecli Flows。
+**[WecliHub](https://wecli.net)** 是配套的 Flow 分发平台：浏览、分发和分享 Wecli Flows。
 
 ## 典型使用场景
 
