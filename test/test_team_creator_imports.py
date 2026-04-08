@@ -17,7 +17,7 @@ import skill_import_tools
 import team_creator_service as svc
 
 
-class TeamCreatorImportTests(unittest.TestCase):
+class WecliCreatorImportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         front.app.config.update(TESTING=True)

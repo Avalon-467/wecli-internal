@@ -8,7 +8,7 @@ $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-WecliUtf8
 $python = Ensure-VenvPython -ProjectRoot $projectRoot
 $envPath = Join-Path $projectRoot "config\.env"
-$env:TEAMBOT_HEADLESS = "1"
+$env:WEBOT_HEADLESS = "1"
 
 if (-not (Test-Path $envPath)) {
     throw "config/.env is missing. Run selfskill\scripts\run.ps1 configure --init first."

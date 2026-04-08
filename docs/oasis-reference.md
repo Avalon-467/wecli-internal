@@ -278,11 +278,11 @@ The response contains:
 - `confidence`: `low|medium|high`
 - `evidence`: node / edge / memory excerpts used for the answer
 
-## Team Studio Town Mode
+## WeCli Studio Town Mode
 
 The primary UI entry is the right OASIS sidebar inside `GET /studio`.
 
-Default first-entry behavior for Team Studio:
+Default first-entry behavior for WeCli Studio:
 
 - active page tab: `Chat`
 - right OASIS sidebar: collapsed
@@ -291,7 +291,7 @@ Default first-entry behavior for Team Studio:
 
 Typical manual flow:
 
-1. open Team Studio
+1. open WeCli Studio
 2. expand the right `🏘️ OASIS Town` sidebar
 3. open or create a topic
 4. use `🏘️ OFF/ON` to switch Town Mode

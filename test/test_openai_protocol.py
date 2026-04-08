@@ -129,7 +129,7 @@ class OpenAIProtocolHelperTests(unittest.TestCase):
     def test_list_models_payload_matches_openai_shape(self):
         payload = self.helper.list_models_payload()
         self.assertEqual(payload["object"], "list")
-        self.assertEqual(payload["data"][0]["id"], "teambot")
+        self.assertEqual(payload["data"][0]["id"], "webot")
         self.assertEqual(payload["data"][0]["object"], "model")
 
 

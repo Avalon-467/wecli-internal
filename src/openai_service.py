@@ -116,7 +116,7 @@ class OpenAIChatService:
     def make_openai_response(
         self,
         content: str,
-        model: str = "teambot",
+        model: str = "webot",
         finish_reason: str = "stop",
         tool_calls: list[dict] | None = None,
     ) -> dict:
@@ -130,7 +130,7 @@ class OpenAIChatService:
     def make_openai_chunk(
         self,
         content: str = "",
-        model: str = "teambot",
+        model: str = "webot",
         finish_reason: str | None = None,
         completion_id: str = "",
         meta: dict | None = None,
@@ -463,7 +463,7 @@ class OpenAIChatService:
         if req.llm_override:
             user_input["llm_override"] = req.llm_override
 
-        model_name = req.model or "teambot"
+        model_name = req.model or "webot"
         thread_lock = await self.agent.get_thread_lock(thread_id)
         ctx = OpenAIExecutionContext(
             user_id=user_id,

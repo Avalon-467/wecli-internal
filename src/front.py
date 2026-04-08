@@ -20,7 +20,7 @@ from llm_factory import infer_provider
 from front_group_routes import register_group_routes
 from front_oasis_routes import register_oasis_routes
 from front_session_routes import register_session_routes
-from front_teambot_routes import register_teambot_routes
+from front_webot_routes import register_webot_routes
 from tinyfish_monitor_service import (
     DEFAULT_BASE_URL as TINYFISH_DEFAULT_BASE_URL,
     DEFAULT_DB_PATH as TINYFISH_DEFAULT_DB_PATH,
@@ -197,7 +197,7 @@ register_session_routes(
     local_session_status_url=LOCAL_SESSION_STATUS_URL,
     local_delete_session_url=LOCAL_DELETE_SESSION_URL,
 )
-register_teambot_routes(
+register_webot_routes(
     app,
     port_agent=PORT_AGENT,
     internal_token=INTERNAL_TOKEN,
@@ -786,12 +786,12 @@ def tinyfish_site_latest(site_key):
 
 @app.route("/creator")
 def creator():
-    """Team Creator page with TinyFish Live Crawl integration."""
+    """WeCli Creator page with TinyFish Live Crawl integration."""
     return render_template("creator.html")
 
 
 # ──────────────────────────────────────────────────────────────
-# Team Creator API — three-stage pipeline
+# WeCli Creator API — three-stage pipeline
 # ──────────────────────────────────────────────────────────────
 
 @app.route("/api/team-creator/discover", methods=["POST"])
@@ -984,7 +984,7 @@ def team_creator_smart_select():
 
 @app.route("/api/team-creator/translate", methods=["POST"])
 def team_creator_translate():
-    """Translate Team Creator dynamic UI text into the requested language."""
+    """Translate WeCli Creator dynamic UI text into the requested language."""
     body = request.get_json(silent=True) or {}
     texts = body.get("texts")
     target_lang = str(body.get("target_lang") or "").strip().lower()
@@ -1013,7 +1013,7 @@ def team_creator_presets():
     """Return available preset expert tags for matching UI.
 
     Now returns richer data including category, description, name_zh
-    to support the new expert pool browser in Team Creator.
+    to support the new expert pool browser in WeCli Creator.
     Note: The primary frontend now uses /proxy_visual/experts directly.
     This endpoint remains for backward compatibility and lightweight usage.
     """
@@ -1104,7 +1104,7 @@ def _load_mentor_import_from_paths(
 
 @app.route("/api/team-creator/import-colleague", methods=["POST"])
 def team_creator_import_colleague():
-    """Import a colleague-skill output (meta.json + persona.md + work.md) into Team Creator.
+    """Import a colleague-skill output (meta.json + persona.md + work.md) into WeCli Creator.
 
     Accepts JSON body:
       - meta_json: dict (parsed meta.json content)
@@ -1191,7 +1191,7 @@ def team_creator_import_colleague():
 
 @app.route("/api/team-creator/import-mentor", methods=["POST"])
 def team_creator_import_mentor():
-    """Import a supervisor/mentor skill output ({name}.json + SKILL.md) into Team Creator.
+    """Import a supervisor/mentor skill output ({name}.json + SKILL.md) into WeCli Creator.
 
     Accepts JSON body:
       - mentor_json: dict (parsed {name}.json content)
@@ -1262,7 +1262,7 @@ def team_creator_import_mentor():
 
 @app.route("/api/team-creator/import-personal", methods=["POST"])
 def team_creator_import_personal():
-    """Import a personal/relationship-type skill into Team Creator.
+    """Import a personal/relationship-type skill into WeCli Creator.
 
     Handles ex-skill (前任), crush-skill, yourself-skill, pig-skill (群友), etc.
     All share the same format: meta.json + persona.md + memory.md / self.md
@@ -1493,7 +1493,7 @@ def team_creator_feishu_collect():
             result["team_config"] = team_config
             result["summary"] = team_config.get("summary")
             result["auto_imported"] = True
-            result["hint"] = "Collected, distilled, and imported into Team Creator"
+            result["hint"] = "Collected, distilled, and imported into WeCli Creator"
 
         return jsonify(result)
 
@@ -1521,7 +1521,7 @@ def team_creator_job_status(job_id):
 
 @app.route("/studio")
 def studio():
-    """Team Studio 页面"""
+    """WeCli Studio 页面"""
     return render_template("index.html")
 
 
@@ -1543,7 +1543,7 @@ def manifest():
     manifest_data = {
         "name": "Wecli",
         "short_name": "Wecli",
-        "description": "TeamBot AI Agent - Intelligent Control Assistant",
+        "description": "WeBot AI Agent - Intelligent Control Assistant",
         "start_url": "/mobile_group_chat",
         "scope": "/",
         "display": "standalone",
@@ -3376,7 +3376,7 @@ def proxy_visual_agent_generate_yaml():
             "Authorization": f"Bearer {INTERNAL_TOKEN}:{user_id}",
         }
         payload = {
-            "model": "teambot",
+            "model": "webot",
             "messages": [
                 {"role": "system", "content": (
                     "You are a YAML schedule generator for the OASIS expert orchestration engine. "

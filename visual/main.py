@@ -892,7 +892,7 @@ def agent_generate_yaml():
         headers["Authorization"] = f"Bearer {username}:{password}"
 
         payload = {
-            "model": "teambot",
+            "model": "webot",
             "messages": [
                 {
                     "role": "system",

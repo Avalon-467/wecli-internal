@@ -2853,7 +2853,7 @@
         <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
         <textarea id="contacts-hub-curl-input" placeholder="curl -L 'https://wecli.net/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
         <div style="display:flex;gap:8px;margin-top:8px;">
-          <button onclick="openTeamHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+          <button onclick="openWecliHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
           <button onclick="importFromHubContacts()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
         </div>
       </div>
@@ -2937,30 +2937,30 @@
   </div>
   <div class="discover-area">
     <div class="discover-section">
-      <div class="discover-card" onclick="openTeamStudio()">
+      <div class="discover-card" onclick="openWecliStudio()">
         <div class="discover-card-icon">🎨</div>
         <div class="discover-card-body">
-          <div class="discover-card-title" data-i18n="team_studio">Team Studio</div>
+          <div class="discover-card-title" data-i18n="team_studio">WeCli Studio</div>
           <div class="discover-card-desc" data-i18n="discover_studio_desc">管理你的 Agent、编排工作流</div>
         </div>
         <div class="discover-card-arrow">›</div>
       </div>
     </div>
     <div class="discover-section">
-      <div class="discover-card" onclick="openTeamHub()">
+      <div class="discover-card" onclick="openWecliHub()">
         <div class="discover-card-icon">🌐</div>
         <div class="discover-card-body">
-          <div class="discover-card-title" data-i18n="tab_team_hub">Team Hub</div>
+          <div class="discover-card-title" data-i18n="tab_team_hub">WeCli Hub</div>
           <div class="discover-card-desc" data-i18n="discover_hub_desc">浏览社区分享的团队配置</div>
         </div>
         <div class="discover-card-arrow">›</div>
       </div>
     </div>
     <div class="discover-section">
-      <div class="discover-card" onclick="openTeamCreator()">
+      <div class="discover-card" onclick="openWecliCreator()">
         <div class="discover-card-icon">🛠️</div>
         <div class="discover-card-body">
-          <div class="discover-card-title" data-i18n="team_creator">Team Creator</div>
+          <div class="discover-card-title" data-i18n="team_creator">WeCli Creator</div>
           <div class="discover-card-desc" data-i18n="discover_creator_desc">创建并发布新的团队页面</div>
         </div>
         <div class="discover-card-arrow">›</div>
@@ -3140,7 +3140,7 @@
           <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;" data-i18n="paste_hub_cmd">粘贴从 Hub 复制的下载命令：</div>
           <textarea id="hub-curl-input" placeholder="curl -L 'https://wecli.net/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:60px;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:monospace;background:var(--bg-card);color:var(--text);resize:none;"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button onclick="openTeamHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
+            <button onclick="openWecliHub()" style="flex:1;padding:8px;background:var(--bg-card);color:var(--primary);border:1px solid var(--primary);border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="go_to_hub">🌐 前往 Hub</button>
             <button onclick="importFromHub()" style="flex:1;padding:8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;" data-i18n="download_import">📥 下载并导入</button>
           </div>
         </div>
@@ -3360,12 +3360,12 @@ const I18N = {
     tab_chats: '对话',
     tab_contacts: '通讯录',
     tab_team: 'Team',
-    tab_team_hub: 'Team Hub',
+    tab_team_hub: 'WeCli Hub',
     tab_discover: '创造',
     header_discover: '创造',
     discover_studio_desc: '管理你的 Agent、编排工作流',
     discover_hub_desc: '浏览社区分享的团队配置',
-    team_creator: 'Team Creator',
+    team_creator: 'WeCli Creator',
     discover_creator_desc: '创建并发布新的团队页面',
     tab_profile: '个人',
 
@@ -3656,7 +3656,7 @@ const I18N = {
     expert_chat_failed: '创建专家 Agent 失败',
 
     // ── Profile ──
-    team_studio: 'Team Studio',
+    team_studio: 'WeCli Studio',
     user_profile_title: '用户画像',
     view_profile: '查看用户画像',
     profile_set: '已设置',
@@ -3945,12 +3945,12 @@ const I18N = {
     tab_chats: 'Chats',
     tab_contacts: 'Contacts',
     tab_team: 'Team',
-    tab_team_hub: 'Team Hub',
+    tab_team_hub: 'WeCli Hub',
     tab_discover: 'Discover',
     header_discover: 'Discover',
     discover_studio_desc: 'Manage Agents & orchestrate workflows',
     discover_hub_desc: 'Browse community-shared team configs',
-    team_creator: 'Team Creator',
+    team_creator: 'WeCli Creator',
     discover_creator_desc: 'Create and publish new team pages',
     tab_profile: 'Me',
 
@@ -4228,7 +4228,7 @@ const I18N = {
     expert_agent_created: '✅ Expert Agent created',
     expert_chat_failed: 'Failed to create expert Agent',
 
-    team_studio: 'Team Studio',
+    team_studio: 'WeCli Studio',
     user_profile_title: 'User Profile',
     view_profile: 'View User Profile',
     profile_set: 'Set',
@@ -7720,19 +7720,19 @@ setInterval(() => {
   }
 }, 10000);
 
-// ── Team Studio ──
+// ── WeCli Studio ──
 const TEAM_HUB_URL = 'https://wecli.net';
 
-function openTeamStudio() {
+function openWecliStudio() {
   // 当前窗口进入 Studio（与主站同一标签，便于会话/登录延续），默认打开「团队」Tab
   window.location.assign('/studio?tab=group');
 }
 
-function openTeamHub() {
+function openWecliHub() {
   window.open(TEAM_HUB_URL, '_blank');
 }
 
-function openTeamCreator() {
+function openWecliCreator() {
   window.location.assign('/creator');
 }
 
@@ -9356,7 +9356,7 @@ async function loadSubagents() {
   const body = document.getElementById('subagent-panel-body');
   body.innerHTML = `<div style="text-align:center;padding:40px;color:var(--text-hint);">${t('subagent_loading')}</div>`;
   try {
-    const data = await api('GET', '/proxy_teambot_subagents');
+    const data = await api('GET', '/proxy_webot_subagents');
     const agents = Array.isArray(data) ? data : (data.subagents || data.agents || []);
     if (!agents.length) {
       body.innerHTML = `
@@ -9394,7 +9394,7 @@ async function loadSubagents() {
 async function cancelSubagent(agentRef) {
   if (!confirm(t('subagent_cancel_confirm'))) return;
   try {
-    await api('POST', '/proxy_teambot_subagent_cancel', { agent_ref: agentRef });
+    await api('POST', '/proxy_webot_subagent_cancel', { agent_ref: agentRef });
     toast(t('subagent_cancelled'));
     setTimeout(() => loadSubagents(), 800);
   } catch (e) {
@@ -9438,7 +9438,7 @@ async function saveVoiceConfig() {
       tts_voice: document.getElementById('voice-tts-voice').value.trim(),
       stt_model: document.getElementById('voice-stt-model').value.trim(),
     };
-    await api('POST', '/proxy_teambot_voice', payload);
+    await api('POST', '/proxy_webot_voice', payload);
     toast(t('voice_saved'));
     closeVoiceConfigSheet();
   } catch (e) {
@@ -9468,7 +9468,7 @@ async function loadToolPolicy() {
   const body = document.getElementById('tool-policy-body');
   body.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-hint);">${t('tool_policy_loading')}</div>`;
   try {
-    const data = await api('GET', '/proxy_teambot_tool_policy');
+    const data = await api('GET', '/proxy_webot_tool_policy');
     _toolPolicyData = data.policy || data || {};
     renderToolPolicy(_toolPolicyData);
   } catch (e) {
@@ -9507,7 +9507,7 @@ async function saveToolPolicy() {
     toggles.forEach(tog => {
       policy[tog.dataset.tool] = tog.classList.contains('on');
     });
-    await api('POST', '/proxy_teambot_tool_policy', { policy });
+    await api('POST', '/proxy_webot_tool_policy', { policy });
     toast(t('tool_policy_saved'));
     closeToolPolicySheet();
   } catch (e) {
@@ -9537,7 +9537,7 @@ async function querySessionRuntime() {
   resultEl.innerHTML = `<div style="color:var(--text-hint);font-size:13px;">${t('session_runtime_loading')}</div>`;
   try {
     const params = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
-    const data = await api('GET', `/proxy_teambot_session_runtime${params}`);
+    const data = await api('GET', `/proxy_webot_session_runtime${params}`);
     // Render as a clean key-value table
     const rows = Object.entries(data).map(([k, v]) => {
       const val = typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v);

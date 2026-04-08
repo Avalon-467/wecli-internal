@@ -574,7 +574,7 @@ switch ($Command) {
         }
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $env:TEAMBOT_HEADLESS = "1"
+        $env:WEBOT_HEADLESS = "1"
         if ($startOpts.NoOpenclaw) {
             $env:WECLI_NO_OPENCLAW = "1"
         } else {
@@ -720,7 +720,7 @@ switch ($Command) {
         }
 
         $python = Ensure-VenvPython -ProjectRoot $projectRoot
-        $env:TEAMBOT_HEADLESS = "1"
+        $env:WEBOT_HEADLESS = "1"
         if ($startOpts.NoOpenclaw) {
             $env:WECLI_NO_OPENCLAW = "1"
         } else {

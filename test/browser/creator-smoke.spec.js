@@ -228,8 +228,8 @@ test('team creator dag uses pretext-driven sizing for long mentor names', async 
   await expect.poll(() => calls.arxiv).toBe(1);
 
   const result = await page.evaluate(() => {
-    const metrics = window.__TeamCreatorBuilder && typeof window.__TeamCreatorBuilder.getDagNodeMetrics === 'function'
-      ? window.__TeamCreatorBuilder.getDagNodeMetrics({
+    const metrics = window.__WecliCreatorBuilder && typeof window.__WecliCreatorBuilder.getDagNodeMetrics === 'function'
+      ? window.__WecliCreatorBuilder.getDagNodeMetrics({
           name: 'Professor Geoffrey Everest Hinton AlphaBetaGamma',
           tag: 'hinton-long',
         })

@@ -178,7 +178,7 @@ After installing any tool below, **restart Wecli** so the switcher bar picks it 
 
 ```bash
 acpx --help          # lists all discovered tools
-# or in browser: the switcher bar in Team Studio shows available ACP tabs
+# or in browser: the switcher bar in WeCli Studio shows available ACP tabs
 ```
 
 ### Codex (OpenAI)
@@ -426,7 +426,7 @@ Notes:
 - On Windows, default ports may be auto-remapped; always trust `config/.env` or `status`.
 - Local `127.0.0.1` access supports passwordless login; **non-localhost / HTTPS** access uses the **magic link** from `start`, `status`, `tunnel-status`, or `start-tunnel` (not `cli.py status` alone).
 - Wecli starts even without LLM configured. The setup wizard prompts on first login.
-- `chatbot/setup.py` requires an interactive terminal. In non-interactive contexts, `launcher.py` automatically skips the chatbot menu. Force with `TEAMBOT_HEADLESS=1`.
+- `chatbot/setup.py` requires an interactive terminal. In non-interactive contexts, `launcher.py` automatically skips the chatbot menu. Force with `WEBOT_HEADLESS=1`.
 
 **Mandatory for anyone guiding a user after `start`:** Reproduce or summarize the **Magic link** block (local + remote when available). Do not end the handoff with only “open localhost” if the user needs phone or HTTPS access.
 
@@ -507,7 +507,7 @@ Safety guards: `launcher.py` includes a Python version check and `run.sh` verifi
 
 **Cause**: Non-interactive terminal (agent runners, CI, piped scripts).
 
-**Fix**: Use `selfskill/scripts/run.sh start` (which backgrounds `launcher.py` correctly), or set `TEAMBOT_HEADLESS=1`.
+**Fix**: Use `selfskill/scripts/run.sh start` (which backgrounds `launcher.py` correctly), or set `WEBOT_HEADLESS=1`.
 
 ### OpenClaw Gateway Warnings
 
@@ -583,10 +583,10 @@ openclaw.cmd channels login --channel openclaw-weixin
 - [docs/index.md](./docs/index.md) — canonical task-based docs map
 - [docs/repo-index.md](./docs/repo-index.md) — codebase and file index
 - [docs/overview.md](./docs/overview.md) — product overview
-- [docs/team-creator.md](./docs/team-creator.md) — Team Creator flow
+- [docs/team-creator.md](./docs/team-creator.md) — WeCli Creator flow
 - [docs/oasis-reference.md](./docs/oasis-reference.md) — OASIS runtime and orchestration
 - [docs/runtime-reference.md](./docs/runtime-reference.md) — architecture and auth
-- [docs/teambot-agent-runtime.md](./docs/teambot-agent-runtime.md) — TeamBot subagents and profiles
+- [docs/webot-agent-runtime.md](./docs/webot-agent-runtime.md) — WeBot subagents and profiles
 - [docs/cli.md](./docs/cli.md) — CLI reference
 - [docs/build_team.md](./docs/build_team.md) — Team creation and member config
 - [docs/create_workflow.md](./docs/create_workflow.md) — workflow YAML format

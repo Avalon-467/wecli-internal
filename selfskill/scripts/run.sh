@@ -1,5 +1,5 @@
 #!/bin/bash
-# TeamBot skill 入口脚本（供外部 agent 非交互式调用）
+# WeBot skill 入口脚本（供外部 agent 非交互式调用）
 #
 # 用法:
 #   bash selfskill/scripts/run.sh start [--no-tunnel] [--no-openclaw]
@@ -423,8 +423,8 @@ case "${1:-help}" in
         stop_wecli_service_processes || true
         rm -f "$PIDFILE"
 
-        echo "🚀 启动 TeamBot (headless)..."
-        export TEAMBOT_HEADLESS=1
+        echo "🚀 启动 WeBot (headless)..."
+        export WEBOT_HEADLESS=1
         if [ "${NO_OPENCLAW:-0}" = 1 ]; then
             export WECLI_NO_OPENCLAW=1
         else
@@ -434,7 +434,7 @@ case "${1:-help}" in
         nohup python scripts/launcher.py > "$PROJECT_ROOT/logs/launcher.log" 2>&1 &
         LAUNCHER_PID=$!
         echo "$LAUNCHER_PID" > "$PIDFILE"
-        echo "✅ TeamBot 已在后台启动 (PID: $LAUNCHER_PID)"
+        echo "✅ WeBot 已在后台启动 (PID: $LAUNCHER_PID)"
         echo "   日志: $PROJECT_ROOT/logs/launcher.log"
         echo "   如果当前终端 / CI / agent runner 会在命令返回后清理子进程，请改用: bash selfskill/scripts/run.sh start-foreground"
 
@@ -536,9 +536,9 @@ case "${1:-help}" in
         stop_wecli_service_processes || true
         rm -f "$PIDFILE"
 
-        echo "🚀 前台启动 TeamBot (headless)..."
+        echo "🚀 前台启动 WeBot (headless)..."
         echo "   当前终端会持续占用；按 Ctrl+C 可停止所有服务"
-        export TEAMBOT_HEADLESS=1
+        export WEBOT_HEADLESS=1
         if [ "${NO_OPENCLAW:-0}" = 1 ]; then
             export WECLI_NO_OPENCLAW=1
         else
@@ -549,7 +549,7 @@ case "${1:-help}" in
     stop)
         if stop_wecli_service_processes; then
             rm -f "$PIDFILE"
-            echo "✅ TeamBot 已停止"
+            echo "✅ WeBot 已停止"
         else
             rm -f "$PIDFILE" 2>/dev/null || true
             echo "未找到 Wecli 进程，服务可能未运行"
@@ -567,14 +567,14 @@ case "${1:-help}" in
 
         mapfile -t SERVICE_PIDS < <(get_wecli_service_pids)
         if [ -n "$TRACKED_PID" ]; then
-            echo "✅ TeamBot 正在运行 (launcher PID: $TRACKED_PID)"
+            echo "✅ WeBot 正在运行 (launcher PID: $TRACKED_PID)"
         elif [ "${#SERVICE_PIDS[@]}" -gt 0 ]; then
             rm -f "$PIDFILE" 2>/dev/null || true
             echo "⚠️  检测到 Wecli 服务仍在运行，但 launcher PID 文件已失效"
             echo "   活跃进程: ${SERVICE_PIDS[*]}"
             echo "   这通常发生在前台启动，或由外部进程管理器接管 launcher 的场景"
         else
-            echo "❌ TeamBot 未运行"
+            echo "❌ WeBot 未运行"
             exit 1
         fi
 
@@ -973,7 +973,7 @@ case "${1:-help}" in
         ;;
 
     help|--help|-h)
-        echo "TeamBot Skill 入口"
+        echo "WeBot Skill 入口"
         echo ""
         echo "用法: bash selfskill/scripts/run.sh <command> [args]"
         echo ""

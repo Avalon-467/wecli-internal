@@ -121,46 +121,46 @@
                 <div class="text-xs text-gray-400 text-center py-4" data-i18n="loading">加载中...</div>
             </div>
             <div id="session-panel-divider" class="session-panel-divider" role="separator" aria-orientation="horizontal" title="拖动调整 Runtime 高度"></div>
-            <div id="teambot-subagent-panel" class="teambot-subagent-panel">
-                <div class="teambot-subagent-header">
+            <div id="webot-subagent-panel" class="webot-subagent-panel">
+                <div class="webot-subagent-header">
                     <div>
-                        <div class="teambot-subagent-kicker">TeamBot Runtime</div>
-                        <div class="teambot-subagent-title" data-i18n="subagents_title">🧵 Subagents</div>
+                        <div class="webot-subagent-kicker">WeBot Runtime</div>
+                        <div class="webot-subagent-title" data-i18n="subagents_title">🧵 Subagents</div>
                     </div>
-                    <button id="teambot-subagent-refresh" class="teambot-subagent-refresh" type="button" onclick="refreshSubagentPanel()" data-i18n="refresh">刷新</button>
+                    <button id="webot-subagent-refresh" class="webot-subagent-refresh" type="button" onclick="refreshSubagentPanel()" data-i18n="refresh">刷新</button>
                 </div>
-                <div id="teambot-subagent-list" class="teambot-subagent-list">
-                    <div class="teambot-subagent-empty" data-i18n="subagents_loading">加载子 Agent...</div>
+                <div id="webot-subagent-list" class="webot-subagent-list">
+                    <div class="webot-subagent-empty" data-i18n="subagents_loading">加载子 Agent...</div>
                 </div>
-                <div id="teambot-subagent-detail" class="teambot-subagent-detail" style="display:none;"></div>
-                <div id="teambot-policy-panel" class="teambot-policy-panel">
-                    <div class="teambot-policy-header">
+                <div id="webot-subagent-detail" class="webot-subagent-detail" style="display:none;"></div>
+                <div id="webot-policy-panel" class="webot-policy-panel">
+                    <div class="webot-policy-header">
                         <div>
-                            <div class="teambot-subagent-kicker">Policy</div>
-                            <div class="teambot-subagent-title" data-i18n="policy_panel_title">🛡️ Tool Policy</div>
+                            <div class="webot-subagent-kicker">Policy</div>
+                            <div class="webot-subagent-title" data-i18n="policy_panel_title">🛡️ Tool Policy</div>
                         </div>
-                        <div class="teambot-policy-actions">
-                            <button id="teambot-policy-toggle" class="teambot-subagent-refresh" type="button" onclick="toggleTeamBotPolicyEditor()" data-i18n="policy_panel_edit">编辑</button>
-                            <button id="teambot-policy-reload" class="teambot-subagent-refresh" type="button" onclick="reloadTeamBotPolicy(true)" data-i18n="refresh">刷新</button>
+                        <div class="webot-policy-actions">
+                            <button id="webot-policy-toggle" class="webot-subagent-refresh" type="button" onclick="toggleWeBotPolicyEditor()" data-i18n="policy_panel_edit">编辑</button>
+                            <button id="webot-policy-reload" class="webot-subagent-refresh" type="button" onclick="reloadWeBotPolicy(true)" data-i18n="refresh">刷新</button>
                         </div>
                     </div>
-                    <div id="teambot-policy-summary" class="teambot-policy-summary" data-i18n="policy_panel_loading">加载策略中...</div>
-                    <div id="teambot-policy-editor-wrap" class="teambot-policy-editor-wrap" style="display:none;">
-                        <div class="teambot-policy-row">
-                            <label for="teambot-policy-default-approval" class="teambot-policy-label" data-i18n="policy_default_approval">默认审批</label>
-                            <select id="teambot-policy-default-approval" class="teambot-policy-select" onchange="markTeamBotPolicyDirty()">
+                    <div id="webot-policy-summary" class="webot-policy-summary" data-i18n="policy_panel_loading">加载策略中...</div>
+                    <div id="webot-policy-editor-wrap" class="webot-policy-editor-wrap" style="display:none;">
+                        <div class="webot-policy-row">
+                            <label for="webot-policy-default-approval" class="webot-policy-label" data-i18n="policy_default_approval">默认审批</label>
+                            <select id="webot-policy-default-approval" class="webot-policy-select" onchange="markWeBotPolicyDirty()">
                                 <option value="allow">allow</option>
                                 <option value="manual">manual</option>
                                 <option value="deny">deny</option>
                             </select>
                         </div>
-                        <textarea id="teambot-policy-editor" class="teambot-policy-editor" spellcheck="false" oninput="markTeamBotPolicyDirty()" placeholder='{\n  "default_approval": "allow",\n  "tools": {}\n}'></textarea>
-                        <div id="teambot-policy-meta" class="teambot-policy-meta"></div>
-                        <div class="teambot-policy-actions teambot-policy-actions-footer">
-                            <button class="teambot-subagent-btn" type="button" onclick="formatTeamBotPolicyEditor()" data-i18n="policy_panel_format">格式化</button>
-                            <button class="teambot-subagent-btn danger" type="button" onclick="saveTeamBotPolicyEditor()" data-i18n="policy_panel_save">保存</button>
+                        <textarea id="webot-policy-editor" class="webot-policy-editor" spellcheck="false" oninput="markWeBotPolicyDirty()" placeholder='{\n  "default_approval": "allow",\n  "tools": {}\n}'></textarea>
+                        <div id="webot-policy-meta" class="webot-policy-meta"></div>
+                        <div class="webot-policy-actions webot-policy-actions-footer">
+                            <button class="webot-subagent-btn" type="button" onclick="formatWeBotPolicyEditor()" data-i18n="policy_panel_format">格式化</button>
+                            <button class="webot-subagent-btn danger" type="button" onclick="saveWeBotPolicyEditor()" data-i18n="policy_panel_save">保存</button>
                         </div>
-                        <div id="teambot-policy-status" class="teambot-policy-status"></div>
+                        <div id="webot-policy-status" class="webot-policy-status"></div>
                     </div>
                 </div>
             </div>
@@ -286,7 +286,7 @@
                         <div class="oc-switcher-row-main">
                             <div class="oc-switcher-tabs">
                                 <button class="oc-switcher-tab active" id="oc-tab-internal" onclick="ocSwitchTo('internal')" data-i18n="oc_tab_internal">
-                                    🤖 TeamBot
+                                    🤖 WeBot
                                 </button>
                                 <button class="oc-switcher-tab" id="oc-tab-openclaw" onclick="ocSwitchTo('openclaw')" data-i18n="oc_tab_openclaw">
                                     🦞 OpenClaw
@@ -314,13 +314,13 @@
                     </div>
                 </div>
 
-                <!-- TeamBot (internal) session picker: same UX as ACP row; no 「预热」 -->
+                <!-- WeBot (internal) session picker: same UX as ACP row; no 「预热」 -->
                 <div id="oc-internal-session-row" class="oc-acp-session-row oc-internal-session-row" style="display:none;">
                     <label for="oc-internal-session-pick" class="oc-acp-session-label" data-i18n="oc_acp_session_pick_label">已有会话</label>
                     <select id="oc-internal-session-pick" class="oc-acp-session-select" onchange="ocInternalOnSessionPickChange()">
                         <option value="" data-i18n="oc_acp_session_pick_none">— 选择已有会话（不选则新建）—</option>
                     </select>
-                    <button type="button" class="oc-acp-session-refresh" onclick="ocInternalSessionRefresh()" data-i18n="oc_acp_session_refresh" data-i18n-title="oc_internal_session_refresh_title" title="刷新 TeamBot 会话列表">刷新</button>
+                    <button type="button" class="oc-acp-session-refresh" onclick="ocInternalSessionRefresh()" data-i18n="oc_acp_session_refresh" data-i18n-title="oc_internal_session_refresh_title" title="刷新 WeBot 会话列表">刷新</button>
                     <span class="oc-acp-session-or" data-i18n="oc_acp_session_or_new">或新建</span>
                     <label for="oc-internal-session-name" class="oc-acp-session-label oc-acp-session-label-sub" data-i18n="oc_acp_session_label">名称</label>
                     <input type="text" id="oc-internal-session-name" class="oc-acp-session-input" maxlength="80" autocomplete="off" data-i18n-placeholder="oc_acp_session_placeholder" onblur="ocInternalOnSessionNameBlur()" placeholder="可选；留空则按左侧 Wecli 会话区分" />
@@ -329,7 +329,7 @@
                 <div id="chat-box" class="chat-container overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6 flex-grow bg-gray-50">
                     <div class="flex justify-start">
                         <div class="message-agent bg-white border p-4 max-w-[85%] shadow-sm text-gray-700" data-i18n="welcome_message">
-                            你好！我是 TeamBot 智能助手。我已经准备好为你服务，请输入你的指令。
+                            你好！我是 WeBot 智能助手。我已经准备好为你服务，请输入你的指令。
                         </div>
                     </div>
                 </div>
@@ -490,7 +490,7 @@
       <div style="font-size:13px;color:#6b7280;margin-bottom:8px;">粘贴从 Hub 复制的下载命令或 URL：</div>
       <textarea id="hub-curl-input" placeholder="curl -L 'https://wecli.net/api/workflows/xxx/download' -o team_xxx.zip" style="width:100%;height:72px;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;font-family:'SF Mono',Menlo,Consolas,monospace;background:#f9fafb;color:#374151;resize:none;box-sizing:border-box;"></textarea>
       <div style="display:flex;gap:8px;margin-top:12px;">
-        <button onclick="openTeamHub()" style="flex:1;padding:10px;background:#fff;color:#7c3aed;border:1px solid #c4b5fd;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">🌐 前往 Hub</button>
+        <button onclick="openWecliHub()" style="flex:1;padding:10px;background:#fff;color:#7c3aed;border:1px solid #c4b5fd;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">🌐 前往 Hub</button>
         <button onclick="importFromHub()" style="flex:1;padding:10px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">📥 下载并导入</button>
       </div>
     </div>

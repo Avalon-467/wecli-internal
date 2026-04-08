@@ -68,12 +68,12 @@
 
     var CREATOR_I18N = {
         'zh-CN': {
-            creator_page_title: 'Team Creator',
+            creator_page_title: 'WeCli Creator',
             creator_nav_msgcenter: '← 消息中心',
             creator_lang_label: '语言',
-            creator_nav_studio: 'Team Studio',
-            creator_badge: 'Team Creator · AI + TinyFish Powered',
-            creator_hero_text: '描述你的业务场景或任务目标，Team Creator 通过 AI Agent 发现相关 SOP/组织架构 URL，由 TinyFish 深度提取角色数据，再由 AI 智能构建 DAG 工作流，自动生成包含 Persona、工作流和依赖图的多 Agent 协作团队。',
+            creator_nav_studio: 'WeCli Studio',
+            creator_badge: 'WeCli Creator · AI + TinyFish Powered',
+            creator_hero_text: '描述你的业务场景或任务目标，WeCli Creator 通过 AI Agent 发现相关 SOP/组织架构 URL，由 TinyFish 深度提取角色数据，再由 AI 智能构建 DAG 工作流，自动生成包含 Persona、工作流和依赖图的多 Agent 协作团队。',
             creator_status_ready: '就绪',
             creator_status_ready_hint: '输入任务描述开始构建团队',
             creator_step1_title: '描述你的团队目标',
@@ -89,7 +89,7 @@
             creator_import_colleague_title: '导入同事 Skill',
             creator_import_colleague_hint: '可以直接从飞书采集并生成同事，或者导入 colleague-skill 已生成的文件。',
             creator_generate_colleague_kicker: '🪶 直接生成',
-            creator_generate_colleague_hint: '填写飞书应用信息和同事基本资料，Team Creator 会采集消息、自动蒸馏 persona/work，并直接导入为团队角色。',
+            creator_generate_colleague_hint: '填写飞书应用信息和同事基本资料，WeCli Creator 会采集消息、自动蒸馏 persona/work，并直接导入为团队角色。',
             creator_feishu_app_id_label: '飞书 App ID',
             creator_feishu_app_id_placeholder: '例如: cli_xxx',
             creator_feishu_app_secret_label: '飞书 App Secret',
@@ -115,7 +115,7 @@
             creator_import_mentor_title: '导入导师 Skill',
             creator_import_mentor_hint: '可以直接从 ArXiv 搜索生成导师，或者导入 supervisor 已生成的文件。',
             creator_generate_mentor_kicker: '📚 直接生成',
-            creator_generate_mentor_hint: '输入导师姓名后，Team Creator 会搜索 ArXiv、生成导师档案，并直接导入为团队角色。',
+            creator_generate_mentor_hint: '输入导师姓名后，WeCli Creator 会搜索 ArXiv、生成导师档案，并直接导入为团队角色。',
             creator_arxiv_author_name_label: '导师姓名',
             creator_arxiv_author_name_placeholder: '例如: Geoffrey Hinton',
             creator_arxiv_affiliation_label: '机构（可选）',
@@ -140,7 +140,7 @@
             creator_import_mentor_json_path_placeholder: '例如: ~/.claude/mentors/Geoffrey_Hinton.json',
             creator_import_skill_md_path: 'SKILL.md 路径（可选）',
             creator_import_skill_md_path_placeholder: '例如: ~/.claude/skills/geoffrey-hinton/SKILL.md',
-            creator_import_btn: '📥 导入到 Team Creator',
+            creator_import_btn: '📥 导入到 WeCli Creator',
             creator_import_success: '导入成功！',
             creator_import_error: '导入失败',
             creator_step2_manual_kicker: 'Step 2 · 手动定义',
@@ -273,12 +273,12 @@
             creator_example_task_desc: '负责一个 B2B SaaS 产品从用户增长到续费的全链路运营，包括获客、激活、留存、变现、推荐五个阶段，需要数据分析驱动决策，结合内容营销和产品内增长手段。'
         },
         en: {
-            creator_page_title: 'Team Creator',
+            creator_page_title: 'WeCli Creator',
             creator_nav_msgcenter: '← Message Center',
             creator_lang_label: 'Language',
-            creator_nav_studio: 'Team Studio',
-            creator_badge: 'Team Creator · AI + TinyFish Powered',
-            creator_hero_text: 'Describe your business scenario or target workflow. Team Creator uses AI Agents to discover relevant SOP and org-structure URLs, uses TinyFish to extract role data, and then builds a DAG workflow to generate a multi-agent team with personas, workflow, and dependency graph.',
+            creator_nav_studio: 'WeCli Studio',
+            creator_badge: 'WeCli Creator · AI + TinyFish Powered',
+            creator_hero_text: 'Describe your business scenario or target workflow. WeCli Creator uses AI Agents to discover relevant SOP and org-structure URLs, uses TinyFish to extract role data, and then builds a DAG workflow to generate a multi-agent team with personas, workflow, and dependency graph.',
             creator_status_ready: 'Ready',
             creator_status_ready_hint: 'Describe the task to start building the team',
             creator_step1_title: 'Describe Your Team Goal',
@@ -294,7 +294,7 @@
             creator_import_colleague_title: 'Import Colleague Skill',
             creator_import_colleague_hint: 'Generate a colleague directly from Feishu or import artifacts from colleague-skill.',
             creator_generate_colleague_kicker: '🪶 Direct Generate',
-            creator_generate_colleague_hint: 'Provide Feishu app credentials and basic colleague info. Team Creator will collect messages, distill persona/work, and import the role directly.',
+            creator_generate_colleague_hint: 'Provide Feishu app credentials and basic colleague info. WeCli Creator will collect messages, distill persona/work, and import the role directly.',
             creator_feishu_app_id_label: 'Feishu App ID',
             creator_feishu_app_id_placeholder: 'e.g. cli_xxx',
             creator_feishu_app_secret_label: 'Feishu App Secret',
@@ -320,7 +320,7 @@
             creator_import_mentor_title: 'Import Mentor Skill',
             creator_import_mentor_hint: 'Generate a mentor directly from ArXiv or import artifacts from supervisor.',
             creator_generate_mentor_kicker: '📚 Direct Generate',
-            creator_generate_mentor_hint: 'Enter a mentor name and Team Creator will search ArXiv, build the mentor profile, and import it directly.',
+            creator_generate_mentor_hint: 'Enter a mentor name and WeCli Creator will search ArXiv, build the mentor profile, and import it directly.',
             creator_arxiv_author_name_label: 'Mentor Name',
             creator_arxiv_author_name_placeholder: 'e.g. Geoffrey Hinton',
             creator_arxiv_affiliation_label: 'Affiliation (optional)',
@@ -345,7 +345,7 @@
             creator_import_mentor_json_path_placeholder: 'e.g. ~/.claude/mentors/Geoffrey_Hinton.json',
             creator_import_skill_md_path: 'SKILL.md path (optional)',
             creator_import_skill_md_path_placeholder: 'e.g. ~/.claude/skills/geoffrey-hinton/SKILL.md',
-            creator_import_btn: '📥 Import to Team Creator',
+            creator_import_btn: '📥 Import to WeCli Creator',
             creator_import_success: 'Import successful!',
             creator_import_error: 'Import failed',
             creator_step2_manual_kicker: 'Step 2 · Manual Setup',
@@ -702,8 +702,8 @@
         });
 
         refreshDynamicTextNodes();
-        if (window.__TeamCreatorBuilder && typeof window.__TeamCreatorBuilder.refreshI18n === 'function') {
-            window.__TeamCreatorBuilder.refreshI18n();
+        if (window.__WecliCreatorBuilder && typeof window.__WecliCreatorBuilder.refreshI18n === 'function') {
+            window.__WecliCreatorBuilder.refreshI18n();
         }
     }
 
@@ -713,7 +713,7 @@
         applyTranslations();
     }
 
-    window.TeamCreatorI18n = {
+    window.WecliCreatorI18n = {
         t: t,
         getLang: function () { return currentLang; },
         toggleLanguage: toggleLanguage,
@@ -800,7 +800,7 @@
                 }
                 window.sessionStorage.setItem(CREATOR_SESSION_KEY, JSON.stringify(snapshot));
             } catch (err) {
-                console.warn('[TeamCreator] session persistence failed:', err);
+                console.warn('[WecliCreator] session persistence failed:', err);
             }
         }
 
@@ -3485,7 +3485,7 @@
                 setPreviewStatus('ZIP 已下载 ✅', 'success');
             } catch (err) {
                 setPreviewStatus('下载失败: ' + (err.message || String(err)), 'error');
-                console.error('[TeamCreator] downloadZip error:', err);
+                console.error('[WecliCreator] downloadZip error:', err);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -4120,7 +4120,7 @@
     })();
 
     // ─── Bootstrap ───────────────────────────────────
-    window.__TeamCreatorBuilder = BuilderModule;
+    window.__WecliCreatorBuilder = BuilderModule;
 
     window.addEventListener('DOMContentLoaded', function () {
         BuilderModule.init();
